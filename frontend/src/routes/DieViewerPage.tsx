@@ -885,6 +885,8 @@ function DieViewer({ dieId }: { dieId: string }) {
             {
               id: "wire-map",
               tileUrl: (z, x, y) => wireTileUrl(die.id, wireMapVersion, z, x, y),
+              // Wire-map tiles are RGBA PNGs regardless of the die's format.
+              tileFormat: "png",
               pyramid: false,
               minLevel: wireMapMinLevel
             }

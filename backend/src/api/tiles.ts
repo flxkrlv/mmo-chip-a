@@ -74,7 +74,7 @@ export async function renderDieCrop(params: {
     levels: record.levels,
     tileSize: record.tileSize,
     peekTile: async (z, x, y) => {
-      const tilePath = path.join(tilesDir, String(z), `${x}_${y}.jpg`);
+      const tilePath = path.join(tilesDir, String(z), `${x}_${y}.${record.tileFormat}`);
       try {
         await fs.access(tilePath);
         return tilePath;
@@ -300,6 +300,8 @@ export function createTilesRouter(config: {
       }
 
       const tilePath = await config.tileScheduler.requestTile(record, zIndex, xIndex, yIndex);
+      // sendFile's content-type sniffing does not know QOI.
+      if (record.tileFormat === "qoi") response.type("image/qoi");
       response.sendFile(tilePath);
     } catch (error) {
       if (

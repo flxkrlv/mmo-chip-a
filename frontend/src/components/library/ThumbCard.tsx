@@ -9,8 +9,12 @@ import { formatTileEta } from "../../lib/tileEta";
 import { useToast } from "../Toast";
 import { useDialog } from "../Dialog";
 
-function thumbnailUrl(dieId: string): string {
-  return `/api/dies/${dieId}/tiles/0/0/0`;
+function thumbnailUrl(die: DieSummary): string {
+  // QOI tiles cannot be shown in an <img>; the cached JPEG preview serves the
+  // same pixels for the library card.
+  return die.tileFormat === "qoi"
+    ? `/api/dies/${die.id}/image`
+    : `/api/dies/${die.id}/tiles/0/0/0`;
 }
 
 type Props =
@@ -54,7 +58,7 @@ export function ThumbCard(props: Props) {
               ].filter(Boolean).join(" · ")
             : undefined
         }
-        imageUrl={props.kind === "die" ? thumbnailUrl(props.die.id) : undefined}
+        imageUrl={props.kind === "die" ? thumbnailUrl(props.die) : undefined}
         inferenceProgress={inferenceProgress}
       />
       <div style={{ padding: "8px 10px" }}>

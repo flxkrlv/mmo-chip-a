@@ -158,6 +158,6 @@ test("rejects files that are not PNG, JPEG or TIFF", async () => {
       limitInputPixels: false,
       tileConcurrency: 1
     }),
-    /PNG, JPEG and TIFF/
+    /PNG, JPEG, TIFF and QOI/
   );
 });

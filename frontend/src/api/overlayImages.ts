@@ -18,7 +18,7 @@ export interface OverlayImageSource {
   width: number;
   height: number;
   tileSize: number;
-  tileFormat: "jpg" | "png";
+  tileFormat: "jpg" | "png" | "qoi";
   hasAlpha: boolean;
   maxZoomLevel: number;
   levels: OverlayTileLevel[];

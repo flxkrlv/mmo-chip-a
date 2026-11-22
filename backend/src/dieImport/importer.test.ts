@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test, { afterEach } from "node:test";
 import sharp from "sharp";
+import { decodeQoi, encodeQoi } from "shared/qoi";
 import { buildLevels, ensureTileForRecord, importDieShot } from "./importer.js";
 import { detectSourceLevels } from "./tiffPyramid.js";
 import type { DieRecord } from "../types.js";
@@ -86,7 +87,8 @@ test("ensureTileForRecord uses the project-folder original over a stale original
   });
 
   await fs.access(tilePath);
-  assert.equal(tilePath, path.join(projectDir, "tiles", "0", "0_0.jpg"));
+  // The tile extension follows the record's declared tile format.
+  assert.equal(tilePath, path.join(projectDir, "tiles", "0", "0_0.png"));
   const stat = await fs.stat(tilePath);
   assert.ok(stat.size > 0, "tile must be generated from the folder copy");
 });
@@ -141,4 +143,61 @@ test("importDieShot converts a JPEG original to a tiled pyramidal TIFF", async (
     tiledOriginal: false
   });
   assert.ok(kept.originalPath.endsWith(".png"));
+});
+
+// QOI sources decode through shared/qoi and are stored as a pyramidal TIFF
+// (sharp cannot read QOI), while the base pyramid is cut into QOI tiles.
+test("importDieShot converts a QOI original to a TIFF and emits QOI tiles", async () => {
+  const root = await createRoot("chip-import-qoi-");
+  const width = 900;
+  const height = 600;
+  const pixels = Buffer.alloc(width * height * 3);
+  for (let i = 0; i < pixels.length; i += 3) {
+    pixels[i] = 2;
+    pixels[i + 1] = 4;
+    pixels[i + 2] = 8;
+  }
+  const upload = path.join(root, "shot.qoi");
+  await fs.writeFile(upload, Buffer.from(encodeQoi(pixels, width, height, 3)));
+
+  const record = await importDieShot({
+    dataRoot: root,
+    filePath: upload,
+    originalFilename: "shot.qoi",
+    mimeType: "image/qoi",
+    tileSize: 512,
+    limitInputPixels: false,
+    tileConcurrency: 2
+  });
+  assert.equal(record.tileFormat, "qoi");
+  assert.equal(record.originalPath, path.join(root, "dies", record.id, "original", "shot.tif"));
+  await fs.access(record.originalPath);
+  const levels = await detectSourceLevels(record.originalPath);
+  assert.ok(levels.length > 1, "stored TIFF must be pyramidal");
+
+  // Level 0 of a 900×600 image is 450×300; the tile must decode losslessly.
+  const tilePath = await ensureTileForRecord({ dataRoot: root, record, z: 0, x: 0, y: 0 });
+  assert.ok(tilePath.endsWith(".qoi"));
+  const tile = decodeQoi(await fs.readFile(tilePath));
+  assert.equal(tile.width, 450);
+  assert.equal(tile.height, 300);
+  assert.deepEqual([...tile.data.slice(0, 4)], [2, 4, 8, 255]);
+
+  // A sharp-readable source can also request a QOI tile pyramid.
+  const png = path.join(root, "alt.png");
+  await sharp({
+    create: { width: 100, height: 100, channels: 3, background: { r: 1, g: 2, b: 3 } }
+  }).png().toFile(png);
+  const qoiRecord = await importDieShot({
+    dataRoot: root,
+    filePath: png,
+    originalFilename: "alt.png",
+    mimeType: "image/png",
+    tileSize: 512,
+    limitInputPixels: false,
+    tileConcurrency: 2,
+    tileFormat: "qoi"
+  });
+  assert.equal(qoiRecord.tileFormat, "qoi");
+  assert.ok(qoiRecord.originalPath.endsWith(".tif"));
 });

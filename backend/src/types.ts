@@ -41,7 +41,7 @@ export interface DieRecord {
   width: number;
   height: number;
   tileSize: number;
-  tileFormat: "jpg" | "png";
+  tileFormat: "jpg" | "png" | "qoi";
   maxZoomLevel: number;
   levels: import("shared").DieLevelMetadata[];
   createdAt: string;

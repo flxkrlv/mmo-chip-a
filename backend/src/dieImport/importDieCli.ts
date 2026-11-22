@@ -12,6 +12,7 @@ function mimeTypeForPath(filePath: string): string {
   const ext = path.extname(filePath).toLowerCase();
   if (ext === ".png") return "image/png";
   if (ext === ".tif" || ext === ".tiff") return "image/tiff";
+  if (ext === ".qoi") return "image/qoi";
   return "image/jpeg";
 }
 

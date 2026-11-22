@@ -1,5 +1,6 @@
 import type { DieMetadata, DieTransform } from "shared";
 import type { Rect } from "../../lib/geometry";
+import { fetchQoiImage } from "../qoi/qoiClient";
 import type { Layer, TileBounds } from "../types";
 
 const MAX_IMAGE_TILES_CACHED = 256;
@@ -8,10 +9,14 @@ interface CachedImageTile {
   z: number;
   x: number;
   y: number;
-  image: HTMLImageElement;
+  /** HTMLImageElement (jpg/png tiles) or ImageBitmap/canvas (qoi tiles). */
+  image: CanvasImageSource | null;
+  width: number;
+  height: number;
   loaded: boolean;
   failed: boolean;
   lastUsed: number;
+  release?: () => void;
 }
 
 /**
@@ -47,6 +52,9 @@ export interface DieImageSource {
   /** Layer id (must be unique among a renderer's layers). */
   id: string;
   tileUrl: (z: number, x: number, y: number) => string;
+  /** Tile encoding of `tileUrl`; defaults to the die's `tileFormat`. Derived
+   *  RGBA sources (e.g. the wire-likelihood map) are always PNG. */
+  tileFormat?: "jpg" | "png" | "qoi";
   /** Draw cached coarser levels underneath the target level. Right for the
    *  opaque base image (no flash while finer tiles load); wrong for a
    *  translucent overlay, where stacked levels would compound. Default true. */
@@ -269,11 +277,11 @@ export class DieImageLayer implements Layer {
           if (!fetchMissing) continue;
           tile = this.getOrLoadTile(level, tx, ty);
         }
-        if (!tile.loaded || tile.failed) continue;
+        if (!tile.loaded || tile.failed || !tile.image) continue;
         const worldX = tx * tileWorldSize;
         const worldY = ty * tileWorldSize;
-        const worldW = tile.image.naturalWidth * scale;
-        const worldH = tile.image.naturalHeight * scale;
+        const worldW = tile.width * scale;
+        const worldH = tile.height * scale;
         ctx.drawImage(tile.image, worldX, worldY, worldW, worldH);
         tile.lastUsed = ++this.useCounter;
       }
@@ -295,13 +303,13 @@ export class DieImageLayer implements Layer {
     const existing = this.cache.get(key);
     if (existing) return existing;
 
-    const image = new Image();
-    image.decoding = "async";
     const entry: CachedImageTile = {
       z,
       x,
       y,
-      image,
+      image: null,
+      width: 0,
+      height: 0,
       loaded: false,
       failed: false,
       lastUsed: ++this.useCounter
@@ -313,25 +321,66 @@ export class DieImageLayer implements Layer {
     const worldX = x * tileWorldSize;
     const worldY = y * tileWorldSize;
 
-    image.addEventListener("load", () => {
-      entry.loaded = true;
-      // We can't know natural dimensions until load, so invalidate using
-      // the worst-case full tile rect — slightly conservative is fine.
+    const invalidate = () => {
       this.invalidateCb?.({
         x: worldX,
         y: worldY,
         width: tileWorldSize,
         height: tileWorldSize
       });
+    };
+    const stillCurrent = () => this.cache.get(key) === entry;
+
+    if (this.tileFormat() === "qoi") {
+      // QOI cannot go through <img>: fetch bytes and decode off the paint path.
+      const url = this.tileUrlFor(z, x, y);
+      fetchQoiImage(url)
+        .then((tile) => {
+          if (!stillCurrent()) {
+            tile.release();
+            return;
+          }
+          entry.image = tile.image;
+          entry.width = tile.width;
+          entry.height = tile.height;
+          entry.release = tile.release;
+          entry.loaded = true;
+          invalidate();
+        })
+        .catch(() => {
+          entry.failed = true;
+        });
+      return entry;
+    }
+
+    const image = new Image();
+    image.decoding = "async";
+    entry.image = image;
+
+    image.addEventListener("load", () => {
+      entry.loaded = true;
+      entry.width = image.naturalWidth;
+      entry.height = image.naturalHeight;
+      // We can't know natural dimensions until load, so invalidate using
+      // the worst-case full tile rect — slightly conservative is fine.
+      invalidate();
     });
     image.addEventListener("error", () => {
       entry.failed = true;
     });
 
-    image.src = this.source
+    image.src = this.tileUrlFor(z, x, y);
+    return entry;
+  }
+
+  private tileFormat(): "jpg" | "png" | "qoi" {
+    return this.source?.tileFormat ?? this.metadata.tileFormat ?? "jpg";
+  }
+
+  private tileUrlFor(z: number, x: number, y: number): string {
+    return this.source
       ? this.source.tileUrl(z, x, y)
       : `/api/dies/${this.metadata.id}/tiles/${z}/${x}/${y}`;
-    return entry;
   }
 
   pendingLoads(): number {
@@ -349,6 +398,10 @@ export class DieImageLayer implements Layer {
     if (this.cacheHeld || this.cache.size <= MAX_IMAGE_TILES_CACHED) return;
     const entries = [...this.cache.entries()].sort((a, b) => a[1].lastUsed - b[1].lastUsed);
     const drop = this.cache.size - MAX_IMAGE_TILES_CACHED;
-    for (let i = 0; i < drop; i++) this.cache.delete(entries[i][0]);
+    for (let i = 0; i < drop; i++) {
+      const [, tile] = entries[i];
+      tile.release?.();
+      this.cache.delete(entries[i][0]);
+    }
   }
 }

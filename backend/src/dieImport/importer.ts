@@ -4,13 +4,22 @@ import path from "node:path";
 import sharp from "sharp";
 import { writeDieRecord } from "../store.js";
 import { ensurePreviewImage } from "../imagePreview.js";
+import { encodeQoiFromSharp, qoiToPyramidalTiff, readQoiHeaderFromFile } from "../qoiImage.js";
 import type { DieLevelMetadata, DieRecord } from "../types.js";
 import { detectSourceLevels, extractForScale } from "./tiffPyramid.js";
 
-const VALID_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/tiff", "image/x-tiff"]);
+const VALID_MIME_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/tiff",
+  "image/x-tiff",
+  "image/qoi",
+  "image/x-qoi"
+]);
 // Browsers report the MIME type from the extension and some leave TIFF blank.
-const VALID_EXTENSIONS = /\.(?:png|jpe?g|tiff?)$/i;
+const VALID_EXTENSIONS = /\.(?:png|jpe?g|tiff?|qoi)$/i;
 const EXTENSION_BY_FORMAT: Record<string, string> = { png: "png", jpeg: "jpg", tiff: "tif" };
+const SHARP_READABLE_EXTENSIONS = /\.(?:png|jpe?g|tiff?)$/i;
 
 export interface ImportProgressUpdate {
   phase: "analyzing" | "tiling" | "persisting" | "completed" | "failed";
@@ -32,6 +41,9 @@ export async function importDieShot(params: {
   tileSize: number;
   limitInputPixels: number | false;
   tileConcurrency: number;
+  /** Tile encoding for the base pyramid. QOI sources always produce QOI
+   *  tiles; other sources default to JPEG. */
+  tileFormat?: "jpg" | "png" | "qoi";
   /** Import straight into this existing directory (creates a folder project). */
   targetDir?: string;
   /** Project id to use when targeting a folder (already registered as a shortcut). */
@@ -45,24 +57,38 @@ export async function importDieShot(params: {
   logger?: (message: string) => void;
 }): Promise<DieRecord> {
   if (!VALID_MIME_TYPES.has(params.mimeType) && !VALID_EXTENSIONS.test(params.originalFilename)) {
-    throw new Error("Only PNG, JPEG and TIFF imports are supported.");
+    throw new Error("Only PNG, JPEG, TIFF and QOI imports are supported.");
   }
 
-  const metadata = await sharp(params.filePath, {
-    limitInputPixels: params.limitInputPixels,
-    sequentialRead: true
-  }).metadata();
-  if (!metadata.width || !metadata.height) {
-    throw new Error("Failed to read image dimensions.");
+  const qoiHeader = await readQoiHeaderFromFile(params.filePath);
+  let sourceWidth: number;
+  let sourceHeight: number;
+  let sourceFormat: string;
+  if (qoiHeader) {
+    sourceWidth = qoiHeader.width;
+    sourceHeight = qoiHeader.height;
+    sourceFormat = "qoi";
+  } else {
+    const metadata = await sharp(params.filePath, {
+      limitInputPixels: params.limitInputPixels,
+      sequentialRead: true
+    }).metadata();
+    if (!metadata.width || !metadata.height) {
+      throw new Error("Failed to read image dimensions.");
+    }
+    // Trust the decoded format over the client-supplied MIME type.
+    if (!metadata.format || !EXTENSION_BY_FORMAT[metadata.format]) {
+      throw new Error("Only PNG, JPEG, TIFF and QOI imports are supported.");
+    }
+    sourceWidth = metadata.width;
+    sourceHeight = metadata.height;
+    sourceFormat = metadata.format;
   }
-  // Trust the decoded format over the client-supplied MIME type.
-  const extension = metadata.format ? EXTENSION_BY_FORMAT[metadata.format] : undefined;
-  if (!extension) {
-    throw new Error("Only PNG, JPEG and TIFF imports are supported.");
-  }
+  const extension = qoiHeader ? "qoi" : EXTENSION_BY_FORMAT[sourceFormat]!;
+  const tileFormat = qoiHeader ? "qoi" : params.tileFormat ?? "jpg";
 
-  params.logger?.(`analyzed ${params.originalFilename} at ${metadata.width}x${metadata.height}`);
-  if (metadata.format === "tiff") {
+  params.logger?.(`analyzed ${params.originalFilename} at ${sourceWidth}x${sourceHeight}`);
+  if (sourceFormat === "tiff") {
     const sourceLevels = await detectSourceLevels(params.filePath);
     params.logger?.(
       sourceLevels.length > 1
@@ -82,17 +108,21 @@ export async function importDieShot(params: {
 
   const sanitizedBase = sanitizeName(path.parse(params.originalFilename).name) || "die-shot";
 
-  const maxDimension = Math.max(metadata.width, metadata.height);
+  const maxDimension = Math.max(sourceWidth, sourceHeight);
   const maxZoomLevel = Math.max(0, Math.ceil(Math.log2(maxDimension / params.tileSize)));
-  const levels = buildLevels(metadata.width, metadata.height, params.tileSize, maxZoomLevel);
+  const levels = buildLevels(sourceWidth, sourceHeight, params.tileSize, maxZoomLevel);
   const totalTiles = levels.reduce((sum, level) => sum + level.columns * level.rows, 0);
 
   // PNG/JPEG originals are converted to a lossless tiled pyramidal TIFF in one
   // decode, so ensureTileForRecord cuts tiles from stored levels instead of
   // re-decoding the whole source for every tile or crop request (gigapixel
   // JPEGs made the lazy pipeline unusable). TIFF originals are already
-  // random-access (and possibly pyramidal) — kept byte-for-byte.
-  const convert = metadata.format !== "tiff" && params.tiledOriginal !== false;
+  // random-access (and possibly pyramidal) — kept byte-for-byte. A QOI source
+  // is decoded once here and always stored as TIFF: sharp cannot read QOI, and
+  // per-tile decodes of a gigapixel QOI would be prohibitively slow.
+  const convert =
+    qoiHeader !== null ||
+    (sourceFormat !== "tiff" && (tileFormat === "qoi" || params.tiledOriginal !== false));
   const originalPath = path.join(
     originalDir,
     convert ? `${sanitizedBase}.tif` : `${sanitizedBase}.${extension}`
@@ -109,8 +139,13 @@ export async function importDieShot(params: {
       totalTiles,
       processedTiles: 0
     });
-    await convertToPyramidalTiff(params.filePath, originalPath);
-    params.logger?.("original stored as a tiled pyramidal TIFF");
+    if (qoiHeader) {
+      await qoiToPyramidalTiff(params.filePath, originalPath);
+      params.logger?.("QOI original decoded and stored as a tiled pyramidal TIFF");
+    } else {
+      await convertToPyramidalTiff(params.filePath, originalPath);
+      params.logger?.("original stored as a tiled pyramidal TIFF");
+    }
   } else {
     await fs.copyFile(params.filePath, originalPath);
   }
@@ -135,10 +170,10 @@ export async function importDieShot(params: {
     name: sanitizedBase,
     originalFilename: params.originalFilename,
     originalPath,
-    width: metadata.width,
-    height: metadata.height,
+    width: sourceWidth,
+    height: sourceHeight,
     tileSize: params.tileSize,
-    tileFormat: "jpg",
+    tileFormat,
     maxZoomLevel,
     levels,
     createdAt: timestamp,
@@ -225,7 +260,12 @@ async function resolveBaseOriginalPath(record: DieRecord, projectDir: string): P
     const files = await fs.readdir(originalDir);
     if (files.length > 0) {
       const wanted = record.originalPath ? path.basename(record.originalPath) : null;
-      const pick = wanted && files.includes(wanted) ? wanted : files[0];
+      // Only pick files sharp can open. A project may keep a non-sharp source
+      // beside the working TIFF; never feed that to extractForScale.
+      const pick =
+        wanted && files.includes(wanted)
+          ? wanted
+          : files.find((file) => SHARP_READABLE_EXTENSIONS.test(file)) ?? files[0];
       return path.join(originalDir, pick);
     }
   } catch {
@@ -262,7 +302,7 @@ export async function ensureTileForRecord(params: {
     projectDir,
     "tiles",
     String(params.z),
-    `${params.x}_${params.y}.jpg`
+    `${params.x}_${params.y}.${params.record.tileFormat}`
   );
 
   try {
@@ -297,17 +337,18 @@ export async function ensureTileForRecord(params: {
     { limitInputPixels: false, sequentialRead: true }
   );
 
-  await pipelineToFileAtomic(
-    source
-      .resize({
-        width,
-        height,
-        fit: "fill",
-        kernel: sharp.kernel.lanczos3
-      })
-      .jpeg({ quality: 90 }),
-    tilePath
-  );
+  const resized = source.resize({
+    width,
+    height,
+    fit: "fill",
+    kernel: sharp.kernel.lanczos3
+  });
+  if (params.record.tileFormat === "qoi") {
+    const buffer = await encodeQoiFromSharp(resized, { alpha: false });
+    await writeBufferAtomic(buffer, tilePath);
+  } else {
+    await pipelineToFileAtomic(resized.jpeg({ quality: 90 }), tilePath);
+  }
 
   return tilePath;
 }
@@ -327,6 +368,18 @@ async function pipelineToFileAtomic(pipeline: sharp.Sharp, finalPath: string) {
   }
 }
 
+/** Same atomic write for encoders that produce the bytes themselves (QOI). */
+async function writeBufferAtomic(data: Uint8Array, finalPath: string) {
+  const tempPath = `${finalPath}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+  try {
+    await fs.writeFile(tempPath, data);
+    await fs.rename(tempPath, finalPath);
+  } catch (error) {
+    await fs.rm(tempPath, { force: true }).catch(() => {});
+    throw error;
+  }
+}
+
 /**
  * Store a source image as a lossless tiled pyramidal TIFF (one full decode):
  * random-access tiles for crops, extra pages as downscale levels for coarse
@@ -334,7 +387,7 @@ async function pipelineToFileAtomic(pipeline: sharp.Sharp, finalPath: string) {
  * (sharp can only write page-based pyramids — `subifd` is ignored — which the
  * fork's tiffPyramid reader handles the same.)
  */
-async function convertToPyramidalTiff(sourcePath: string, destPath: string): Promise<void> {
+export async function convertToPyramidalTiff(sourcePath: string, destPath: string): Promise<void> {
   await pipelineToFileAtomic(
     sharp(sourcePath, {
       limitInputPixels: false,

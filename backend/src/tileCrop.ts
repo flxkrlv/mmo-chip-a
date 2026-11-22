@@ -2,6 +2,7 @@ import { promises as fs } from "node:fs";
 import crypto from "node:crypto";
 import path from "node:path";
 import sharp from "sharp";
+import { decodeQoi } from "shared/qoi";
 import type { DieLevelMetadata } from "shared";
 
 /**
@@ -115,6 +116,9 @@ async function regionPieces(
 }
 
 async function pieceOverlay(piece: TilePiece): Promise<sharp.OverlayOptions> {
+  if (piece.path.toLowerCase().endsWith(".qoi")) {
+    return qoiPieceOverlay(piece);
+  }
   const { data, info } = await sharp(piece.path)
     .extract(piece.extract)
     .ensureAlpha()
@@ -123,6 +127,31 @@ async function pieceOverlay(piece: TilePiece): Promise<sharp.OverlayOptions> {
   return {
     input: data,
     raw: { width: info.width, height: info.height, channels: info.channels },
+    left: piece.left,
+    top: piece.top
+  };
+}
+
+/**
+ * sharp/libvips cannot read QOI tiles: decode through `shared/qoi` and slice
+ * the RGBA region manually. The decoder always returns RGBA, so the piece
+ * composites like any other overlay input.
+ */
+async function qoiPieceOverlay(piece: TilePiece): Promise<sharp.OverlayOptions> {
+  const decoded = decodeQoi(await fs.readFile(piece.path));
+  const { left, top, width, height } = piece.extract;
+  const out = Buffer.alloc(width * height * 4);
+  const sourceStride = decoded.width * 4;
+  for (let row = 0; row < height; row += 1) {
+    const sourceStart = (top + row) * sourceStride + left * 4;
+    out.set(
+      decoded.data.subarray(sourceStart, sourceStart + width * 4),
+      row * width * 4
+    );
+  }
+  return {
+    input: out,
+    raw: { width, height, channels: 4 },
     left: piece.left,
     top: piece.top
   };

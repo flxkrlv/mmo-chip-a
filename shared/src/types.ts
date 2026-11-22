@@ -70,6 +70,8 @@ export interface DieSummary {
   height: number;
   tileSize: number;
   maxZoomLevel: number;
+  /** Tile encoding of the base pyramid. Absent on very old records ⇒ "jpg". */
+  tileFormat?: "jpg" | "png" | "qoi";
   createdAt: string;
   updatedAt: string;
   tileProgress?: DieTileProgress;
@@ -97,7 +99,7 @@ export interface DieUpdateRequest {
 }
 
 export interface DieMetadata extends DieSummary {
-  tileFormat: "jpg" | "png";
+  tileFormat: "jpg" | "png" | "qoi";
   levels: DieLevelMetadata[];
 }
 

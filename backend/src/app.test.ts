@@ -101,7 +101,7 @@ test("rejects unsupported file types", async () => {
   assert.equal(response.status, 202);
   const failedJob = await waitForCompletedJob(app, response.body.id);
   assert.equal(failedJob.status, "failed");
-  assert.match(failedJob.error, /PNG, JPEG and TIFF/);
+  assert.match(failedJob.error, /PNG, JPEG, TIFF and QOI/);
 });
 
 test("deletes a die and its stored data", async () => {
@@ -475,7 +475,7 @@ test("overlay upload rejects formats other than PNG, JPEG, WebP and TIFF", async
     .post(`/api/dies/${dieId}/overlay-images/upload`)
     .attach("file", gif, { filename: "layer.png", contentType: "image/png" });
   assert.equal(upload.status, 400);
-  assert.match(upload.body.error, /PNG, JPEG, WebP and TIFF/);
+  assert.match(upload.body.error, /PNG, JPEG, WebP, TIFF and QOI/);
 });
 
 async function createHarness() {

@@ -28,6 +28,8 @@ import {
 } from "./overlayImages.js";
 import { listDieRecords, readDieRecord, writeDieRecord, writeJsonAtomic } from "../store.js";
 import { prepareFolderProject, resolveProjectDir, unregisterFolderShortcut } from "../projectLayout.js";
+import { convertToPyramidalTiff } from "../dieImport/importer.js";
+import { qoiToPyramidalTiff } from "../qoiImage.js";
 import type { createTileScheduler } from "../tileScheduler.js";
 import type { DieRecord } from "../types.js";
 
@@ -73,7 +75,10 @@ async function ensureDir(dir: string): Promise<void> {
 }
 
 const SAFE_OVERLAY_SOURCE_ID = /^[a-zA-Z0-9_-]+$/;
-const OVERLAY_ORIGINAL_NAME = /^original\.(?:png|jpe?g|webp)$/i;
+const OVERLAY_ORIGINAL_NAME = /^original\.(?:png|jpe?g|webp|tiff?|qoi)$/i;
+/** Archive-restored base originals worth re-encoding into pyramidal TIFFs. */
+const NON_TIFF_ORIGINAL = /\.(?:png|jpe?g|webp)$/i;
+const QOI_ORIGINAL = /\.qoi$/i;
 
 /** Reject archive traversal and keep all imported paths within their assigned root. */
 function archiveRelativePath(entryName: string, prefix: string): string | null {
@@ -434,11 +439,54 @@ async function handleImport(
       resolvedOriginalPath = meta.originalPath;
     }
 
+    // Bundles exported from projects created before die-shot imports converted
+    // originals carry the raw PNG/JPEG instead. Lazy tile generation then
+    // decodes the WHOLE image per tile, which makes a gigapixel scan take
+    // tens of seconds per tile. Re-encode exactly like importDieShot does
+    // (LZW is lossless). QOI originals stay QOI on the tile level — the
+    // record's tileFormat drives the pyramid encoding — and are decoded once
+    // into the pyramidal TIFF the sharp-based readers need. The file is
+    // converted in staging; resolvedOriginalPath still points at the final
+    // project directory, which the move below fills. Only archive-restored
+    // files are touched; the absolute meta.originalPath fallback is left
+    // alone because it may point at a user-owned folder outside this project.
+    let baseTileFormat: DieRecord["tileFormat"] | undefined;
+    if (resolvedOriginalPath && restoredOriginalRelative) {
+      const stagedOriginal = archiveTarget(
+        path.join(stagedDieDir, "original"),
+        restoredOriginalRelative
+      );
+      const tiffRelative = `${path.parse(restoredOriginalRelative).name}.tif`;
+      const stagedTiff = archiveTarget(path.join(stagedDieDir, "original"), tiffRelative);
+      try {
+        if (QOI_ORIGINAL.test(restoredOriginalRelative)) {
+          await qoiToPyramidalTiff(stagedOriginal, stagedTiff);
+          await fs.rm(stagedOriginal, { force: true });
+          resolvedOriginalPath = archiveTarget(path.join(dieDir, "original"), tiffRelative);
+          baseTileFormat = "qoi";
+        } else if (NON_TIFF_ORIGINAL.test(restoredOriginalRelative)) {
+          if (await fileExists(stagedTiff)) {
+            // The bundle carried both the legacy source and a pyramid TIFF.
+            await fs.rm(stagedOriginal, { force: true });
+          } else {
+            await convertToPyramidalTiff(stagedOriginal, stagedTiff);
+            await fs.rm(stagedOriginal, { force: true });
+          }
+          resolvedOriginalPath = archiveTarget(path.join(dieDir, "original"), tiffRelative);
+        }
+      } catch (error) {
+        console.warn(
+          `[project-import] keeping raw original ${path.basename(stagedOriginal)}: ${(error as Error).message}`
+        );
+      }
+    }
+
     const updatedMeta: DieRecord = {
       ...meta,
       id: targetDieId,
       name: targetName,
       originalPath: resolvedOriginalPath ?? meta.originalPath,
+      ...(baseTileFormat ? { tileFormat: baseTileFormat } : {}),
       updatedAt: new Date().toISOString(),
       ...(targetFolder
         ? { location: "folder" as const, folderPath: dieDir, available: true }
@@ -460,12 +508,24 @@ async function handleImport(
       if (!manifest || manifest.id !== sourceId) {
         throw new ProjectIOError(400, `Invalid overlay manifest: ${sourceId}`);
       }
-      const originalStat = await fs.stat(item.original.path);
+      // A QOI original is decoded once into the pyramidal TIFF the
+      // sharp-based tile pipeline needs; the manifest then drives QOI tiles.
+      let overlayOriginal = item.original;
+      let overlayTileFormat = manifest.tileFormat;
+      if (QOI_ORIGINAL.test(item.original.name)) {
+        const tiffPath = path.join(path.dirname(item.original.path), "original.tif");
+        await qoiToPyramidalTiff(item.original.path, tiffPath);
+        await fs.rm(item.original.path, { force: true });
+        overlayOriginal = { name: "original.tif", path: tiffPath };
+        overlayTileFormat = "qoi";
+      }
+      const originalStat = await fs.stat(overlayOriginal.path);
       const reboundManifest: OverlayImageManifest = {
         ...manifest,
         id: sourceId,
-        originalPath: path.join(overlayDir, sourceId, item.original.name),
-        originalFilename: manifest.originalFilename || item.original.name,
+        tileFormat: overlayTileFormat,
+        originalPath: path.join(overlayDir, sourceId, overlayOriginal.name),
+        originalFilename: manifest.originalFilename || overlayOriginal.name,
         size: originalStat.size,
         ready: true,
         updatedAt: new Date().toISOString()

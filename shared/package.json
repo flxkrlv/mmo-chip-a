@@ -9,6 +9,7 @@
     "./analogLib": "./src/analogLib.ts",
     "./layerPurpose": "./src/layerPurpose.ts",
     "./spiceNetlist": "./src/spiceNetlist.ts",
-    "./spiceModels": "./src/spiceModels.ts"
+    "./spiceModels": "./src/spiceModels.ts",
+    "./qoi": "./src/qoi.ts"
   }
 }

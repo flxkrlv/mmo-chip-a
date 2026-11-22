@@ -20,6 +20,13 @@ import type { OverlayTileProgress, OverlayTileSourceProgress } from "shared";
 import { resolveLayerPurpose } from "shared/layerPurpose";
 import { buildLevels } from "../dieImport/importer.js";
 import { resolveProjectDir } from "../projectLayout.js";
+import {
+  decodedQoiToPyramidalTiff,
+  encodeQoiFromSharp,
+  readQoiFile,
+  readQoiHeaderFromFile,
+  sharpToPyramidalTiff
+} from "../qoiImage.js";
 import type { PyramidSource } from "../tileCrop.js";
 import { extractForScale, isPyramidalTiff } from "../dieImport/tiffPyramid.js";
 
@@ -29,10 +36,12 @@ const SUPPORTED_MIME_TYPES = new Set([
   "image/jpeg",
   "image/webp",
   "image/tiff",
-  "image/x-tiff"
+  "image/x-tiff",
+  "image/qoi",
+  "image/x-qoi"
 ]);
 // Browsers report the MIME type from the extension and some leave TIFF blank.
-const SUPPORTED_EXTENSIONS = /\.(?:png|jpe?g|webp|tiff?)$/i;
+const SUPPORTED_EXTENSIONS = /\.(?:png|jpe?g|webp|tiff?|qoi)$/i;
 const EXTENSION_BY_FORMAT: Record<string, string> = {
   png: ".png",
   jpeg: ".jpg",
@@ -41,7 +50,13 @@ const EXTENSION_BY_FORMAT: Record<string, string> = {
 };
 const SAFE_ID = /^[a-zA-Z0-9_-]+$/;
 
-type TileFormat = "jpg" | "png";
+export type TileFormat = "jpg" | "png" | "qoi";
+
+export class UnsupportedOverlayFormatError extends Error {
+  constructor() {
+    super("Only PNG, JPEG, WebP, TIFF and QOI images are supported");
+  }
+}
 
 export interface OverlayImageManifest {
   id: string;
@@ -222,6 +237,98 @@ async function writeManifest(
     await fs.rm(temp, { force: true }).catch(() => {});
     throw error;
   }
+}
+
+/**
+ * Store an uploaded image as a tiled overlay source (original + manifest).
+ *
+ * QOI sources decode through `shared/qoi` — sharp has no QOI support — and
+ * default to QOI tiles. Any source that will serve QOI tiles gets its original
+ * converted to a lossless pyramidal TIFF, so lazy tile generation is a cheap
+ * cut from a stored level instead of a full re-decode per tile, and the
+ * CV/ML readers (which use `originalPath` with sharp) keep working.
+ */
+export async function importOverlayImage(params: {
+  dataRoot: string;
+  dieId: string;
+  /** Temporary upload; consumed (renamed or converted) on success. */
+  filePath: string;
+  originalFilename: string;
+  mimeType: string;
+  size: number;
+  /** Force the tile encoding. Default: qoi for QOI sources, png for sources
+   *  with alpha, jpg otherwise. */
+  tileFormat?: TileFormat;
+}): Promise<OverlayImageManifest> {
+  const qoiHeader = await readQoiHeaderFromFile(params.filePath);
+  let width: number;
+  let height: number;
+  let hasAlpha: boolean;
+  let sourceFormat: string;
+  let tileFormat: TileFormat;
+  if (qoiHeader) {
+    width = qoiHeader.width;
+    height = qoiHeader.height;
+    hasAlpha = qoiHeader.channels === 4;
+    sourceFormat = "qoi";
+    tileFormat = params.tileFormat ?? "qoi";
+  } else {
+    let metadata: sharp.Metadata;
+    try {
+      metadata = await sharp(params.filePath, { limitInputPixels: false }).metadata();
+    } catch {
+      throw new UnsupportedOverlayFormatError();
+    }
+    const extension = metadata.format ? EXTENSION_BY_FORMAT[metadata.format] : undefined;
+    if (!extension || !metadata.width || !metadata.height) {
+      throw new UnsupportedOverlayFormatError();
+    }
+    width = metadata.width;
+    height = metadata.height;
+    hasAlpha = Boolean(metadata.hasAlpha);
+    sourceFormat = metadata.format!;
+    tileFormat = params.tileFormat ?? (hasAlpha ? "png" : "jpg");
+  }
+
+  const id = crypto.randomUUID().replace(/-/g, "");
+  const dir = await sourceDir(params.dataRoot, params.dieId, id);
+  await fs.mkdir(dir, { recursive: true });
+
+  const convertToTiff = sourceFormat === "qoi" || (tileFormat === "qoi" && sourceFormat !== "tiff");
+  const originalPath = path.join(dir, convertToTiff ? "original.tif" : `original${sourceFormat === "qoi" ? ".qoi" : EXTENSION_BY_FORMAT[sourceFormat]}`);
+  if (sourceFormat === "qoi") {
+    const decoded = await readQoiFile(params.filePath);
+    await decodedQoiToPyramidalTiff(decoded, originalPath);
+    await fs.rm(params.filePath, { force: true }).catch(() => {});
+  } else if (convertToTiff) {
+    await sharpToPyramidalTiff(params.filePath, originalPath);
+    await fs.rm(params.filePath, { force: true }).catch(() => {});
+  } else {
+    await fs.rename(params.filePath, originalPath);
+  }
+
+  const maxDimension = Math.max(width, height);
+  const maxZoomLevel = Math.max(0, Math.ceil(Math.log2(maxDimension / DEFAULT_TILE_SIZE)));
+  const now = new Date().toISOString();
+  const manifest: OverlayImageManifest = {
+    id,
+    name: params.originalFilename.replace(/\.[^.]+$/, "") || "image",
+    originalFilename: params.originalFilename,
+    originalPath,
+    size: params.size,
+    width,
+    height,
+    tileSize: DEFAULT_TILE_SIZE,
+    tileFormat,
+    hasAlpha,
+    maxZoomLevel,
+    levels: buildLevels(width, height, DEFAULT_TILE_SIZE, maxZoomLevel),
+    ready: true,
+    createdAt: now,
+    updatedAt: now
+  };
+  await writeManifest(params.dataRoot, params.dieId, manifest);
+  return manifest;
 }
 
 // A compact interactive pool gets the currently visible viewport onto the
@@ -441,7 +548,10 @@ async function ensureTileImpl(params: {
       { limitInputPixels: false, sequentialRead: true }
     );
     const pipeline = source.resize({ width, height, fit: "fill", kernel: sharp.kernel.lanczos2 });
-    if (manifest.tileFormat === "png") {
+    if (manifest.tileFormat === "qoi") {
+      const buffer = await encodeQoiFromSharp(pipeline, { alpha: manifest.hasAlpha });
+      await fs.writeFile(temp, buffer);
+    } else if (manifest.tileFormat === "png") {
       await pipeline.png({ compressionLevel: 6 }).toFile(temp);
     } else {
       await pipeline.jpeg({ quality: 85, chromaSubsampling: "4:2:0" }).toFile(temp);
@@ -591,7 +701,13 @@ export function preGenerateFullPyramid(params: {
   state.status = state.completedTiles >= totalTiles ? "completed" : "queued";
   overlayPrebuildStates.set(key, state);
 
-  const task = isPyramidalTiff(params.manifest.originalPath).then((pyramidal) =>
+  // QOI tiles always come from the stored pyramidal TIFF original (sharp
+  // cannot even read a QOI original, and libvips cannot emit QOI tiles, so the
+  // one-pass dz prebuild is unavailable for them anyway).
+  const task = (params.manifest.tileFormat === "qoi"
+    ? Promise.resolve(true)
+    : isPyramidalTiff(params.manifest.originalPath)
+  ).then((pyramidal) =>
     pyramidal ? prebuildFromStoredLevels(params, state) : prebuildInOnePass(params, state)
   )
     .finally(() => pendingPyramidPrebuilds.delete(key));
@@ -941,7 +1057,7 @@ export function createOverlayImagesRouter(config: { dataRoot: string }) {
           response.status(400).json({ error: "No file uploaded" });
           return;
         }
-        const unsupported = { error: "Only PNG, JPEG, WebP and TIFF images are supported" };
+        const unsupported = { error: "Only PNG, JPEG, WebP, TIFF and QOI images are supported" };
         if (
           !SUPPORTED_MIME_TYPES.has(tempFile.mimetype) &&
           !SUPPORTED_EXTENSIONS.test(tempFile.originalname)
@@ -950,45 +1066,29 @@ export function createOverlayImagesRouter(config: { dataRoot: string }) {
           return;
         }
         const dieId = String(request.params.dieId);
-        const metadata = await sharp(tempFile.path, { limitInputPixels: false }).metadata();
-        // Trust the decoded format over the client-supplied MIME type; the
-        // stored extension also decides whether TIFF levels are looked for.
-        const extension = metadata.format ? EXTENSION_BY_FORMAT[metadata.format] : undefined;
-        if (!extension) {
-          await fs.rm(tempFile.path, { force: true }).catch(() => {});
-          response.status(400).json(unsupported);
-          return;
+        const requestedFormat = String(request.query.tileFormat ?? "");
+        const tileFormat =
+          requestedFormat === "jpg" || requestedFormat === "png" || requestedFormat === "qoi"
+            ? (requestedFormat as TileFormat)
+            : undefined;
+        let manifest: OverlayImageManifest;
+        try {
+          manifest = await importOverlayImage({
+            dataRoot: config.dataRoot,
+            dieId,
+            filePath: tempFile.path,
+            originalFilename: tempFile.originalname,
+            mimeType: tempFile.mimetype,
+            size: tempFile.size,
+            tileFormat
+          });
+        } catch (error) {
+          if (error instanceof UnsupportedOverlayFormatError) {
+            response.status(400).json(unsupported);
+            return;
+          }
+          throw error;
         }
-        if (!metadata.width || !metadata.height) {
-          response.status(400).json({ error: "Unable to read image dimensions" });
-          return;
-        }
-        const id = crypto.randomUUID().replace(/-/g, "");
-        const dir = await sourceDir(config.dataRoot, dieId, id);
-        await fs.mkdir(dir, { recursive: true });
-        const originalPath = path.join(dir, `original${extension}`);
-        await fs.rename(tempFile.path, originalPath);
-        const maxDimension = Math.max(metadata.width, metadata.height);
-        const maxZoomLevel = Math.max(0, Math.ceil(Math.log2(maxDimension / DEFAULT_TILE_SIZE)));
-        const now = new Date().toISOString();
-        const manifest: OverlayImageManifest = {
-          id,
-          name: tempFile.originalname.replace(/\.[^.]+$/, "") || "image",
-          originalFilename: tempFile.originalname,
-          originalPath,
-          size: tempFile.size,
-          width: metadata.width,
-          height: metadata.height,
-          tileSize: DEFAULT_TILE_SIZE,
-          tileFormat: metadata.hasAlpha ? "png" : "jpg",
-          hasAlpha: Boolean(metadata.hasAlpha),
-          maxZoomLevel,
-          levels: buildLevels(metadata.width, metadata.height, DEFAULT_TILE_SIZE, maxZoomLevel),
-          ready: true,
-          createdAt: now,
-          updatedAt: now
-        };
-        await writeManifest(config.dataRoot, dieId, manifest);
         // Start preview preparation only after an idle grace period. This gives
         // the UI time to issue its first interactive requests, which must always
         // obtain the worker slots ahead of background coarse generation.
@@ -1075,6 +1175,8 @@ export function createOverlayImagesRouter(config: { dataRoot: string }) {
         "Server-Timing",
         `tile;dur=${requestMs}, queue;dur=${tile.queueMs}, generate;dur=${tile.generationMs}`
       );
+      // sendFile's content-type sniffing does not know QOI.
+      if (manifest.tileFormat === "qoi") response.type("image/qoi");
       response.sendFile(tile.tilePath);
     } catch (error) {
       if (error instanceof Error && /Tile (coordinates|outside)/.test(error.message)) {

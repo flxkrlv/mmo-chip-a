@@ -1,6 +1,7 @@
 import type { Rect } from "../../lib/geometry";
 import type { OverlayImageSource } from "../../api/overlayImages";
 import type { Layer, RenderFrame, TileBounds } from "../types";
+import { fetchQoiImage, type QoiImage } from "../qoi/qoiClient";
 import { overlayTileQueue, type OverlayTileRequest } from "./overlayTileQueue";
 import { overlayDebug } from "./overlayDiagnostics";
 
@@ -12,7 +13,13 @@ interface CachedImageTile {
   z: number;
   x: number;
   y: number;
-  image: HTMLImageElement | null;
+  /** HTMLImageElement (jpg/png tiles) or ImageBitmap/canvas (qoi tiles). */
+  image: CanvasImageSource | null;
+  width: number;
+  height: number;
+  release?: () => void;
+  /** In-flight QOI fetch (cancellable); absent for <img> tiles. */
+  abort?: AbortController;
   state: TileState;
   lastUsed: number;
   generation: number;
@@ -377,8 +384,8 @@ export class OverlayImageLayer implements Layer {
           tile.image,
           offsetX + x * tileWorldSize,
           offsetY + y * tileWorldSize,
-          tile.image.naturalWidth * level.scale,
-          tile.image.naturalHeight * level.scale
+          tile.width * level.scale,
+          tile.height * level.scale
         );
         tile.lastUsed = ++this.useCounter;
       }
@@ -395,17 +402,14 @@ export class OverlayImageLayer implements Layer {
     z: number,
     x: number,
     y: number,
-    image?: HTMLImageElement
+    pixelWidth?: number,
+    pixelHeight?: number
   ): void {
     const level = source.levels[z];
     if (!level) return;
     const tileWorldSize = source.tileSize * level.scale;
-    const width = image?.naturalWidth
-      ? image.naturalWidth * level.scale
-      : tileWorldSize;
-    const height = image?.naturalHeight
-      ? image.naturalHeight * level.scale
-      : tileWorldSize;
+    const width = pixelWidth ? pixelWidth * level.scale : tileWorldSize;
+    const height = pixelHeight ? pixelHeight * level.scale : tileWorldSize;
     this.invalidateCb?.({
       x: this.display.getOffsetX() + x * tileWorldSize,
       y: this.display.getOffsetY() + y * tileWorldSize,
@@ -482,13 +486,14 @@ export class OverlayImageLayer implements Layer {
     }
     if (existing) this.cache.delete(key);
 
-    const image = new Image();
-    image.decoding = "async";
+    const isQoi = source.tileFormat === "qoi";
     const tile: CachedImageTile = {
       z,
       x,
       y,
-      image,
+      image: null,
+      width: 0,
+      height: 0,
       state: "queued",
       lastUsed: ++this.useCounter,
       generation: 0
@@ -524,6 +529,40 @@ export class OverlayImageLayer implements Layer {
         });
         tile.finishRequest = finish;
         const tileGeneration = tile.generation;
+        tile.url = `/api/dies/${encodeURIComponent(this.dieId)}/overlay-images/${encodeURIComponent(source.id)}/tiles/${z}/${x}/${y}?p=${priority}`;
+        if (isQoi) {
+          // QOI cannot go through <img>: fetch bytes, decode in the worker pool.
+          const abort = new AbortController();
+          tile.abort = abort;
+          fetchQoiImage(tile.url, abort.signal)
+            .then((result) => {
+              tile.abort = undefined;
+              this.completeTileLoad(
+                key,
+                tile,
+                source,
+                requestedAt,
+                tileGeneration,
+                viewportGeneration,
+                result
+              );
+            })
+            .catch(() => {
+              tile.abort = undefined;
+              this.completeTileError(
+                key,
+                tile,
+                source,
+                requestedAt,
+                tileGeneration,
+                viewportGeneration
+              );
+            });
+          return;
+        }
+        const image = new Image();
+        image.decoding = "async";
+        tile.image = image;
         image.onload = () =>
           this.completeTileLoad(
             key,
@@ -542,7 +581,6 @@ export class OverlayImageLayer implements Layer {
             tileGeneration,
             viewportGeneration
           );
-        tile.url = `/api/dies/${encodeURIComponent(this.dieId)}/overlay-images/${encodeURIComponent(source.id)}/tiles/${z}/${x}/${y}?p=${priority}`;
         image.src = tile.url;
       }
     };
@@ -569,16 +607,28 @@ export class OverlayImageLayer implements Layer {
     source: OverlayImageSource,
     requestedAt: number,
     tileGeneration: number,
-    viewportGeneration: number
+    viewportGeneration: number,
+    result?: QoiImage
   ): void {
     this.finishTileRequest(tile);
     if (
       tile.generation !== tileGeneration ||
       !this.isCurrentTile(key, viewportGeneration)
     ) {
+      result?.release();
       tile.state = "cancelled";
       if (this.cache.get(key) === tile) this.cache.delete(key);
       return;
+    }
+    if (result) {
+      tile.image = result.image;
+      tile.width = result.width;
+      tile.height = result.height;
+      tile.release = result.release;
+    } else if (typeof HTMLImageElement !== "undefined" && tile.image instanceof HTMLImageElement) {
+      // <img> tiles report their size only after load.
+      tile.width = tile.image.naturalWidth;
+      tile.height = tile.image.naturalHeight;
     }
     tile.state = "loaded";
     this.recentLoads.push(performance.now());
@@ -590,7 +640,7 @@ export class OverlayImageLayer implements Layer {
       tile: { z: tile.z, x: tile.x, y: tile.y },
       details: this.tileTimingDetails(tile, requestedAt)
     });
-    this.invalidateTileRect(source, tile.z, tile.x, tile.y, tile.image ?? undefined);
+    this.invalidateTileRect(source, tile.z, tile.x, tile.y, tile.width, tile.height);
     this.maybeLogWaveComplete(source, viewportGeneration);
   }
 
@@ -622,9 +672,7 @@ export class OverlayImageLayer implements Layer {
     });
     this.invalidateTileRect(source, tile.z, tile.x, tile.y);
     this.maybeLogWaveComplete(source, viewportGeneration);
-  }
-
-  private tileTimingDetails(
+  }  private tileTimingDetails(
     tile: CachedImageTile,
     requestedAt: number
   ): Record<string, number> {
@@ -696,12 +744,19 @@ export class OverlayImageLayer implements Layer {
     tile.generation += 1;
     if (tile.request) overlayTileQueue.cancel(tile.request);
     tile.request = undefined;
-    if (tile.image) {
+    if (tile.abort) {
+      tile.abort.abort();
+      tile.abort = undefined;
+    }
+    if (tile.image instanceof HTMLImageElement) {
       tile.image.onload = null;
       tile.image.onerror = null;
       tile.image.removeAttribute("src");
     }
     this.finishTileRequest(tile);
+    tile.release?.();
+    tile.release = undefined;
+    tile.image = null;
     tile.state = "cancelled";
     if (this.cache.get(key) === tile) this.cache.delete(key);
   }
@@ -744,7 +799,10 @@ export class OverlayImageLayer implements Layer {
     for (let i = 0; i < drop; i++) {
       const [key, tile] = entries[i];
       if (tile.state === "queued" || tile.state === "loading") this.cancelTile(key, tile);
-      else this.cache.delete(key);
+      else {
+        tile.release?.();
+        this.cache.delete(key);
+      }
     }
   }
 
@@ -753,6 +811,7 @@ export class OverlayImageLayer implements Layer {
     this.desiredTileKeys.clear();
     for (const [key, tile] of this.cache) {
       if (tile.state === "queued" || tile.state === "loading") this.cancelTile(key, tile);
+      else tile.release?.();
     }
     this.cache.clear();
     this.scratch?.remove();

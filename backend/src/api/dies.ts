@@ -331,7 +331,7 @@ function toSummary(
   overlayTileProgress: Awaited<ReturnType<typeof getOverlayTileProgress>>,
   location?: { available: boolean; folderPath?: string }
 ) {
-  const { originalPath, levels, tileFormat, ...summary } = record;
+  const { originalPath, levels, ...summary } = record;
   return {
     ...summary,
     location: record.location ?? "managed",

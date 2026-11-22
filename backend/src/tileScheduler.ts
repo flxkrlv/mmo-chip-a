@@ -102,7 +102,7 @@ export function createTileScheduler(config: {
     }
 
     const projectDir = projectDirFor(record);
-    const tilePath = buildTilePath(projectDir, z, x, y);
+    const tilePath = buildTilePath(projectDir, record.tileFormat, z, x, y);
     try {
       await fs.access(tilePath);
       return tilePath;
@@ -296,7 +296,7 @@ export function createTileScheduler(config: {
   async function runTask(task: TileTask) {
     try {
       const projectDir = projectDirFor(task.record);
-      const expectedTilePath = buildTilePath(projectDir, task.z, task.x, task.y);
+      const expectedTilePath = buildTilePath(projectDir, task.record.tileFormat, task.z, task.x, task.y);
       const wasCached = await isTilePresent(expectedTilePath);
       const tilePath = await ensureTileForRecord({
         dataRoot: config.dataRoot,
@@ -465,12 +465,13 @@ async function isTilePresent(tilePath: string) {
 }
 
 /**
- * List the finished base tiles of every level. Only in-range `x_y.jpg` names
+ * List the finished base tiles of every level. Only in-range `x_y.<ext>` names
  * count: `.tmp` leftovers of a render killed mid-write are ignored.
  */
 function scanTilesOnDisk(projectDir: string, record: DieRecord) {
   const byLevel = new Map<number, Set<string>>();
   let count = 0;
+  const pattern = new RegExp(`^(\\d+)_(\\d+)\\.${record.tileFormat}$`);
   for (const level of record.levels) {
     let names: string[];
     try {
@@ -480,7 +481,7 @@ function scanTilesOnDisk(projectDir: string, record: DieRecord) {
     }
     const present = new Set<string>();
     for (const name of names) {
-      const match = /^(\d+)_(\d+)\.jpg$/.exec(name);
+      const match = pattern.exec(name);
       if (!match) continue;
       const x = Number(match[1]);
       const y = Number(match[2]);
@@ -493,6 +494,6 @@ function scanTilesOnDisk(projectDir: string, record: DieRecord) {
   return { count, byLevel };
 }
 
-function buildTilePath(projectDir: string, z: number, x: number, y: number) {
-  return path.join(projectDir, "tiles", String(z), `${x}_${y}.jpg`);
+function buildTilePath(projectDir: string, tileFormat: string, z: number, x: number, y: number) {
+  return path.join(projectDir, "tiles", String(z), `${x}_${y}.${tileFormat}`);
 }

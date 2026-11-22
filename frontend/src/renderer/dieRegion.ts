@@ -1,5 +1,6 @@
 import type { DieMetadata } from "shared";
 import type { Rect } from "../lib/geometry";
+import { fetchQoiImage } from "./qoi/qoiClient";
 
 /**
  * Die pixels for an arbitrary region (a cell's footprint) straight from the
@@ -33,9 +34,13 @@ const MAX_REGIONS = 256;
 const STANDIN_LEVELS = 3;
 
 interface TileEntry {
-  image: HTMLImageElement;
+  /** HTMLImageElement (jpg/png tiles) or ImageBitmap/canvas (qoi tiles). */
+  image: CanvasImageSource | null;
+  width: number;
+  height: number;
   settled: boolean;
   failed: boolean;
+  release?: () => void;
   waiters: Set<() => void>;
   lastUsed: number;
 }
@@ -107,19 +112,21 @@ export function dieRegion(
     for (let ty = ty0; ty <= ty1; ty++) {
       for (let tx = tx0; tx <= tx1; tx++) {
         const url = `/api/dies/${die.id}/tiles/${lz}/${tx}/${ty}`;
-        const entry = lz === z ? requestTile(url, onLoad) : tiles.get(url);
+        const entry = lz === z
+          ? requestTile(url, onLoad, die.tileFormat === "qoi")
+          : tiles.get(url);
         if (!entry || !entry.settled) {
           if (lz === z) complete = false;
           continue;
         }
         entry.lastUsed = ++useCounter;
-        if (entry.failed) continue;
+        if (entry.failed || !entry.image) continue;
         ctx.drawImage(
           entry.image,
           tx * die.tileSize * f - lx0,
           ty * die.tileSize * f - ly0,
-          entry.image.naturalWidth * f,
-          entry.image.naturalHeight * f
+          entry.width * f,
+          entry.height * f
         );
       }
     }
@@ -136,13 +143,13 @@ export function dieRegion(
   return region;
 }
 
-function requestTile(url: string, onLoad: () => void): TileEntry {
+function requestTile(url: string, onLoad: () => void, qoi: boolean): TileEntry {
   let entry = tiles.get(url);
   if (!entry) {
-    const image = new Image();
-    image.decoding = "async";
     const created: TileEntry = {
-      image,
+      image: null,
+      width: 0,
+      height: 0,
       settled: false,
       failed: false,
       waiters: new Set(),
@@ -155,9 +162,29 @@ function requestTile(url: string, onLoad: () => void): TileEntry {
       created.waiters.clear();
       for (const w of waiters) w();
     };
-    image.addEventListener("load", () => settle(false));
-    image.addEventListener("error", () => settle(true));
-    image.src = url;
+    if (qoi) {
+      // QOI cannot go through <img>: fetch bytes, decode in the worker pool.
+      fetchQoiImage(url)
+        .then((tile) => {
+          created.image = tile.image;
+          created.width = tile.width;
+          created.height = tile.height;
+          created.release = tile.release;
+          settle(false);
+        })
+        .catch(() => settle(true));
+    } else {
+      const image = new Image();
+      image.decoding = "async";
+      created.image = image;
+      image.addEventListener("load", () => {
+        created.width = image.naturalWidth;
+        created.height = image.naturalHeight;
+        settle(false);
+      });
+      image.addEventListener("error", () => settle(true));
+      image.src = url;
+    }
     tiles.set(url, created);
     entry = created;
   }
@@ -178,6 +205,7 @@ function evict(): void {
     .filter(([, t]) => t.settled)
     .sort((a, b) => a[1].lastUsed - b[1].lastUsed);
   for (let i = 0; i < settled.length && tiles.size > MAX_TILES; i++) {
+    settled[i][1].release?.();
     tiles.delete(settled[i][0]);
   }
 }

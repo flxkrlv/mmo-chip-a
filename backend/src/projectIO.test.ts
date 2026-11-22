@@ -6,11 +6,19 @@ import test, { afterEach } from "node:test";
 import AdmZip from "adm-zip";
 import express from "express";
 import request from "supertest";
+import sharp from "sharp";
 import { createProjectIORouter } from "./api/projectIO.js";
 import { prepareFolderProject } from "./projectLayout.js";
 import { createTileScheduler } from "./tileScheduler.js";
 import { ensureDataStore, writeDieRecord } from "./store.js";
+import { detectSourceLevels } from "./dieImport/tiffPyramid.js";
+import { buildLevels } from "./dieImport/importer.js";
+import { encodeQoi } from "shared/qoi";
 import type { DieRecord } from "./types.js";
+
+// Never cache open input files — a pyramidal TIFF read through a stored level
+// stays locked (EBUSY on cleanup) on Windows.
+sharp.cache({ memory: 256, files: 0, items: 200 });
 
 const tempRoots: string[] = [];
 
@@ -216,6 +224,149 @@ test("project import extracts a compressed original without buffering the archiv
     await fs.readFile(path.join(dataRoot, "dies", "streamed-project", "metadata.json"), "utf8")
   ) as DieRecord;
   assert.equal(metadata.originalPath, path.join(dataRoot, "dies", "streamed-project", "original", "die.png"));
+});
+
+test("project import converts a raw PNG original into a pyramidal TIFF", async () => {
+  const dataRoot = await createRoot();
+  const zip = new AdmZip();
+  zip.addFile(
+    "metadata.json",
+    Buffer.from(
+      JSON.stringify({
+        id: "raw-png-project",
+        name: "Raw PNG project",
+        originalFilename: "die.png",
+        originalPath: "",
+        width: 600,
+        height: 600,
+        tileSize: 256,
+        tileFormat: "jpg",
+        maxZoomLevel: 0,
+        levels: [],
+        createdAt: "2026-08-15T00:00:00.000Z",
+        updatedAt: "2026-08-15T00:00:00.000Z"
+      })
+    )
+  );
+  zip.addFile("annotations.json", Buffer.from('{"layers":[]}'));
+  const png = await sharp({
+    create: { width: 600, height: 600, channels: 3, background: { r: 200, g: 120, b: 80 } }
+  })
+    .png()
+    .toBuffer();
+  zip.addFile("original/die.png", png);
+
+  const response = await request(projectApp(dataRoot))
+    .post("/api/dies/import-project")
+    .attach("file", zip.toBuffer(), {
+      filename: "raw-png-project.zip",
+      contentType: "application/zip"
+    });
+
+  assert.equal(response.status, 200);
+  const tiffPath = path.join(dataRoot, "dies", "raw-png-project", "original", "die.tif");
+  await fs.access(tiffPath);
+  // The legacy source is superseded by the lossless TIFF.
+  await assert.rejects(fs.access(path.join(dataRoot, "dies", "raw-png-project", "original", "die.png")));
+  const metadata = JSON.parse(
+    await fs.readFile(path.join(dataRoot, "dies", "raw-png-project", "metadata.json"), "utf8")
+  ) as DieRecord;
+  assert.equal(metadata.originalPath, tiffPath);
+  // The stored TIFF keeps the decoded pixels (lossless).
+  const levels = await detectSourceLevels(tiffPath);
+  assert.equal(levels[0]?.width, 600);
+  assert.equal(levels[0]?.height, 600);
+});
+
+test("project import turns QOI originals into a QOI-tiled project (TIFF stored)", async () => {
+  const dataRoot = await createRoot();
+  const pixels = Buffer.alloc(600 * 600 * 3);
+  for (let i = 0; i < pixels.length; i += 3) {
+    pixels[i] = 9;
+    pixels[i + 1] = 80;
+    pixels[i + 2] = 160;
+  }
+  const dieQoi = Buffer.from(encodeQoi(pixels, 600, 600, 3));
+  const overlayQoi = Buffer.from(encodeQoi(pixels, 600, 600, 3));
+
+  const zip = new AdmZip();
+  zip.addFile(
+    "metadata.json",
+    Buffer.from(
+      JSON.stringify({
+        id: "qoi-project",
+        name: "QOI project",
+        originalFilename: "die.qoi",
+        originalPath: "",
+        width: 600,
+        height: 600,
+        tileSize: 256,
+        tileFormat: "jpg",
+        maxZoomLevel: 0,
+        levels: [],
+        createdAt: "2026-08-15T00:00:00.000Z",
+        updatedAt: "2026-08-15T00:00:00.000Z"
+      })
+    )
+  );
+  zip.addFile("annotations.json", Buffer.from('{"layers":[]}'));
+  zip.addFile("original/die.qoi", dieQoi);
+  zip.addFile(
+    "overlay-images/overlay-qoi-1/manifest.json",
+    Buffer.from(
+      JSON.stringify({
+        id: "overlay-qoi-1",
+        name: "QOI overlay",
+        originalFilename: "overlay.qoi",
+        originalPath: "original.qoi",
+        size: overlayQoi.length,
+        width: 600,
+        height: 600,
+        tileSize: 512,
+        tileFormat: "jpg",
+        hasAlpha: false,
+        maxZoomLevel: 1,
+        levels: buildLevels(600, 600, 512, 1),
+        ready: true,
+        createdAt: "2026-08-15T00:00:00.000Z",
+        updatedAt: "2026-08-15T00:00:00.000Z"
+      })
+    )
+  );
+  zip.addFile("overlay-images/overlay-qoi-1/original.qoi", overlayQoi);
+
+  const response = await request(projectApp(dataRoot))
+    .post("/api/dies/import-project")
+    .attach("file", zip.toBuffer(), {
+      filename: "qoi-project.zip",
+      contentType: "application/zip"
+    });
+
+  assert.equal(response.status, 200);
+  // Base: QOI tile pyramid, TIFF original stored, QOI source consumed.
+  const metadata = JSON.parse(
+    await fs.readFile(path.join(dataRoot, "dies", "qoi-project", "metadata.json"), "utf8")
+  ) as DieRecord;
+  assert.equal(metadata.tileFormat, "qoi");
+  assert.ok(metadata.originalPath.endsWith(path.join("original", "die.tif")));
+  await fs.access(metadata.originalPath);
+  await assert.rejects(fs.access(path.join(dataRoot, "dies", "qoi-project", "original", "die.qoi")));
+  const baseLevels = await detectSourceLevels(metadata.originalPath);
+  assert.equal(baseLevels[0]?.width, 600);
+
+  // Overlay: manifest switched to QOI tiles with a TIFF original.
+  const manifest = JSON.parse(
+    await fs.readFile(
+      path.join(dataRoot, "overlay-images", "qoi-project", "overlay-qoi-1", "manifest.json"),
+      "utf8"
+    )
+  ) as { tileFormat: string; originalPath: string };
+  assert.equal(manifest.tileFormat, "qoi");
+  assert.ok(manifest.originalPath.endsWith("original.tif"));
+  await fs.access(manifest.originalPath);
+  await assert.rejects(
+    fs.access(path.join(dataRoot, "overlay-images", "qoi-project", "overlay-qoi-1", "original.qoi"))
+  );
 });
 
 test("analog-devices.json round-trips through export and import", async () => {
