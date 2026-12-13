@@ -11,6 +11,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@netlistdraw/react": "^0.2.0",
     "@panzoom/panzoom": "^4.6.2",
     "@spice-ts/core": "^0.3.0",
     "@spice-ts/ui": "^0.3.0",
@@ -23,6 +24,7 @@
     "d3-array": "^3.2.4",
     "d3-scale": "^4.0.2",
     "eecircuit-engine": "^1.8.0",
+    "netlistdraw": "^0.2.0",
     "rbush": "^4.0.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

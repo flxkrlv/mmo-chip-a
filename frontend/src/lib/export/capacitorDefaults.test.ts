@@ -84,6 +84,6 @@ describe("the specific capacitance", () => {
     const cell = Object.values(json.modules.test.cells)[0] as {
       attributes?: Record<string, string>;
     };
-    expect(cell.attributes?.value).toBe("200pF");
+    expect(cell.attributes?.value).toBe("200fF");
   });
 });

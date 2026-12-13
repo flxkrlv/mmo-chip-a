@@ -20,6 +20,21 @@ import {
   type CompactionLevel,
 } from "../../lib/schematic/netlist2svgSkin";
 
+type LayoutEngineOption = "auto" | "semantic" | "elk";
+type RailsOption = "auto" | "continuous" | "distributed";
+
+const LAYOUT_ENGINES: Array<{ value: LayoutEngineOption; label: string; desc: string }> = [
+  { value: "auto", label: "Auto (semantic)", desc: "Recognize mirrors, pairs, cascodes and active loads; fall back to ELK" },
+  { value: "semantic", label: "Semantic first", desc: "Try semantic recognition first; fall back to ELK when it does not apply" },
+  { value: "elk", label: "ELK only", desc: "Classic layered placement without semantic recognition" },
+];
+
+const ANALOG_RAILS: Array<{ value: RailsOption; label: string; desc: string }> = [
+  { value: "auto", label: "Auto", desc: "Shared trunks on small circuits, repeated supply symbols on large ones" },
+  { value: "continuous", label: "Continuous", desc: "One connected tree per supply" },
+  { value: "distributed", label: "Distributed", desc: "Local supply symbols grouped near the devices they feed" },
+];
+
 type Props = {
   open: boolean;
   onClose: () => void;
@@ -30,6 +45,10 @@ type Props = {
   setLayoutDirection: (v: LayoutDirection) => void;
   compactionLevel: CompactionLevel;
   setCompactionLevel: (v: CompactionLevel) => void;
+  layoutEngine: LayoutEngineOption;
+  setLayoutEngine: (v: LayoutEngineOption) => void;
+  rails: RailsOption;
+  setRails: (v: RailsOption) => void;
   // Fine spacing / behavior (interactive engine)
   nodeNode: number | undefined;
   setNodeNode: (v: number | undefined) => void;
@@ -144,6 +163,8 @@ export function NetlistSettingsPanel({
   layoutStrategy, setLayoutStrategy,
   layoutDirection, setLayoutDirection,
   compactionLevel, setCompactionLevel,
+  layoutEngine, setLayoutEngine,
+  rails, setRails,
   nodeNode, setNodeNode,
   betweenLayers, setBetweenLayers,
   edgeEdge, setEdgeEdge,
@@ -212,6 +233,8 @@ export function NetlistSettingsPanel({
           <div style={{ fontSize: 10, fontWeight: 600, color: "var(--ink3)", textTransform: "uppercase", letterSpacing: 0.5 }}>
             Layout
           </div>
+          <SelectField label="Layout engine" value={layoutEngine} options={LAYOUT_ENGINES} onChange={setLayoutEngine} />
+          <SelectField label="Analog rails" value={rails} options={ANALOG_RAILS} onChange={setRails} />
           <SelectField label="Placement strategy" value={layoutStrategy} options={LAYOUT_STRATEGIES} onChange={setLayoutStrategy} />
           <SelectField label="Flow direction" value={layoutDirection} options={LAYOUT_DIRECTIONS} onChange={setLayoutDirection} />
           <SelectField label="Post-compaction" value={compactionLevel} options={COMPACTION_LEVELS} onChange={setCompactionLevel} />

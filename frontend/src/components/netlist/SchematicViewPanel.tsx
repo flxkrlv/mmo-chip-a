@@ -82,6 +82,9 @@ export function SchematicViewPanel({
   const [engine, setEngine] = useState<"static" | "interactive">("interactive");
   /** Netlist render settings modal. */
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** Analog layout engine and rail mode (NetlistDraw settings). */
+  const [layoutEngine, setLayoutEngine] = useState<"auto" | "semantic" | "elk">("auto");
+  const [rails, setRails] = useState<"auto" | "continuous" | "distributed">("auto");
   const dieId = useSession((s) => s.dieId);
 
   // Persisted (user settings) layout + fine ELK tuning.
@@ -572,16 +575,24 @@ useEffect(() => {
       <div
         style={{
           display: "flex",
-          gap: 4,
-          padding: "6px 8px",
+          gap: 6,
+          padding: "6px 10px",
           background: "var(--l1)",
           borderBottom: "1px solid var(--l2)",
-          overflow: "auto",
+          overflowX: "auto",
+          overflowY: "hidden",
           flexShrink: 0,
-          flexWrap: "wrap",
+          flexWrap: "nowrap",
           alignItems: "center",
         }}
       >
+        <strong style={{ fontSize: 11, whiteSpace: "nowrap", marginRight: 4 }}>
+          Schematic
+        </strong>
+        <span style={{ fontSize: 10, color: "var(--ink3)", whiteSpace: "nowrap" }}>
+          {interactiveDevicesWithHierarchy.length} devices · {new Set(interactiveDevicesWithHierarchy.flatMap((d) => d.terminals.map((t) => t.netId)).filter((id) => id >= 0)).size} nets
+        </span>
+        <span style={{ width: 1, height: 18, background: "var(--l2)", flexShrink: 0, margin: "0 2px" }} />
         {/* ── Render mode toggle: Analog vs Functional (legacy static only) ── */}
         {showLegacyStatic && (
         <div
@@ -671,86 +682,15 @@ useEffect(() => {
           </button>
         )}
 
-        {/* Layout strategy selector */}
-        <select
-          value={layoutStrategy}
-          onChange={(e) => setLayoutStrategy(e.target.value as LayoutStrategy)}
-          style={{
-            fontSize: 10,
-            padding: "1px 4px",
-            border: "1px solid var(--l2)",
-            borderRadius: 3,
-            background: "var(--card)",
-            color: "var(--fg)",
-            outline: "none",
-            cursor: "pointer",
-          }}
-          title="ELK layout strategy — switch if rendering fails"
-        >
-          {LAYOUT_STRATEGIES.map((s) => (
-            <option key={s.value} value={s.value} title={s.desc}>
-              {s.label}
-            </option>
-          ))}
-        </select>
-
-        {/* Layout direction selector */}
-        <select
-          value={layoutDirection}
-          onChange={(e) => setLayoutDirection(e.target.value as LayoutDirection)}
-          style={{
-            fontSize: 10,
-            padding: "1px 4px",
-            border: "1px solid var(--l2)",
-            borderRadius: 3,
-            background: "var(--card)",
-            color: "var(--fg)",
-            outline: "none",
-            cursor: "pointer",
-          }}
-          title="ELK layout direction — controls signal flow and power rail placement"
-        >
-          {LAYOUT_DIRECTIONS.map((d) => (
-            <option key={d.value} value={d.value} title={d.desc}>
-              {d.label}
-            </option>
-          ))}
-        </select>
-
-        {/* Compaction level selector (BRANDES_KOEPF only) */}
-        {layoutStrategy === "BRANDES_KOEPF" && (
-          <select
-            value={compactionLevel}
-            onChange={(e) => setCompactionLevel(Number(e.target.value) as CompactionLevel)}
-            style={{
-              fontSize: 10,
-              padding: "1px 4px",
-              border: "1px solid var(--l2)",
-              borderRadius: 3,
-              background: "var(--card)",
-              color: "var(--fg)",
-              outline: "none",
-              cursor: "pointer",
-            }}
-            title="ELK post-compaction — 0=off, 4=max, 2=default stable"
-          >
-            {COMPACTION_LEVELS.map((c) => (
-              <option key={c.value} value={c.value} title={c.desc}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-        )}
-
-        {/* Settings — fine ELK tuning */}
+        {/* Detailed layout settings live in one dialog, not over the drawing. */}
         <button
           type="button"
           className="btn sm"
           onClick={() => setSettingsOpen(true)}
-          style={{ fontSize: 10, fontWeight: 600 }}
-          title="Netlist render settings — spacing, edge behavior, compaction"
+          style={{ fontSize: 10, fontWeight: 600, flexShrink: 0 }}
+          title="Schematic settings — engine, analog rails, spacing and behavior"
         >
-          ⚙
+          ⚙ Settings
         </button>
 
         {/* Separator */}
@@ -894,6 +834,8 @@ useEffect(() => {
               scopeKey={interactiveScopeKey(dieId, moduleName, interactiveScope)}
               vdd={spiceConfig?.vdd ?? "VDD"}
               gnd={spiceConfig?.gnd ?? "GND"}
+              engine={layoutEngine}
+              rails={rails}
               layoutStrategy={layoutStrategy}
               layoutDirection={layoutDirection}
               compactionLevel={compactionLevel}
@@ -927,6 +869,10 @@ useEffect(() => {
         setLayoutDirection={setLayoutDirection}
         compactionLevel={compactionLevel}
         setCompactionLevel={setCompactionLevel}
+        layoutEngine={layoutEngine}
+        setLayoutEngine={setLayoutEngine}
+        rails={rails}
+        setRails={setRails}
         nodeNode={nodeNode}
         setNodeNode={setNodeNode}
         betweenLayers={betweenLayers}
