@@ -9,6 +9,21 @@ Extends the original digital CMOS pipeline to **BJTs, BiCMOS, resistors, capacit
 
 [flxkrlv/mmo-chip-a](https://github.com/flxkrlv/mmo-chip-a) extends the original [mmo-chip](https://github.com/giulioz/mmo-chip) with analog and mixed-signal reverse-engineering workflows. The project also includes substantial user-experience and image-processing improvements contributed by [lytex](https://github.com/lytex). Feature details are documented alongside the relevant workflows below.
 
+## Schematic rendering
+
+Analog netlists are rendered with the separate
+[NetlistDraw](https://github.com/flxkrlv/NetlistDraw) engine and its published
+[`@netlistdraw/react`](https://www.npmjs.com/package/@netlistdraw/react) canvas
+package. This replaces the app's former in-project schematic renderer with a
+reusable interactive canvas, while mmo-chip-a continues to own the application
+state, netlist workflow, and project integration.
+
+The renderer packages can also be installed in another project:
+
+```sh
+npm install netlistdraw @netlistdraw/react
+```
+
 ## Acknowledgments
 
 Many thanks to the developers of the original [mmo-chip](https://github.com/giulioz/mmo-chip) for the clean architecture and clear interfaces that made this analog extension possible.

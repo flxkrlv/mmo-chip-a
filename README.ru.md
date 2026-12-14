@@ -9,6 +9,22 @@
 
 [flxkrlv/mmo-chip-a](https://github.com/flxkrlv/mmo-chip-a) расширяет оригинальный [mmo-chip](https://github.com/giulioz/mmo-chip) сценариями реверс-инжиниринга аналоговых и mixed-signal микросхем. В проект также вошли существенные улучшения обработки изображений и пользовательского интерфейса от [lytex](https://github.com/lytex). Описание возможностей приведено в соответствующих разделах ниже.
 
+## Рендеринг схем
+
+Для отображения аналоговых схем приложение использует отдельный движок
+[NetlistDraw](https://github.com/flxkrlv/NetlistDraw) и опубликованный npm-пакет
+React-канваса
+[`@netlistdraw/react`](https://www.npmjs.com/package/@netlistdraw/react).
+Встроенный ранее рендерер заменён переиспользуемым интерактивным холстом;
+состояние приложения, обработка нетлистов и интеграция с проектами остаются
+ответственностью mmo-chip-a.
+
+Пакеты рендерера можно установить и в другом проекте:
+
+```sh
+npm install netlistdraw @netlistdraw/react
+```
+
 ## Благодарности
 
 Many thanks to the developers of the original [mmo-chip](https://github.com/giulioz/mmo-chip) for the clean architecture and clear interfaces that made this analog extension possible.
