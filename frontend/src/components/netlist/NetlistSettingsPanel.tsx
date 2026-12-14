@@ -36,6 +36,7 @@ const ANALOG_RAILS: Array<{ value: RailsOption; label: string; desc: string }> =
 ];
 
 type Props = {
+  compact?: boolean;
   open: boolean;
   onClose: () => void;
   // Shared layout
@@ -161,7 +162,7 @@ export function NetlistSettingsPanel({
   open,
   onClose,
   layoutStrategy, setLayoutStrategy,
-  layoutDirection, setLayoutDirection,
+  layoutDirection, setLayoutDirection, compact,
   compactionLevel, setCompactionLevel,
   layoutEngine, setLayoutEngine,
   rails, setRails,
@@ -220,7 +221,7 @@ export function NetlistSettingsPanel({
       >
         <div style={{ display: "flex", alignItems: "center", marginBottom: 14 }}>
           <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink)" }}>
-            Netlist Settings
+            Layout Settings
           </span>
           <div style={{ flex: 1 }} />
           <button className="btn ghost" onClick={onClose} style={{ fontSize: 11, color: "var(--ink3)" }}>
@@ -235,8 +236,13 @@ export function NetlistSettingsPanel({
           </div>
           <SelectField label="Layout engine" value={layoutEngine} options={LAYOUT_ENGINES} onChange={setLayoutEngine} />
           <SelectField label="Analog rails" value={rails} options={ANALOG_RAILS} onChange={setRails} />
+          <Toggle label="Show die I/O pins" checked={showIoPins} onChange={setShowIoPins} />
+        </div>
+        <details open={!compact || undefined}>
+          <summary style={{ cursor: "pointer", marginBottom: 10 }}>Advanced layout</summary>
+          <div style={{ display: "grid", gap: 10, marginBottom: 12 }}>
           <SelectField label="Placement strategy" value={layoutStrategy} options={LAYOUT_STRATEGIES} onChange={setLayoutStrategy} />
-          <SelectField label="Flow direction" value={layoutDirection} options={LAYOUT_DIRECTIONS} onChange={setLayoutDirection} />
+          {(!compact || layoutEngine === "elk") && <SelectField label="ELK flow direction" value={layoutDirection} options={LAYOUT_DIRECTIONS} onChange={setLayoutDirection} />}
           <SelectField label="Post-compaction" value={compactionLevel} options={COMPACTION_LEVELS} onChange={setCompactionLevel} />
         </div>
 
@@ -306,25 +312,21 @@ export function NetlistSettingsPanel({
                 </button>
               </div>
             </div>
-            <Toggle
-              label="Show die I/O pins"
-              checked={showIoPins}
-              onChange={setShowIoPins}
-            />
-            <Toggle
+            {!compact && <Toggle
               label="Show hierarchy (floorplan blocks)"
               checked={showHierarchy}
               onChange={setShowHierarchy}
-            />
+            />}
             <div style={{ fontSize: 9, color: "var(--ink3)", lineHeight: 1.4 }}>
               Fine-tuning applies to the Interactive engine. Changing layout settings re-arranges
               the schematic (locked devices stay put). Clearing a gap box returns the ELK default.
             </div>
           </div>
         </div>
+        </details>
 
         {/* Display — legacy renderer visibility */}
-        <div>
+        {!compact && <div>
           <div style={{ fontSize: 10, fontWeight: 600, color: "var(--ink3)", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 }}>
             Display
           </div>
@@ -338,7 +340,7 @@ export function NetlistSettingsPanel({
             netlist2svg renderer controls: Static/Interactive toggle, Functional diagram,
             pan/zoom buttons and SVG/PNG/JSON download.
           </div>
-        </div>
+        </div>}
       </div>
     </div>
   );

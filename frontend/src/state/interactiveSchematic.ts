@@ -62,6 +62,7 @@ interface InteractiveSchematicActions {
   /** Merge ELK (or grid fallback) positions into the scope, skipping
    *  locked devices. */
   applyPositions: (scopeKey: string, positions: Record<string, DevicePos>) => void;
+  clearUnlockedPositions: (scopeKey: string) => void;
   /** Persist the given positions verbatim (no lock filter, no undo entry).
    *  Used right before a re-arrangement to seed locked devices' current
    *  (ELK-placed but never-dragged) positions, so they survive re-layout.
@@ -231,6 +232,21 @@ export const useInteractiveSchematic = create<
           };
         }),
 
+      clearUnlockedPositions: (scopeKey) =>
+        set((state) => {
+          const previous = layoutOf(state, scopeKey);
+          const entries = Object.entries(previous.positions);
+          const locked = entries.filter(([key]) => previous.locked[key]);
+          if (locked.length === entries.length) return state;
+          return {
+            ...pushUndo(state, scopeKey, previous),
+            layouts: {
+              ...state.layouts,
+              [scopeKey]: { ...previous, positions: Object.fromEntries(locked) },
+            },
+          };
+        }),
+
       resetScope: (scopeKey) =>
         set((state) => {
           const prev = layoutOf(state, scopeKey);
@@ -297,16 +313,26 @@ export const useInteractiveSchematic = create<
     }),
     {
       name: "mmo-chip-interactive-schematic",
-      version: 2,
+      version: 3,
       // Draft is transient — persist layouts only.
       partialize: (state) => ({ layouts: state.layouts }),
-      // v1 layouts lack `orientation` — backfill to empty per scope.
+      // Older versions persisted automatic and dragged positions together.
+      // Only locks reliably identify positions that must override a new layout.
       migrate: (persisted: unknown) => {
         const state = persisted as { layouts?: Record<string, ScopeLayout> };
+        // Keep the original arrangement recoverable; auto placement and manual
+        // moves were indistinguishable in the old persisted records.
+        if (state.layouts && Object.keys(state.layouts).length) {
+          try {
+            localStorage.setItem("mmo-chip-interactive-schematic-before-v3", JSON.stringify(state));
+          } catch {
+            // Storage can be disabled or at quota.
+          }
+        }
         const layouts: Record<string, ScopeLayout> = {};
         for (const [key, l] of Object.entries(state.layouts ?? {})) {
           layouts[key] = {
-            positions: l.positions ?? {},
+            positions: Object.fromEntries(Object.entries(l.positions ?? {}).filter(([id]) => l.locked?.[id])),
             locked: l.locked ?? {},
             orientation: l.orientation ?? {},
           };

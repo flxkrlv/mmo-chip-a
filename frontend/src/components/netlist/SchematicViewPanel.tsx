@@ -20,7 +20,7 @@ import { generateSpiceTSViews } from "../../lib/schematic/spiceTSFormat";
 import { Netlist2SvgView, type Netlist2SvgHandle } from "./Netlist2SvgView";
 import { LAYOUT_STRATEGIES, LAYOUT_DIRECTIONS, COMPACTION_LEVELS, type LayoutStrategy, type LayoutDirection, type CompactionLevel } from "../../lib/schematic/netlist2svgSkin";
 import { formatDevicesAsNetlist2Svg } from "../../lib/schematic/netlist2svgFormat";
-import { parseNetlistToDevices } from "../../lib/schematic/netlistTextToDevices";
+import { loadCircuit } from "netlistdraw";
 import { generateBlockDiagram } from "../../lib/schematic/blockDiagramFormat";
 import { NetlistSettingsPanel } from "./NetlistSettingsPanel";
 import { collectDieWideAnalogDevices, getRenameVersion } from "../../api/dieWideAnalog";
@@ -51,6 +51,11 @@ interface Props {
   onSelectRegion?: (regionId: string | null) => void;
   /** Optional read-only assistant finding: render this device subset as a schematic fragment. */
   selectedDeviceNames?: string[];
+  focusDevice?: { name: string };
+  onDeviceSelect?: (names: string[]) => void;
+  compact?: boolean;
+  collapseEquivalents?: boolean;
+  onCollapseEquivalentsChange?: (collapsed: boolean) => void;
   /**
    * Optional hand-edited netlist text (from the Code tab). When present, it
    * fully overrides the die-derived devices below — the schematic renders a
@@ -64,6 +69,8 @@ interface Props {
 
 // ── Component ───────────────────────────────────────────────────
 
+const NO_SELECTED_DEVICES: string[] = [];
+
 export function SchematicViewPanel({
   annotations,
   moduleName,
@@ -72,7 +79,12 @@ export function SchematicViewPanel({
   floorplanRegions,
   selectedRegion: selectedRegionProp,
   onSelectRegion,
-  selectedDeviceNames = [],
+  selectedDeviceNames = NO_SELECTED_DEVICES,
+  focusDevice,
+  onDeviceSelect,
+  compact = false,
+  collapseEquivalents,
+  onCollapseEquivalentsChange,
   manualSource = null,
   onRnlExport,
 }: Props) {
@@ -116,12 +128,6 @@ export function SchematicViewPanel({
   } = usePreferences.getState();
 
   const n2sRef = useRef<Netlist2SvgHandle>(null);
-
-  // Auto-disable hierarchy when a subcircuit is selected — hierarchy only
-  // makes sense on the "All" view.
-  useEffect(() => {
-    if (selectedDeviceNames.length > 0 && showHierarchy) setShowHierarchy(false);
-  }, [selectedDeviceNames, showHierarchy]);
 
   // ══ Generate spice-ts views ═══════════════════════════════════
   const namesVer = useAnalogNamesVersion((s) => s.v);
@@ -200,12 +206,13 @@ export function SchematicViewPanel({
   // and floorplan regions don't apply to hand-typed text.
   const manualData = useMemo(() => {
     if (!manualSource || !manualSource.trim()) return null;
-    return parseNetlistToDevices(manualSource);
-  }, [manualSource]);
+    return loadCircuit(manualSource, { vdd: spiceConfig?.vdd, gnd: spiceConfig?.gnd });
+  }, [manualSource, spiceConfig?.vdd, spiceConfig?.gnd]);
   const isManual = manualData !== null;
 
   const effectiveN2s = useMemo(() => {
     if (!manualData) return n2sData;
+    const ioNetIds = new Set(manualData.ports.map(port => port.netId));
     const flat = formatDevicesAsNetlist2Svg(
       manualData.devices,
       manualData.namedNets,
@@ -214,7 +221,7 @@ export function SchematicViewPanel({
         vdd: spiceConfig?.vdd ?? "VDD",
         gnd: spiceConfig?.gnd ?? "GND",
         hierarchical: false,
-        ioNetIds: new Set(),
+        ioNetIds,
         showNetLabels: false,
         capDensity_fF_um2: spiceConfig?.capDensity_fF_um2,
         sheetR_ohms: spiceConfig?.sheetR_ohms,
@@ -224,7 +231,7 @@ export function SchematicViewPanel({
       flatJson: flat,
       floorplanDevices: undefined as Map<string, AnalogDevice[]> | undefined,
       namedNets: manualData.namedNets,
-      ioNetIds: new Set<number>(),
+      ioNetIds,
       devices: manualData.devices,
     };
   }, [manualData, n2sData, moduleName, spiceConfig]);
@@ -273,10 +280,7 @@ export function SchematicViewPanel({
     [views.perRegion],
   );
   const [internalRegion, setInternalRegion] = useState<string | null>(null);
-  // When the parent's selectedRegion prop changes, clear internal state
-  // so the prop always wins (keeps SubcircuitPicker and schematic in sync).
-  useEffect(() => { setInternalRegion(null); }, [selectedRegionProp]);
-  const activeRegion = selectedRegionProp ?? internalRegion;
+  const activeRegion = selectedRegionProp === undefined ? internalRegion : selectedRegionProp;
 
   // ── Download handler (netlist2svg only) ──────────────────────
   const handleDownload = useCallback((format: "svg" | "png" | "json") => {
@@ -320,16 +324,12 @@ export function SchematicViewPanel({
     img.src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svgString)));
   }, [activeRegion, moduleName]);
 
-  // Sync internal region when regions change. "" (All) is a valid selection —
-// the default with hierarchy enabled — so we only re-pin a stale CONCRETE
-// region, never force regionIds[0] over the empty "All" state.
-useEffect(() => {
-  if (regionIds.length > 0 && activeRegion != null && activeRegion !== "" && !regionIds.includes(activeRegion)) {
-    const next = regionIds[0];
-    setInternalRegion(next);
-    onSelectRegion?.(next);
-  }
-}, [regionIds.join(",")]);
+  // Return to the top scope when the selected region no longer has a view.
+  useEffect(() => {
+    if (!activeRegion || regionIds.includes(activeRegion)) return;
+    setInternalRegion(null);
+    onSelectRegion?.(null);
+  }, [activeRegion, regionIds, onSelectRegion]);
 
   // Legacy static renderer is opt-in: when hidden, force the interactive
   // engine and the analog render mode (a stale persisted "static" choice or
@@ -342,11 +342,6 @@ useEffect(() => {
   const handleSelectRegion = (id: string) => {
     setInternalRegion(id);
     onSelectRegion?.(id);
-    // A concrete region means "open that block": leave the hierarchy
-    // overview so the tab (bandgap, …) shows the per-region schematic even
-    // when the hierarchy toggle is on. "All" keeps the current hierarchy
-    // state (overview when enabled).
-    if (id) setShowHierarchy(false);
   };
 
   // ── Current data ──────────────────────────────────────────────
@@ -400,7 +395,7 @@ useEffect(() => {
   // "show hierarchy"). Defined BEFORE interactiveScope (it keys the slot).
   const hierarchyBlocks: HierarchyBlock[] | undefined = useMemo(() => {
     if (isManual) return undefined;
-    if (!showHierarchy) return undefined;
+    if (!showHierarchy || activeRegion) return undefined;
     if (selectedDeviceNames.length > 0) return undefined; // hierarchy only on "All"
     if (!hierarchical || !floorplanRegions || floorplanRegions.length === 0) return undefined;
     if (!n2sData.floorplanDevices) return undefined;
@@ -423,7 +418,7 @@ useEffect(() => {
       { vdd: cfg.vdd ?? "VDD", gnd: cfg.gnd ?? "GND" },
       regionNames,
     );
-  }, [isManual, showHierarchy, hierarchical, floorplanRegions, n2sData, spiceConfig]);
+  }, [isManual, showHierarchy, activeRegion, selectedDeviceNames, hierarchical, floorplanRegions, n2sData, spiceConfig]);
 
   // ── Hierarchy child Cells (for the analog-canvas export) ──────
   // Each block carries the devices it collapses, so the exporter can emit a
@@ -450,8 +445,7 @@ useEffect(() => {
   // them as labeled pins at the canvas edges (inputs left, outputs right).
   // Works for both floorplan regions AND device subsets (AI/netlist subcircuits).
   const regionPins: HierarchyBlock["nets"] | undefined = useMemo(() => {
-    if (showHierarchy) return undefined; // hierarchy view shows full blocks
-    if (!hierarchical) return undefined;
+    if (isManual || !hierarchical) return undefined;
     // Determine which devices are currently displayed
     let displayedDevices: AnalogDevice[] | undefined;
     if (selectedDeviceNames.length > 0) {
@@ -497,8 +491,8 @@ useEffect(() => {
       const direction: "input" | "output" = hasGate && hasPassive ? "output" : hasGate ? "input" : "output";
       nets.push({ netId, name, direction });
     }
-    return nets.length > 0 ? nets : undefined;
-  }, [showHierarchy, hierarchical, activeRegion, selectedDeviceNames, n2sData, spiceConfig]);
+    return nets;
+  }, [isManual, hierarchical, activeRegion, selectedDeviceNames, n2sData, spiceConfig]);
 
   // ── Interactive engine data (draggable canvas) ────────────────
   // Scope slot keeps layouts of different datasets (full / region /
@@ -532,9 +526,9 @@ useEffect(() => {
     if (selectedDeviceNames.length > 0) return undefined;
     // When a region is selected (subcircuit view), hide die IO pins —
     // block boundary pins (regionPins) already represent the same nets.
-    if (activeRegion && !showHierarchy) return undefined;
-    return showIoPins ? n2sData.ioNetIds : undefined;
-  }, [showIoPins, selectedDeviceNames, activeRegion, showHierarchy, n2sData.ioNetIds]);
+    if (activeRegion && !isManual) return undefined;
+    return showIoPins ? effectiveN2s.ioNetIds : undefined;
+  }, [showIoPins, selectedDeviceNames, activeRegion, isManual, effectiveN2s.ioNetIds]);
 
   // When hierarchy is shown (and no subcircuit is selected), the interactive
   // canvas lays out ONLY the top-level (unassigned) devices — region contents
@@ -559,8 +553,23 @@ useEffect(() => {
   const handleOpenBlock = useCallback((regionId: string) => {
     setInternalRegion(regionId);
     onSelectRegion?.(regionId);
-    setShowHierarchy(false);
   }, [onSelectRegion]);
+
+  const handledFocus = useRef<typeof focusDevice>(undefined);
+  useEffect(() => {
+    if (!focusDevice || handledFocus.current === focusDevice) return;
+    handledFocus.current = focusDevice;
+    if (isManual || selectedDeviceNames.length) return;
+    const matches = (d: AnalogDevice) => d.instanceName === focusDevice.name || d.id === focusDevice.name;
+    if (interactiveDevicesWithHierarchy.some(matches)) return;
+    for (const [region, devices] of n2sData.floorplanDevices ?? []) {
+      if (regionIds.includes(region) && devices.some(matches)) {
+        handleOpenBlock(region);
+        return;
+      }
+    }
+    if (n2sData.devices.some(matches)) handleOpenBlock("");
+  }, [focusDevice, interactiveDevicesWithHierarchy, n2sData, selectedDeviceNames, isManual, regionIds, handleOpenBlock]);
 
   return (
     <div
@@ -594,7 +603,7 @@ useEffect(() => {
         </span>
         <span style={{ width: 1, height: 18, background: "var(--l2)", flexShrink: 0, margin: "0 2px" }} />
         {/* ── Render mode toggle: Analog vs Functional (legacy static only) ── */}
-        {showLegacyStatic && (
+        {!compact && showLegacyStatic && (
         <div
           className="row"
           style={{
@@ -634,7 +643,7 @@ useEffect(() => {
         )}
 
         {/* ── Engine toggle: Static vs Interactive (legacy static only) ── */}
-        {showLegacyStatic && renderMode === "analog" && (
+        {!compact && showLegacyStatic && renderMode === "analog" && (
           <div
             className="row"
             style={{
@@ -668,7 +677,7 @@ useEffect(() => {
 
         {/* ── Hierarchy toggle: show/hide floorplan region blocks ──
             Only shown in "All" view — meaningless for individual subcircuits. */}
-        {renderMode === "analog" && engine === "interactive" && !activeRegion && selectedDeviceNames.length === 0 && (
+        {!compact && !isManual && regionIds.length > 0 && renderMode === "analog" && engine === "interactive" && !activeRegion && selectedDeviceNames.length === 0 && (
           <button
             type="button"
             className={"btn sm" + (showHierarchy ? " on" : "")}
@@ -681,6 +690,41 @@ useEffect(() => {
             {showHierarchy ? "Hide hierarchy" : "Show hierarchy"}
           </button>
         )}
+        {compact && !isManual && regionIds.length > 0 && !selectedDeviceNames.length && (
+          <div className="row" style={{ gap: 6, alignItems: "center" }}>
+            {activeRegion ? <>
+              <button type="button" className="btn sm" onClick={() => {
+                setShowHierarchy(true);
+                handleSelectRegion("");
+              }}>Block overview</button>
+              <span aria-hidden="true">›</span>
+            </> : <span>Scope</span>}
+            <select
+              aria-label="Schematic scope"
+              value={activeRegion ? `region:${activeRegion}` : showHierarchy ? "overview" : "flat"}
+              onChange={(event) => {
+                const value = event.target.value;
+                if (value.startsWith("region:")) handleSelectRegion(value.slice(7));
+                else {
+                  setShowHierarchy(value === "overview");
+                  handleSelectRegion("");
+                }
+              }}
+            >
+              <option value="overview">Block overview</option>
+              <option value="flat">Flat schematic</option>
+              {regionIds.map(id => <option key={id} value={`region:${id}`}>Block: {views.perRegion.get(id)!.name}</option>)}
+            </select>
+          </div>
+        )}
+        {onCollapseEquivalentsChange && (
+          <label className="row" style={{ gap: 5, alignItems: "center", whiteSpace: "nowrap" }}
+            title="Combine series/parallel R and C and compatible parallel transistors in the drawing">
+            <input type="checkbox" checked={collapseEquivalents ?? false}
+              onChange={event => onCollapseEquivalentsChange(event.target.checked)} />
+            Collapse equivalents
+          </label>
+        )}
 
         {/* Detailed layout settings live in one dialog, not over the drawing. */}
         <button
@@ -690,14 +734,14 @@ useEffect(() => {
           style={{ fontSize: 10, fontWeight: 600, flexShrink: 0 }}
           title="Schematic settings — engine, analog rails, spacing and behavior"
         >
-          ⚙ Settings
+          Layout settings
         </button>
 
         {/* Separator */}
         <span style={{ width: 1, height: 16, background: "var(--l2)", flexShrink: 0 }} />
 
         {/* Zoom controls + downloads — static netlist2svg only */}
-        {showLegacyStatic && (
+        {!compact && showLegacyStatic && (
         <>
         {/* Zoom controls */}
         <span style={{ width: 1, height: 16, background: "var(--l2)", flexShrink: 0 }} />
@@ -764,7 +808,7 @@ useEffect(() => {
         )}
 
         {/* Hierarchical region buttons (analog mode only) */}
-        {!isManual && renderMode === "analog" && hierarchical && regionIds.length > 0 && (
+        {!compact && !isManual && renderMode === "analog" && hierarchical && regionIds.length > 0 && (
           <>
             {/* "All" button (flat view) */}
             <button
@@ -811,7 +855,7 @@ useEffect(() => {
           position: "relative",
         }}
       >
-        {renderMode === "functional" ? (
+        {!compact && renderMode === "functional" ? (
           // ── Functional block diagram ─────────────────────────
           blockDiagramJson && functionalAvail ? (
             <Netlist2SvgView
@@ -826,18 +870,24 @@ useEffect(() => {
           )
         ) : (
           // ── Analog schematic ─────────────────────────────────
-          engine === "interactive" ? (
+          (compact || engine === "interactive") ? (
             <InteractiveAnalogSchematic
               devices={interactiveDevicesWithHierarchy}
               namedNets={effectiveN2s.namedNets}
               ioNetIds={interactiveIoNetIds}
               scopeKey={interactiveScopeKey(dieId, moduleName, interactiveScope)}
+              compactToolbar={compact}
+              focusDevice={focusDevice}
+              onDeviceSelect={onDeviceSelect}
+              collapseEquivalents={collapseEquivalents}
+              protectedNetIds={effectiveN2s.ioNetIds}
+              spiceMultipliers={isManual}
               vdd={spiceConfig?.vdd ?? "VDD"}
               gnd={spiceConfig?.gnd ?? "GND"}
               engine={layoutEngine}
               rails={rails}
               layoutStrategy={layoutStrategy}
-              layoutDirection={layoutDirection}
+              layoutDirection={layoutEngine === "elk" ? layoutDirection : "DOWN"}
               compactionLevel={compactionLevel}
               nodeNode={nodeNode}
               betweenLayers={betweenLayers}
@@ -862,6 +912,7 @@ useEffect(() => {
       {/* Render settings modal */}
       <NetlistSettingsPanel
         open={settingsOpen}
+        compact={compact}
         onClose={() => setSettingsOpen(false)}
         layoutStrategy={layoutStrategy}
         setLayoutStrategy={setLayoutStrategy}

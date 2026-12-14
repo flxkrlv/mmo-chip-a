@@ -8,19 +8,21 @@ import { forwardRef, useImperativeHandle, useMemo, useRef } from "react";
  */
 
 export interface EditableCodeViewerHandle {
-  goToLine: (line: number) => void;
+  goToLine: (line: number, focus?: boolean) => void;
 }
 
 interface EditableCodeViewerProps {
   value: string;
   onChange: (value: string) => void;
+  selectedLine?: number;
+  onSelectLine?: (line: number) => void;
   placeholder?: string;
 }
 
 const LINE_HEIGHT = 18;
 
 export const EditableCodeViewer = forwardRef<EditableCodeViewerHandle, EditableCodeViewerProps>(
-  function EditableCodeViewer({ value, onChange, placeholder }, ref) {
+  function EditableCodeViewer({ value, onChange, selectedLine, onSelectLine, placeholder }, ref) {
     const gutterRef = useRef<HTMLDivElement | null>(null);
     const taRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -29,7 +31,7 @@ export const EditableCodeViewer = forwardRef<EditableCodeViewerHandle, EditableC
     useImperativeHandle(
       ref,
       () => ({
-        goToLine: (line: number) => {
+        goToLine: (line: number, focus = true) => {
           const ta = taRef.current;
           if (!ta) return;
           const lines = value.split("\n");
@@ -37,7 +39,7 @@ export const EditableCodeViewer = forwardRef<EditableCodeViewerHandle, EditableC
           let start = 0;
           for (let i = 0; i < idx; i++) start += lines[i].length + 1;
           const end = start + lines[idx].length;
-          ta.focus();
+          if (focus) ta.focus();
           ta.setSelectionRange(start, end);
           const top = idx * LINE_HEIGHT;
           const view = ta.clientHeight;
@@ -53,6 +55,12 @@ export const EditableCodeViewer = forwardRef<EditableCodeViewerHandle, EditableC
       if (gutterRef.current && taRef.current) {
         gutterRef.current.scrollTop = taRef.current.scrollTop;
       }
+    };
+
+    const selectCaretLine = (textarea: HTMLTextAreaElement, clicked: boolean) => {
+      if (!onSelectLine) return;
+      const line = textarea.value.slice(0, textarea.selectionStart).split("\n").length;
+      if (clicked || line !== selectedLine) onSelectLine(line);
     };
 
     return (
@@ -79,12 +87,14 @@ export const EditableCodeViewer = forwardRef<EditableCodeViewerHandle, EditableC
           {Array.from({ length: lineCount }, (_, i) => (
             <div
               key={i}
+              aria-current={selectedLine === i + 1 ? "true" : undefined}
               style={{
                 height: LINE_HEIGHT,
                 lineHeight: `${LINE_HEIGHT}px`,
                 textAlign: "right",
                 paddingRight: 8,
-                color: "var(--ink3)",
+                color: selectedLine === i + 1 ? "var(--ink)" : "var(--ink3)",
+                background: selectedLine === i + 1 ? "var(--l2)" : undefined,
                 font: "10.5px/18px var(--mono)",
               }}
             >
@@ -97,6 +107,12 @@ export const EditableCodeViewer = forwardRef<EditableCodeViewerHandle, EditableC
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onScroll={syncScroll}
+          onClick={event => selectCaretLine(event.currentTarget, true)}
+          onKeyUp={event => {
+            if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"].includes(event.key)) {
+              selectCaretLine(event.currentTarget, false);
+            }
+          }}
           spellCheck={false}
           placeholder={placeholder}
           onKeyDown={(e) => {

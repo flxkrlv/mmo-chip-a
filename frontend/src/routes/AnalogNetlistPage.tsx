@@ -1,11 +1,7 @@
 /**
  * AnalogNetlistPage — CDL/Spectre netlist viewer for analog devices.
  *
- * Layout mirrors the CodePage:
- *   left panel — cell instances grouped by device kind (MOS, BJT, R, C…)
- *   right panel — syntax-highlighted CDL source with clickable line numbers
- *
- * A toolbar picker lets the user switch between CDL / Spectre / HSPICE.
+ * Schematic-first workspace with contextual tools for the source and graph.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -22,11 +18,10 @@ import {
   type RnlState,
 } from "../api/rnl";
 import { ApiError } from "../api/client";
-import type { SpiceConfig, SpiceDialect } from "shared";
+import type { FloorplanRegion, SpiceConfig, SpiceDialect } from "shared";
 import { AppShell } from "../components/shell/AppShell";
 import { StatusBar } from "../components/shell/StatusBar";
-import { SubBar, ToolDivider } from "../components/shell/SubBar";
-import { PanelToggle, usePanelCollapsed } from "../components/shell/PanelToggle";
+import { SubBar } from "../components/shell/SubBar";
 import { CodeViewer, type CodeViewerHandle } from "../components/code/CodeViewer";
 import { EditableCodeViewer, type EditableCodeViewerHandle } from "../components/code/EditableCodeViewer";
 import { TreeRow, TreeSep } from "../components/tree/TreeRow";
@@ -40,6 +35,7 @@ import {
   useAnalogNetlist,
   loadSpiceConfig,
   saveSpiceConfigToBackend,
+  type AnalogNetlistGroup,
 } from "../api/analogNetlist";
 import { renameDeviceInstance, validateDeviceName } from "../api/dieWideAnalog";
 import { setActiveProject, flushProjectDeviceNames } from "../state/analogDeviceNames";
@@ -53,14 +49,17 @@ import { exportLayout, renderLayoutCsv } from "../lib/export/layoutExport";
 // ── Global (program-wide) view persistence ───────────────────────
 
 const RIGHT_VIEW_KEY = "analog.rightView";
-type RightView = "code" | "graph" | "schematic" | "lvs" | "rnl";
+const WORKSPACE_VIEWS = ["schematic", "code", "graph"] as const;
+type WorkspaceView = (typeof WORKSPACE_VIEWS)[number];
+type RightView = WorkspaceView | "lvs" | "rnl";
+const VIEW_LABELS: Record<WorkspaceView, string> = { schematic: "Schematic", code: "Code", graph: "Graph" };
 
 function readRightView(): RightView {
   try {
     const v = localStorage.getItem(RIGHT_VIEW_KEY);
-    return v === "code" || v === "graph" || v === "schematic" || v === "lvs" || v === "rnl" ? v : "code";
+    return v === "code" || v === "graph" || v === "schematic" ? v : "schematic";
   } catch {
-    return "code";
+    return "schematic";
   }
 }
 
@@ -115,6 +114,8 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
   const assistantView = requestedAssistantView === "graph" || requestedAssistantView === "schematic" || requestedAssistantView === "code"
     ? requestedAssistantView
     : null;
+  const requestedTool = searchParams.get("view");
+  const linkedToolView = requestedTool === "lvs" || requestedTool === "rnl" ? requestedTool : null;
   const die = useDie(dieId).data;
   const annotationsQ = useAnnotations(dieId);
   useAnnotationsWebSocket(dieId);
@@ -244,13 +245,45 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
   const netlist = useAnalogNetlist(annotations, moduleName, dialect, spiceConfig, hierarchical, analogOverrides);
 
   // ── UI state ────────────────────────────────────────────────────
-  const [rightView, setRightView] = useState<RightView>(assistantView ?? readRightView());
-  const [leftCollapsed, toggleLeft] = usePanelCollapsed("analog.left");
+  const [rightView, setRightView] = useState<RightView>(assistantView ?? linkedToolView ?? readRightView());
+  useEffect(() => { if (linkedToolView) setRightView(linkedToolView); }, [linkedToolView]);
+  const [split, setSplit] = useState(false);
+  const [leftView, setLeftView] = useState<WorkspaceView>("code");
+  const [collapseEquivalents, setCollapseEquivalents] = useState(false);
+  const isWorkspace = rightView !== "lvs" && rightView !== "rnl";
+  const splitVisible = split && isWorkspace;
+  const leftPaneView = leftView === rightView ? (rightView === "code" ? "schematic" : "code") : leftView;
+  const codeVisible = rightView === "code" || (splitVisible && leftPaneView === "code");
+  const schematicVisible = rightView === "schematic" || (splitVisible && leftPaneView === "schematic");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [generationOpen, setGenerationOpen] = useState(false);
+  const settingsDialog = useRef<HTMLDialogElement>(null);
   const [selectedRegion, setSelectedRegion] = useState<string | null>(null);
   const viewerRef = useRef<CodeViewerHandle | null>(null);
   const editorRef = useRef<EditableCodeViewerHandle | null>(null);
   const [selectedLine, setSelectedLine] = useState<number | null>(null);
   const [selectedInstance, setSelectedInstance] = useState<string | null>(null);
+  const [focusDevice, setFocusDevice] = useState<{ name: string }>();
+
+  useEffect(() => {
+    const toggleSettings = () => {
+      const dialog = settingsDialog.current;
+      if (dialog?.open) dialog.close();
+      else dialog?.showModal();
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "," && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        toggleSettings();
+      }
+    };
+    window.addEventListener("toggle-settings", toggleSettings);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("toggle-settings", toggleSettings);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, []);
   const [copied, setCopied] = useState(false);
 
   // ── Tentative netlist editing (Code tab → Schematic link) ─────────
@@ -434,7 +467,7 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
 
   // Remember the last opened sub-tab program-wide.
   useEffect(() => {
-    writeRightView(rightView);
+    if (rightView !== "lvs" && rightView !== "rnl") writeRightView(rightView);
   }, [rightView]);
 
   const clearAssistantFragment = useCallback(() => {
@@ -508,14 +541,17 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
           setRightView("lvs");
           break;
         case "toggleHierarchy":
+          if (!codeVisible) break;
           e.preventDefault();
           setHierarchical((v) => !v);
           break;
         case "toggleResFormat":
+          if (!codeVisible) break;
           e.preventDefault();
           setResistorFormat((v) => (v === "ohms" ? "sqRs" : "ohms"));
           break;
         case "toggleMatch":
+          if (!codeVisible) break;
           e.preventDefault();
           setMatchEnabled((v) => !v);
           break;
@@ -523,12 +559,12 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [codeVisible]);
 
-  const goToLine = useCallback((line: number) => {
+  const goToLine = useCallback((line: number, focusEditor = true) => {
     setSelectedLine(line);
     viewerRef.current?.goToLine(line);
-    editorRef.current?.goToLine(line);
+    editorRef.current?.goToLine(line, focusEditor);
   }, []);
 
   // Click a device instance → navigate to die viewer and frame it
@@ -546,24 +582,55 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
 
   const onSelectInstance = useCallback((instanceName: string | null) => {
     setSelectedInstance(instanceName);
+    setFocusDevice(instanceName ? { name: instanceName } : undefined);
   }, []);
 
+  const displayedSource = codeEditing ? editorSource : assistantFragment ?? editorSource;
+  const instanceAtLine = useMemo(() => displayedSource.split(/\r?\n/).map(line =>
+    /^\s*([QMRCLDVIXJ][^\s(]*)(?:\s|\()/i.exec(line)?.[1]), [displayedSource]);
+  const searchOutline = useMemo<AnalogNetlistGroup[]>(() => {
+    const outline = netlist.data?.outline ?? [];
+    if (manualNetlist === null && !assistantFragment) return outline;
+    const records = new Map(outline.flatMap(group => group.leaves.map(leaf => [leaf.label, leaf] as const)));
+    const leaves = instanceAtLine.flatMap((label, index) => {
+      if (!label) return [];
+      const leaf = records.get(label);
+      return leaf && manualNetlist === null ? [{ ...leaf, line: index + 1 }] : [{
+        id: `source:${index + 1}`, label, meta: "", line: index + 1, deviceKind: "unknown", cellId: "",
+      }];
+    });
+    return [{ kind: "unknown", title: "Source devices", leaves }];
+  }, [netlist.data?.outline, manualNetlist, assistantFragment, instanceAtLine]);
+  const onSelectCodeLine = (line: number) => {
+    setSelectedLine(line);
+    const device = instanceAtLine[line - 1];
+    if (device) onSelectInstance(device);
+  };
+  const onSelectSchematicDevice = (names: string[]) => {
+    const current = selectedLine == null ? undefined : instanceAtLine[selectedLine - 1];
+    const matches = new Set(names);
+    const line = selectedLine && current && matches.has(current)
+      ? selectedLine
+      : instanceAtLine.findIndex(name => name !== undefined && matches.has(name)) + 1;
+    setSelectedInstance(line ? instanceAtLine[line - 1] ?? names[0] : names[0]);
+    setFocusDevice(undefined);
+    if (codeVisible && line > 0) goToLine(line, false);
+  };
+
   const onCopy = useCallback(async () => {
-    const text = netlist.data?.source;
-    if (!text) return;
+    if (!displayedSource) return;
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(displayedSource);
       setCopied(true);
     } catch {
       // Fall through silently.
     }
-  }, [netlist.data?.source]);
+  }, [displayedSource]);
 
   const onDownload = useCallback(() => {
-    const text = netlist.data?.source;
-    if (!text) return;
+    if (!displayedSource) return;
     const ext = dialect === "cdl" ? "cdl" : dialect === "spectre" ? "scs" : "sp";
-    const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+    const blob = new Blob([displayedSource], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -572,7 +639,7 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-  }, [netlist.data?.source, moduleName, dialect]);
+  }, [displayedSource, moduleName, dialect]);
 
   const onDownloadLayout = useCallback(() => {
     if (!annotations) return;
@@ -611,12 +678,61 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
     if (unconnectedCount > 0) {
       parts.push(`${unconnectedCount} unconn`);
     }
-    parts.push(selectedLine ? `L${selectedLine}` : "—", dialect.toUpperCase());
+    if (codeVisible) parts.push(selectedLine ? `L${selectedLine}` : "—", dialect.toUpperCase());
     return parts;
-  }, [netlist.data, netlist.loading, die?.name, dieId, selectedLine, dialect]);
+  }, [netlist.data, netlist.loading, die?.name, dieId, selectedLine, dialect, codeVisible]);
 
   // ── Warning count for the header chip ───────────────────────────
   const warnCount = netlist.data?.warnings.length ?? 0;
+  const renderWorkspace = (view: WorkspaceView) => {
+    if (view === "schematic" && annotations) {
+      return <SchematicViewPanel
+        annotations={annotations}
+        moduleName={moduleName}
+        hierarchical
+        compact
+        collapseEquivalents={collapseEquivalents}
+        onCollapseEquivalentsChange={setCollapseEquivalents}
+        focusDevice={focusDevice}
+        onDeviceSelect={onSelectSchematicDevice}
+        spiceConfig={spiceConfig}
+        floorplanRegions={annotations.floorplanRegions}
+        selectedRegion={selectedRegion}
+        onSelectRegion={setSelectedRegion}
+        selectedDeviceNames={assistantInstances}
+        manualSource={manualNetlist}
+        onRnlExport={project => generateRnl(project)}
+      />;
+    }
+    if (view === "graph" && annotations && netlist.data) {
+      return <NetGraphView
+        annotations={annotations}
+        vddNet={vddNet}
+        gndNet={gndNet}
+        highlightDevice={selectedInstance}
+        highlightDevices={assistantInstances}
+        onCanvasTap={() => onSelectInstance(null)}
+        onDeviceClick={(name, cellId) => {
+          navigate(`/die/${encodeURIComponent(dieId)}?focusCell=${encodeURIComponent(cellId)}&focusDevice=${encodeURIComponent(name)}`);
+        }}
+      />;
+    }
+    if (view === "code" && netlist.data) {
+      return <>
+        {codeEditing ? (
+          <EditableCodeViewer ref={editorRef} value={editorSource} onChange={setManualNetlist}
+            selectedLine={selectedLine ?? undefined} onSelectLine={onSelectCodeLine}
+            placeholder="Type device lines (M1 d g s b nmos l=... w=..., R1 a b 1k, ...) to preview in Schematic." />
+        ) : (
+          <CodeViewer ref={viewerRef} source={assistantFragment ?? editorSource} markers={[]}
+            selectedLine={selectedLine ?? undefined} onSelectLine={onSelectCodeLine} />
+        )}
+        {warnCount > 0 && <ProblemsTable warnings={netlist.data.warnings} onJump={goToLine} />}
+      </>;
+    }
+    return <ViewerPlaceholder loading={netlist.loading} annotationsLoading={annotationsQ.isLoading} />;
+  };
+  const showSearch = searchOpen && isWorkspace;
 
   return (
     <AppShell
@@ -653,255 +769,96 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
                 ✎ tentative netlist · revert
               </button>
             )}
-            {/* View toggle: Code / Graph / Schematic */}
-            <div className="row" style={{ gap: 2, background: "var(--l1)", borderRadius: 4, padding: 2 }}>
-              <button
-                type="button"
-                className={"btn sm" + (rightView === "code" ? " on" : "")}
-                onClick={() => setRightView("code")}
-                style={{ fontSize: 10, fontWeight: 600 }}
-                title="Code view (Alt+1 · G cycles Code / Graph / Schematic)"
-              >
-                Code
+            {codeVisible && <div className="row" style={{ gap: 4 }}>
+              <button type="button" className={`btn sm${codeEditing ? " on" : ""}`} onClick={() => setCodeEditing(v => !v)}>
+                {codeEditing ? "Done editing" : "Edit"}
               </button>
-              <button
-                type="button"
-                className={"btn sm" + (rightView === "graph" ? " on" : "")}
-                onClick={() => setRightView("graph")}
-                style={{ fontSize: 10, fontWeight: 600 }}
-                title="Graph view (Alt+2 · G cycles Code / Graph / Schematic)"
-              >
-                Graph
+              <button type="button" className="btn sm" onClick={onCopy} disabled={!netlist.data}>
+                {copied ? "Copied" : "Copy"}
               </button>
-              <button
-                type="button"
-                className={"btn sm" + (rightView === "schematic" ? " on" : "")}
-                onClick={() => setRightView("schematic")}
-                style={{ fontSize: 10, fontWeight: 600 }}
-                title="Schematic view (Alt+3 · G cycles Code / Graph / Schematic)"
-              >
-                Schematic
+              <button type="button" className="btn sm" onClick={onDownload} disabled={!netlist.data}>Download</button>
+              <button type="button" className="btn sm" aria-expanded={generationOpen} onClick={() => setGenerationOpen(v => !v)}>
+                Netlist generation
               </button>
-              <button
-                type="button"
-                className={"btn sm" + (rightView === "lvs" ? " on" : "")}
-                onClick={() => setRightView("lvs")}
-                style={{ fontSize: 10, fontWeight: 600 }}
-                title="LVS compare (Alt+4)"
-              >
-                LVS
-              </button>
-              <button
-                type="button"
-                className={"btn sm" + (rightView === "rnl" ? " on" : "")}
-                onClick={() => setRightView("rnl")}
-                style={{ fontSize: 10, fontWeight: 600 }}
-                title="RNL drawing — SPICE+RNL written by analog-canvas (Alt+5)"
-              >
-                RNL
-              </button>
-            </div>
-            {/* Edit toggle — turns the Code tab into an editable sketch that
-                drives the Schematic view (see `manualSource`). */}
-            {rightView === "code" && (
-              <button
-                type="button"
-                className={"btn sm" + (codeEditing ? " on" : "")}
-                onClick={() => setCodeEditing((v) => !v)}
-                style={{ fontSize: 10, fontWeight: 600 }}
-                title={
-                  codeEditing
-                    ? "Stop editing — back to read-only view"
-                    : "Edit the netlist text to sketch a tentative schematic"
-                }
-              >
-                {codeEditing ? "✓ editing" : "✎ edit"}
-              </button>
-            )}
-            {/* Hierarchical toggle (only in code view — schematic uses it by default) */}
-            {rightView === "code" && (
-              <label
-                className="row"
-                style={{
-                  gap: 4,
-                  alignItems: "center",
-                  fontSize: 10,
-                  color: "var(--ink2)",
-                  cursor: "pointer",
-                  userSelect: "none",
-                }}
-                title="Partition by floorplan regions → .SUBCKT per region (H)"
-              >
-                <input
-                  type="checkbox"
-                  checked={hierarchical}
-                  onChange={(e) => setHierarchical(e.target.checked)}
-                />
-                Hierarchical
-              </label>
-            )}
-            <ToolDivider />
-            {/* Dialect picker (only shown in code view) */}
-            {rightView === "code" && (
-              <div className="row" style={{ gap: 2, background: "var(--l1)", borderRadius: 4, padding: 2 }}>
-                {DIALECT_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    className={"btn sm" + (dialect === opt.value ? " on" : "")}
-                    onClick={() => setDialect(opt.value)}
-                    style={{ fontSize: 10, fontWeight: 600 }}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            )}
-            <ToolDivider />
-            {/* VDD/GND net names */}
-            <div className="row" style={{ gap: 4, alignItems: "center" }}>
-              <span style={{ fontSize: 9, color: "var(--ink3)" }}>G:</span>
-              <input
-                type="text"
-                value={vddNet}
-                onChange={(e) => setVddNet(e.target.value)}
-                style={{
-                  width: 48,
-                  fontSize: 10,
-                  padding: "1px 4px",
-                  border: "1px solid var(--l2)",
-                  borderRadius: 3,
-                  background: "var(--card)",
-                  color: "var(--fg)",
-                  outline: "none",
-                }}
-                title="Global VDD net name"
-              />
-              <span style={{ fontSize: 9, color: "var(--ink3)" }}>GND:</span>
-              <input
-                type="text"
-                value={gndNet}
-                onChange={(e) => setGndNet(e.target.value)}
-                style={{
-                  width: 48,
-                  fontSize: 10,
-                  padding: "1px 4px",
-                  border: "1px solid var(--l2)",
-                  borderRadius: 3,
-                  background: "var(--card)",
-                  color: "var(--fg)",
-                  outline: "none",
-                }}
-                title="Global GND net name"
-              />
-            </div>
-            <ToolDivider />
-            {/* Resistor format toggle */}
-            <div className="row" style={{ gap: 2, background: "var(--l1)", borderRadius: 4, padding: 2 }}>
-              <button
-                type="button"
-                className={"btn sm" + (resistorFormat === "ohms" ? " on" : "")}
-                onClick={() => setResistorFormat("ohms")}
-                style={{ fontSize: 10, fontWeight: 600 }}
-                title="Resistor: resolved ohms value (R toggles)"
-              >
-                R=Ω
-              </button>
-              <button
-                type="button"
-                className={"btn sm" + (resistorFormat === "sqRs" ? " on" : "")}
-                onClick={() => setResistorFormat("sqRs")}
-                style={{ fontSize: 10, fontWeight: 600 }}
-                title="Resistor: squares × sheetR expression (R toggles)"
-              >
-                R=sq·Rs
-              </button>
-            </div>
-            <ToolDivider />
-            {/* Device matching toggle */}
-            <div className="row" style={{ gap: 4, alignItems: "center" }}>
-              <button
-                type="button"
-                className={"btn sm" + (matchEnabled ? " on" : "")}
-                onClick={() => setMatchEnabled((v) => !v)}
-                style={{ fontSize: 10, fontWeight: 600 }}
-                title="Match & average similar device geometry (M)"
-              >
-                Match
-              </button>
-              {matchEnabled && (
-                <div className="row" style={{ gap: 2, alignItems: "center" }}>
-                  <input
-                    type="range"
-                    min={1}
-                    max={25}
-                    value={matchTolerance}
-                    onChange={(e) => setMatchTolerance(parseInt(e.target.value, 10))}
-                    style={{ width: 48, height: 12, margin: 0 }}
-                    title="Tolerance %"
-                  />
-                  <span style={{ fontSize: 9, color: "var(--ink3)", minWidth: 20 }}>
-                    {matchTolerance}%
-                  </span>
-                </div>
-              )}
-            </div>
-            <ToolDivider />
-            <button
-              type="button"
-              className="btn"
-              onClick={onCopy}
-              disabled={!netlist.data}
-              title="Copy netlist source"
-            >
-              {Ic.copy}
-              <span style={{ marginLeft: 4 }}>{copied ? "copied" : "copy"}</span>
-            </button>
-            <button
-              type="button"
-              className="btn"
-              onClick={onDownload}
-              disabled={!netlist.data}
-              title="Download netlist file"
-            >
-              {Ic.download}
-              <span style={{ marginLeft: 4 }}>
-                {netlist.data ? netlist.data.fileName : "download"}
-              </span>
-            </button>
-            <button
-              type="button"
-              className="btn"
-              onClick={onDownloadLayout}
-              disabled={!annotations}
-              title="Download layout placement CSV"
-            >
-              {Ic.download}
-              <span style={{ marginLeft: 4 }}>layout</span>
-            </button>
+            </div>}
           </>
         }
       >
-        <PanelToggle side="left" collapsed={leftCollapsed} onClick={toggleLeft} />
-        <ToolDivider />
-        <span
-          className="m"
-          style={{ fontSize: 11, color: "var(--ink2)", padding: "0 8px" }}
-        >
-          {netlist.data?.fileName ?? "—"}
-        </span>
+        {WORKSPACE_VIEWS.map(view => (
+          <button key={view} type="button" className={`btn sm${rightView === view ? " on" : ""}`}
+            aria-pressed={rightView === view} onClick={() => {
+              if (splitVisible && view === leftPaneView) setLeftView(rightView);
+              setRightView(view);
+            }}>
+            {VIEW_LABELS[view]}
+          </button>
+        ))}
+        {isWorkspace && <button type="button" className={`btn sm${splitVisible ? " on" : ""}`}
+          aria-pressed={splitVisible} onClick={() => setSplit(value => !value)}>
+          {splitVisible ? "Single view" : "Split view"}
+        </button>}
+        <select aria-label="Netlist tools" value={rightView === "lvs" || rightView === "rnl" ? rightView : ""}
+          onChange={event => {
+            const tool = event.target.value;
+            if (tool === "lvs" || tool === "rnl") setRightView(tool);
+            else if (tool === "placement") {
+              onDownloadLayout();
+              event.target.value = rightView === "lvs" || rightView === "rnl" ? rightView : "";
+            }
+          }}>
+          <option value="" disabled>Tools</option>
+          <option value="lvs">LVS compare</option>
+          <option value="rnl">RNL</option>
+          <option value="placement" disabled={!annotations}>Download placement CSV</option>
+        </select>
+        {isWorkspace && (
+          <button type="button" className={`btn sm${searchOpen ? " on" : ""}`} aria-expanded={searchOpen}
+            onClick={() => setSearchOpen(open => !open)}>{schematicVisible ? "Find device or block" : "Find device"}</button>
+        )}
       </SubBar>
+
+      {codeVisible && generationOpen && (
+        <div className="row" style={{ gap: 14, rowGap: 6, flexWrap: "wrap", alignItems: "center", padding: "8px 12px", borderBottom: "1px solid var(--l2)" }}>
+          <label>Dialect{" "}
+            <select value={dialect} onChange={event => setDialect(event.target.value as SpiceDialect)}>
+              {DIALECT_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+            </select>
+          </label>
+          <label><input type="checkbox" checked={hierarchical} onChange={event => setHierarchical(event.target.checked)} /> Generate .SUBCKT per region</label>
+          <label>Resistors{" "}
+            <select value={resistorFormat} onChange={event => setResistorFormat(event.target.value as "ohms" | "sqRs")}>
+              <option value="ohms">Ohms</option>
+              <option value="sqRs">Squares × sheet resistance</option>
+            </select>
+          </label>
+          <label><input type="checkbox" checked={matchEnabled} onChange={event => setMatchEnabled(event.target.checked)} /> Average similar devices</label>
+          {matchEnabled && <label>Tolerance{" "}
+            <input type="number" min={1} max={25} value={matchTolerance}
+              onChange={event => setMatchTolerance(Math.max(1, Math.min(25, event.target.valueAsNumber || 1)))} /> %
+          </label>}
+        </div>
+      )}
+
+      <dialog ref={settingsDialog} aria-labelledby="analog-project-settings-title"
+        style={{ color: "var(--ink)", background: "var(--card)", border: "1px solid var(--l2)", borderRadius: 8, minWidth: 280 }}>
+        <form method="dialog" style={{ display: "grid", gap: 12 }}>
+          <strong id="analog-project-settings-title">Project settings · Analog netlist</strong>
+          <label>Supply net <input value={vddNet} onChange={event => setVddNet(event.target.value)} /></label>
+          <label>Ground net <input value={gndNet} onChange={event => setGndNet(event.target.value)} /></label>
+          <button type="submit" className="btn">Done</button>
+        </form>
+      </dialog>
 
       <main
         style={{
           flex: "1 1 auto",
           minHeight: 0,
           display: "grid",
-          gridTemplateColumns: `${leftCollapsed ? "0px" : "240px"} 1fr`,
+          gridTemplateColumns: `${showSearch ? "clamp(160px, 20vw, 260px)" : "0px"} ${splitVisible ? "minmax(0, 1fr) " : ""}minmax(0, 1fr)`,
         }}
       >
         {/* ── Left panel: device instances ───────────────────── */}
-        {!leftCollapsed && (
+        {showSearch && (
           <aside
             style={{
               borderRight: "1px solid var(--l2)",
@@ -913,12 +870,13 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
           >
             {netlist.data ? (
               <InstanceOutline
-                outline={netlist.data.outline}
+                outline={searchOutline}
                 selectedLine={selectedLine ?? undefined}
                 onGoToLine={goToLine}
                 onSelectDevice={onSelectDevice}
                 onSelectInstance={onSelectInstance}
-                totalDevices={netlist.data.totalDevices}
+                blocks={schematicVisible && !manualNetlist && !assistantInstances.length ? annotations?.floorplanRegions : undefined}
+                onOpenBlock={id => { setSelectedRegion(id); setFocusDevice(undefined); }}
               />
             ) : (
               <OutlinePlaceholder loading={netlist.loading} />
@@ -926,14 +884,31 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
           </aside>
         )}
 
-        {/* ── Right panel: CDL source ────────────────────────── */}
+        {splitVisible && <section aria-label="Left view"
+          style={{ display: "flex", flexDirection: "column", minHeight: 0, minWidth: 0, overflow: "hidden", borderRight: "1px solid var(--l2)", gridColumn: 2 }}>
+          <label className="row" style={{ gap: 6, alignItems: "center", padding: "5px 8px", borderBottom: "1px solid var(--l2)" }}>
+            Left view
+            <select aria-label="Left view" value={leftPaneView} onChange={event => {
+              const next = event.target.value as WorkspaceView;
+              if (next === rightView) setRightView(leftPaneView);
+              setLeftView(next);
+            }}>
+              {WORKSPACE_VIEWS.map(view => <option key={view} value={view}>{VIEW_LABELS[view]}</option>)}
+            </select>
+          </label>
+          <div style={{ flex: "1 1 auto", minHeight: 0, display: "flex", flexDirection: "column" }}>{renderWorkspace(leftPaneView)}</div>
+        </section>}
+
         <section
+          aria-label={splitVisible ? "Right view" : undefined}
           style={{
             display: "flex",
             flexDirection: "column",
             minHeight: 0,
             background: "var(--card)",
-            gridColumn: 2,
+            minWidth: 0,
+            overflow: "hidden",
+            gridColumn: splitVisible ? 3 : 2,
           }}
         >
           {rightView === "rnl" ? (
@@ -974,62 +949,7 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
               moduleName={moduleName}
               deviceToHighlight={selectedInstance}
             />
-          ) : rightView === "schematic" && annotations ? (
-            <SchematicViewPanel
-              annotations={annotations}
-              moduleName={moduleName}
-              hierarchical={true}
-              spiceConfig={spiceConfig}
-              floorplanRegions={annotations.floorplanRegions}
-              selectedRegion={selectedRegion}
-              onSelectRegion={setSelectedRegion}
-              selectedDeviceNames={assistantInstances}
-              manualSource={manualNetlist}
-              onRnlExport={(project) => generateRnl(project)}
-            />
-          ) : rightView === "graph" && annotations && netlist.data ? (
-            <NetGraphView
-              annotations={annotations}
-              vddNet={vddNet}
-              gndNet={gndNet}
-              highlightDevice={selectedInstance}
-              highlightDevices={assistantInstances}
-              onCanvasTap={() => setSelectedInstance(null)}
-              onDeviceClick={(name, cellId) => {
-                navigate(`/die/${encodeURIComponent(dieId)}?focusCell=${encodeURIComponent(cellId)}&focusDevice=${encodeURIComponent(name)}`);
-              }}
-            />
-          ) : netlist.data ? (
-            codeEditing ? (
-              <EditableCodeViewer
-                ref={editorRef}
-                value={editorSource}
-                onChange={setManualNetlist}
-                placeholder="Type device lines (M1 d g s b nmos l=... w=..., R1 a b 1k, ...) — the Schematic tab will render this text."
-              />
-            ) : (
-              <CodeViewer
-                ref={viewerRef}
-                source={assistantFragment ?? editorSource}
-                markers={[]}
-                selectedLine={selectedLine ?? undefined}
-                onSelectLine={setSelectedLine}
-              />
-            )
-          ) : (
-            <ViewerPlaceholder
-              loading={netlist.loading}
-              annotationsLoading={!annotations && annotationsQ.isLoading}
-            />
-          )}
-
-          {/* Warnings panel (collapsible) */}
-          {netlist.data && warnCount > 0 && (
-            <ProblemsTable
-              warnings={netlist.data.warnings}
-              onJump={goToLine}
-            />
-          )}
+          ) : renderWorkspace(rightView)}
         </section>
       </main>
 
@@ -1046,19 +966,28 @@ function InstanceOutline({
   onGoToLine,
   onSelectDevice,
   onSelectInstance,
-  totalDevices,
+  blocks,
+  onOpenBlock,
 }: {
   outline: import("../api/analogNetlist").AnalogNetlistGroup[];
   selectedLine?: number;
   onGoToLine: (line: number) => void;
   onSelectDevice: (instanceName: string, cellId: string, line: number) => void;
   onSelectInstance: (instanceName: string | null) => void;
-  totalDevices: number;
+  blocks?: FloorplanRegion[];
+  onOpenBlock: (id: string) => void;
 }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [renamingLeaf, setRenamingLeaf] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [renameErr, setRenameErr] = useState("");
+  const [query, setQuery] = useState("");
+  const search = query.trim().toLowerCase();
+  const groups = search
+    ? outline.map(group => ({ ...group, leaves: group.leaves.filter(leaf => leaf.label.toLowerCase().includes(search)) }))
+        .filter(group => group.leaves.length > 0)
+    : outline;
+  const matchingBlocks = (blocks ?? []).filter(block => (block.name || block.id).toLowerCase().includes(search));
 
   const commitRename = useCallback((leafUuid: string, oldName: string, newName: string) => {
     const s = newName.trim();
@@ -1120,23 +1049,19 @@ function InstanceOutline({
       }}
     >
       <div className="ph">
-        <span
-          className="m"
-          style={{
-            fontSize: 10,
-            fontWeight: 600,
-            color: "var(--ink2)",
-            letterSpacing: 0.6,
-          }}
-        >
-          INSTANCES · {totalDevices}
-        </span>
-        <span className="m" style={{ fontSize: 8.5, color: "var(--ink3)", display: "block", marginTop: 2 }}>
-          double-click to frame on die
-        </span>
+        <input type="search" autoFocus aria-label="Filter devices and blocks" placeholder="Filter by name…"
+          value={query} onChange={event => setQuery(event.target.value)} style={{ width: "100%", minWidth: 0 }} />
       </div>
       <div style={{ flex: 1, overflow: "auto" }} onClick={() => onSelectInstance(null)}>
-        {outline.length === 0 ? (
+        {matchingBlocks.length > 0 && <div style={{ padding: 6 }}>
+          <strong>Blocks</strong>
+          {matchingBlocks.map(block => (
+            <button type="button" className="btn sm" style={{ display: "block", marginTop: 3, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} key={block.id}
+              title={block.name || block.id}
+              onClick={event => { event.stopPropagation(); onOpenBlock(block.id); }}>{block.name || block.id}</button>
+          ))}
+        </div>}
+        {groups.length === 0 ? (
           <div
             style={{
               padding: "16px",
@@ -1145,11 +1070,11 @@ function InstanceOutline({
               textAlign: "center",
             }}
           >
-            no analog devices found
+            {search ? "No matching devices" : "No analog devices found"}
           </div>
         ) : (
-          outline.map((g, gi) => {
-            const isCollapsed = collapsed.has(g.kind);
+          groups.map((g, gi) => {
+            const isCollapsed = !search && collapsed.has(g.kind);
             return (
               <div key={g.kind}>
                 {gi > 0 && <TreeSep />}
@@ -1201,7 +1126,7 @@ function InstanceOutline({
                                 monoLabel
                                 selected={selectedLeafId === leaf.id}
                                 onSelect={() => { onGoToLine(leaf.line); onSelectInstance(leaf.label); }}
-                                onDoubleClick={() => onSelectDevice(leaf.label, leaf.cellId, leaf.line)}
+                                onDoubleClick={leaf.cellId ? () => onSelectDevice(leaf.label, leaf.cellId, leaf.line) : undefined}
                               />
                             </div>
                             {leaf.instanceId && (
