@@ -394,6 +394,8 @@ interface PreferencesState {
   netlistFavorStraightEdges: boolean;
   /** Show die-level I/O pin symbols (inputExt) in the interactive schematic. */
   netlistShowIoPins: boolean;
+  /** Show the recognized analog structures on the interactive schematic. */
+  netlistShowSemanticOverlay: boolean;
   /** Collapse floorplan regions into subcircuit blocks in the interactive schematic. */
   netlistShowHierarchy: boolean;
   /** Show the legacy static netlist2svg renderer (toggle, download, functional).
@@ -587,6 +589,7 @@ interface PreferencesActions {
   setNetlistEdgeNode: (v: number | undefined) => void;
   setNetlistFavorStraightEdges: (v: boolean) => void;
   setNetlistShowIoPins: (v: boolean) => void;
+  setNetlistShowSemanticOverlay: (v: boolean) => void;
   setNetlistShowHierarchy: (v: boolean) => void;
   setNetlistShowLegacyStatic: (v: boolean) => void;
   setNetlistDragMode: (v: "surgical" | "full") => void;
@@ -738,6 +741,7 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
         netlistEdgeNode: undefined,
         netlistFavorStraightEdges: false,
         netlistShowIoPins: true,
+        netlistShowSemanticOverlay: false,
         netlistShowHierarchy: true,
         netlistShowLegacyStatic: false,
         netlistDragMode: "surgical",
@@ -1098,6 +1102,7 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
         setNetlistEdgeNode: (v) => set({ netlistEdgeNode: v }),
         setNetlistFavorStraightEdges: (v) => set({ netlistFavorStraightEdges: v }),
         setNetlistShowIoPins: (v) => set({ netlistShowIoPins: v }),
+        setNetlistShowSemanticOverlay: (v) => set({ netlistShowSemanticOverlay: v }),
         setNetlistShowHierarchy: (v) => set({ netlistShowHierarchy: v }),
         setNetlistShowLegacyStatic: (v) => set({ netlistShowLegacyStatic: v }),
         setNetlistDragMode: (v) => set({ netlistDragMode: v }),
@@ -1230,6 +1235,7 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
           netlistEdgeNode: state.netlistEdgeNode,
           netlistFavorStraightEdges: state.netlistFavorStraightEdges,
           netlistShowIoPins: state.netlistShowIoPins,
+          netlistShowSemanticOverlay: state.netlistShowSemanticOverlay,
           netlistShowHierarchy: state.netlistShowHierarchy,
           netlistShowLegacyStatic: state.netlistShowLegacyStatic,
           netlistDragMode: state.netlistDragMode,

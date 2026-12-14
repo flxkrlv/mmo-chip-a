@@ -60,6 +60,7 @@ interface Props {
    *  device; "full" re-routes the whole net. */
   dragMode?: "surgical" | "full";
   compactToolbar?: boolean;
+  showSemanticOverlay?: boolean;
   focusDevice?: { name: string };
   onDeviceSelect?: (names: string[]) => void;
   collapseEquivalents?: boolean;
@@ -123,6 +124,7 @@ export function InteractiveAnalogSchematic({
   favorStraightEdges,
   dragMode,
   compactToolbar,
+  showSemanticOverlay,
   focusDevice,
   onDeviceSelect,
   collapseEquivalents = false,
@@ -309,6 +311,7 @@ export function InteractiveAnalogSchematic({
       scene={scene}
       useSceneLayout
       compactToolbar={compactToolbar}
+      showSemanticOverlay={showSemanticOverlay}
       focusDevice={focusedSymbol}
       onDeviceSelect={onDeviceSelect ? notifyDeviceSelect : undefined}
       drawings={drawings.current}

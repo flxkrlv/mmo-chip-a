@@ -109,6 +109,8 @@ export function SchematicViewPanel({
   const edgeNode = usePreferences((s) => s.netlistEdgeNode);
   const favorStraightEdges = usePreferences((s) => s.netlistFavorStraightEdges);
   const showIoPins = usePreferences((s) => s.netlistShowIoPins);
+  const showSemanticOverlay = usePreferences((s) => s.netlistShowSemanticOverlay);
+  const setShowSemanticOverlay = usePreferences((s) => s.setNetlistShowSemanticOverlay);
   const showHierarchy = usePreferences((s) => s.netlistShowHierarchy);
   const showLegacyStatic = usePreferences((s) => s.netlistShowLegacyStatic);
   const dragMode = usePreferences((s) => s.netlistDragMode);
@@ -725,6 +727,14 @@ export function SchematicViewPanel({
             Collapse equivalents
           </label>
         )}
+        {(compact || (renderMode === "analog" && engine === "interactive")) && (
+          <label className="row" style={{ gap: 5, alignItems: "center", whiteSpace: "nowrap" }}
+            title="Outline recognized analog structures, including current mirrors and differential pairs">
+            <input type="checkbox" checked={showSemanticOverlay}
+              onChange={event => setShowSemanticOverlay(event.target.checked)} />
+            Semantic overlay
+          </label>
+        )}
 
         {/* Detailed layout settings live in one dialog, not over the drawing. */}
         <button
@@ -877,6 +887,7 @@ export function SchematicViewPanel({
               ioNetIds={interactiveIoNetIds}
               scopeKey={interactiveScopeKey(dieId, moduleName, interactiveScope)}
               compactToolbar={compact}
+              showSemanticOverlay={showSemanticOverlay}
               focusDevice={focusDevice}
               onDeviceSelect={onDeviceSelect}
               collapseEquivalents={collapseEquivalents}

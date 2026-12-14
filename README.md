@@ -18,6 +18,9 @@ package. This replaces the app's former in-project schematic renderer with a
 reusable interactive canvas, while mmo-chip-a continues to own the application
 state, netlist workflow, and project integration.
 
+In **Analog Netlist → Schematic**, enable **Semantic overlay** to outline the
+recognized analog structures, such as current mirrors and differential pairs.
+
 The renderer packages can also be installed in another project:
 
 ```sh
