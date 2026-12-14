@@ -29,6 +29,8 @@ import { useDie } from "../api/dies";
 import { useAnnotations } from "../api/annotations";
 import { useAnnotationsWebSocket } from "../api/annotationsWebSocket";
 import { usePreferences } from "../state/preferences";
+import { useAuth } from "../state/auth";
+import { useAnalogNetlistWorkspace, WORKSPACE_VIEWS, type WorkspaceView } from "../state/analogNetlistWorkspace";
 import { DEFAULT_CAP_DENSITY } from "../lib/export/capacitorDefaults";
 import { useSession } from "../state/session";
 import {
@@ -46,30 +48,8 @@ import { isTypingTarget } from "../lib/keyboard";
 import { Ic } from "../icons";
 import { exportLayout, renderLayoutCsv } from "../lib/export/layoutExport";
 
-// ── Global (program-wide) view persistence ───────────────────────
-
-const RIGHT_VIEW_KEY = "analog.rightView";
-const WORKSPACE_VIEWS = ["schematic", "code", "graph"] as const;
-type WorkspaceView = (typeof WORKSPACE_VIEWS)[number];
 type RightView = WorkspaceView | "lvs" | "rnl";
 const VIEW_LABELS: Record<WorkspaceView, string> = { schematic: "Schematic", code: "Code", graph: "Graph" };
-
-function readRightView(): RightView {
-  try {
-    const v = localStorage.getItem(RIGHT_VIEW_KEY);
-    return v === "code" || v === "graph" || v === "schematic" ? v : "schematic";
-  } catch {
-    return "schematic";
-  }
-}
-
-function writeRightView(v: RightView): void {
-  try {
-    localStorage.setItem(RIGHT_VIEW_KEY, v);
-  } catch {
-    /* storage unavailable */
-  }
-}
 
 // ── Dialect selector ─────────────────────────────────────────────
 
@@ -83,6 +63,7 @@ const DIALECT_OPTIONS: { value: SpiceDialect; label: string }[] = [
 
 export function AnalogNetlistPage() {
   const [params] = useSearchParams();
+  const userId = useAuth((s) => s.userId);
   const sessionDieId = useSession((s) => s.dieId);
   const setSessionDieId = useSession((s) => s.setDieId);
   const dieId = params.get("die") ?? sessionDieId ?? null;
@@ -98,7 +79,7 @@ export function AnalogNetlistPage() {
       </AppShell>
     );
   }
-  return <AnalogNetlist key={dieId} dieId={dieId} />;
+  return <AnalogNetlist key={JSON.stringify([userId, dieId])} dieId={dieId} />;
 }
 
 // ── Inner page ────────────────────────────────────────────────────
@@ -245,11 +226,22 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
   const netlist = useAnalogNetlist(annotations, moduleName, dialect, spiceConfig, hierarchical, analogOverrides);
 
   // ── UI state ────────────────────────────────────────────────────
-  const [rightView, setRightView] = useState<RightView>(assistantView ?? linkedToolView ?? readRightView());
-  useEffect(() => { if (linkedToolView) setRightView(linkedToolView); }, [linkedToolView]);
-  const [split, setSplit] = useState(false);
-  const [leftView, setLeftView] = useState<WorkspaceView>("code");
-  const [collapseEquivalents, setCollapseEquivalents] = useState(false);
+  const { workspace, updateWorkspace } = useAnalogNetlistWorkspace();
+  const { split, leftView, collapseEquivalents } = workspace;
+  const [temporaryView, setTemporaryView] = useState<RightView | null>(assistantView ?? linkedToolView);
+  const rightView = temporaryView ?? workspace.rightView;
+  const setRightView = useCallback((view: RightView, swapLeft?: WorkspaceView) => {
+    if (view === "lvs" || view === "rnl") {
+      setTemporaryView(view);
+      return;
+    }
+    setTemporaryView(null);
+    updateWorkspace(swapLeft ? { rightView: view, leftView: swapLeft } : { rightView: view });
+  }, [updateWorkspace]);
+  useEffect(() => {
+    const linkedView = assistantView ?? linkedToolView;
+    if (linkedView) setTemporaryView(linkedView);
+  }, [assistantView, linkedToolView]);
   const isWorkspace = rightView !== "lvs" && rightView !== "rnl";
   const splitVisible = split && isWorkspace;
   const leftPaneView = leftView === rightView ? (rightView === "code" ? "schematic" : "code") : leftView;
@@ -346,7 +338,7 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
       options: { confirmOverwrite?: boolean } = {},
     ) => {
       lastRnlProject.current = { key: `${dieId}:${moduleName}`, project };
-      setRightView("rnl");
+      setTemporaryView("rnl");
       setRnlGenerating(true);
       setRnlError(null);
       if (!options.confirmOverwrite) {
@@ -461,14 +453,8 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
   );
 
   useEffect(() => {
-    if (assistantView) setRightView(assistantView);
     if (assistantInstances.length > 0) setSelectedInstance(assistantInstances[0]);
-  }, [assistantView, assistantInstances]);
-
-  // Remember the last opened sub-tab program-wide.
-  useEffect(() => {
-    if (rightView !== "lvs" && rightView !== "rnl") writeRightView(rightView);
-  }, [rightView]);
+  }, [assistantInstances]);
 
   const clearAssistantFragment = useCallback(() => {
     const next = new URLSearchParams(searchParams);
@@ -518,11 +504,7 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
       switch (action) {
         case "toggleGraph":
           e.preventDefault();
-          setRightView((v) => {
-            if (v === "code") return "graph";
-            if (v === "graph") return "schematic";
-            return "code";
-          });
+          setRightView(rightView === "code" ? "graph" : rightView === "graph" ? "schematic" : "code");
           break;
         case "viewCode":
           e.preventDefault();
@@ -559,7 +541,7 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [codeVisible]);
+  }, [codeVisible, rightView, setRightView]);
 
   const goToLine = useCallback((line: number, focusEditor = true) => {
     setSelectedLine(line);
@@ -692,7 +674,7 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
         hierarchical
         compact
         collapseEquivalents={collapseEquivalents}
-        onCollapseEquivalentsChange={setCollapseEquivalents}
+        onCollapseEquivalentsChange={checked => updateWorkspace({ collapseEquivalents: checked })}
         focusDevice={focusDevice}
         onDeviceSelect={onSelectSchematicDevice}
         spiceConfig={spiceConfig}
@@ -787,14 +769,13 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
         {WORKSPACE_VIEWS.map(view => (
           <button key={view} type="button" className={`btn sm${rightView === view ? " on" : ""}`}
             aria-pressed={rightView === view} onClick={() => {
-              if (splitVisible && view === leftPaneView) setLeftView(rightView);
-              setRightView(view);
+              setRightView(view, splitVisible && view === leftPaneView ? rightView : undefined);
             }}>
             {VIEW_LABELS[view]}
           </button>
         ))}
         {isWorkspace && <button type="button" className={`btn sm${splitVisible ? " on" : ""}`}
-          aria-pressed={splitVisible} onClick={() => setSplit(value => !value)}>
+          aria-pressed={splitVisible} onClick={() => updateWorkspace({ split: !split })}>
           {splitVisible ? "Single view" : "Split view"}
         </button>}
         <select aria-label="Netlist tools" value={rightView === "lvs" || rightView === "rnl" ? rightView : ""}
@@ -890,8 +871,8 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
             Left view
             <select aria-label="Left view" value={leftPaneView} onChange={event => {
               const next = event.target.value as WorkspaceView;
-              if (next === rightView) setRightView(leftPaneView);
-              setLeftView(next);
+              if (next === rightView) setRightView(leftPaneView, next);
+              else updateWorkspace({ leftView: next });
             }}>
               {WORKSPACE_VIEWS.map(view => <option key={view} value={view}>{VIEW_LABELS[view]}</option>)}
             </select>
