@@ -167,8 +167,10 @@ describe("gridFallback", () => {
       expect(w, `net ${netId} unrouted`).toBeDefined();
       expect(w!.polylines.length).toBeGreaterThan(0);
     }
-    // VDD (net 3) wires reach both M_1.S and VDD pin — ≥2 terminals
-    expect(result.wires.get(3)!.polylines.length).toBeGreaterThanOrEqual(2);
+    // Both source and internal/non-standard bulk memberships route electrically.
+    const supply = result.wires.get(3)!;
+    expect(supply.edges).toHaveLength(3);
+    expect(supply.edges?.flatMap(edge => [edge.fromTerminal, edge.toTerminal])).toContain("B");
     // bbox sane
     expect(result.bbox.width).toBeGreaterThan(0);
     expect(result.bbox.height).toBeGreaterThan(0);

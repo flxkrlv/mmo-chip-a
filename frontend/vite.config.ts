@@ -4,6 +4,11 @@ import path from "node:path";
 
 export default defineConfig({
   plugins: [react()],
+  // NetlistDraw is consumed as a package but can be rebuilt locally without
+  // changing its npm version. Keep Vite's prebundle in sync with those builds.
+  optimizeDeps: {
+    include: ["netlistdraw", "@netlistdraw/react"],
+  },
   resolve: {
     alias: {
       comlink: path.resolve(
@@ -30,4 +35,4 @@ export default defineConfig({
       "/mcp": "http://localhost:3001",
     },
   },
-}); 
+});

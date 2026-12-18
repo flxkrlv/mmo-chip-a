@@ -449,7 +449,7 @@ export interface SpiceNetlist {
  * The normalised multiplier is written into each device geometry; the raw
  * area/perimeter values are kept in the original fields for reference.
  */
-function normalizeBJTM(devices: AnalogDevice[]): AnalogDevice[] {
+export function normalizeBJTM(devices: AnalogDevice[]): AnalogDevice[] {
   let minNpnAE = Infinity;
   let minPnpPE = Infinity;
 

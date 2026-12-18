@@ -26,6 +26,7 @@ import { NetlistSettingsPanel } from "./NetlistSettingsPanel";
 import { collectDieWideAnalogDevices, getRenameVersion } from "../../api/dieWideAnalog";
 import { useAnalogNamesVersion } from "../../state/analogDeviceNames";
 import { matchGeometry } from "../../lib/export/matching";
+import { normalizeBJTM } from "../../lib/export/spice";
 import {
   regionExternalNets,
   type HierarchyBlock,
@@ -109,6 +110,7 @@ export function SchematicViewPanel({
   const edgeNode = usePreferences((s) => s.netlistEdgeNode);
   const favorStraightEdges = usePreferences((s) => s.netlistFavorStraightEdges);
   const showIoPins = usePreferences((s) => s.netlistShowIoPins);
+  const showMosBulk = usePreferences((s) => s.netlistShowMosBulk);
   const showSemanticOverlay = usePreferences((s) => s.netlistShowSemanticOverlay);
   const setShowSemanticOverlay = usePreferences((s) => s.setNetlistShowSemanticOverlay);
   const showHierarchy = usePreferences((s) => s.netlistShowHierarchy);
@@ -124,6 +126,7 @@ export function SchematicViewPanel({
     setNetlistEdgeNode: setEdgeNode,
     setNetlistFavorStraightEdges: setFavorStraightEdges,
     setNetlistShowIoPins: setShowIoPins,
+    setNetlistShowMosBulk: setShowMosBulk,
     setNetlistShowHierarchy: setShowHierarchy,
     setNetlistShowLegacyStatic: setShowLegacyStatic,
     setNetlistDragMode: setDragMode,
@@ -148,8 +151,8 @@ export function SchematicViewPanel({
     );
     // Devices already have stable instance names from assignStableInstanceNames
     // inside collectDieWideAnalogDevices. No need to call assignInstanceNames.
-    const named = devices;
-    matchGeometry(named as any[], config, namedNets);
+    matchGeometry(devices as any[], config, namedNets);
+    const named = normalizeBJTM(devices);
 
     // Build hierarchical (per-region) device lists
     let floorplanDevices: Map<string, AnalogDevice[]> | undefined;
@@ -885,6 +888,7 @@ export function SchematicViewPanel({
               devices={interactiveDevicesWithHierarchy}
               namedNets={effectiveN2s.namedNets}
               ioNetIds={interactiveIoNetIds}
+              sourcePorts={showIoPins ? manualData?.ports : undefined}
               scopeKey={interactiveScopeKey(dieId, moduleName, interactiveScope)}
               compactToolbar={compact}
               showSemanticOverlay={showSemanticOverlay}
@@ -911,6 +915,8 @@ export function SchematicViewPanel({
               onRnlExport={onRnlExport}
               onOpenBlock={handleOpenBlock}
               regionPins={regionPins}
+              showMosBulk={showMosBulk}
+              onShowMosBulkChange={setShowMosBulk}
             />
           ) : currentN2sJson ? (
             <Netlist2SvgView ref={n2sRef} netlistJson={currentN2sJson} layoutStrategy={layoutStrategy} layoutDirection={layoutDirection} compactionLevel={compactionLevel} />
@@ -947,6 +953,8 @@ export function SchematicViewPanel({
         setFavorStraightEdges={setFavorStraightEdges}
         showIoPins={showIoPins}
         setShowIoPins={setShowIoPins}
+        showMosBulk={showMosBulk}
+        setShowMosBulk={setShowMosBulk}
         showHierarchy={showHierarchy}
         setShowHierarchy={setShowHierarchy}
         showLegacyStatic={showLegacyStatic}

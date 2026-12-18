@@ -63,6 +63,8 @@ type Props = {
   setFavorStraightEdges: (v: boolean) => void;
   showIoPins: boolean;
   setShowIoPins: (v: boolean) => void;
+  showMosBulk: boolean;
+  setShowMosBulk: (v: boolean) => void;
   showHierarchy: boolean;
   setShowHierarchy: (v: boolean) => void;
   showLegacyStatic: boolean;
@@ -172,6 +174,7 @@ export function NetlistSettingsPanel({
   edgeNode, setEdgeNode,
   favorStraightEdges, setFavorStraightEdges,
   showIoPins, setShowIoPins,
+  showMosBulk, setShowMosBulk,
   showHierarchy, setShowHierarchy,
   showLegacyStatic, setShowLegacyStatic,
   dragMode, setDragMode,
@@ -237,6 +240,11 @@ export function NetlistSettingsPanel({
           <SelectField label="Layout engine" value={layoutEngine} options={LAYOUT_ENGINES} onChange={setLayoutEngine} />
           <SelectField label="Analog rails" value={rails} options={ANALOG_RAILS} onChange={setRails} />
           <Toggle label="Show die I/O pins" checked={showIoPins} onChange={setShowIoPins} />
+          <Toggle
+            label="Show matching MOS bulk pins"
+            checked={showMosBulk}
+            onChange={setShowMosBulk}
+          />
         </div>
         <details open={!compact || undefined}>
           <summary style={{ cursor: "pointer", marginBottom: 10 }}>Advanced layout</summary>

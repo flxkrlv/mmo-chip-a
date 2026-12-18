@@ -36,6 +36,8 @@ interface Props {
   devices: AnalogDevice[];
   namedNets: Map<number, string>;
   ioNetIds?: Set<number>;
+  /** Preserve the parsed interface for loaded or manually edited netlists. */
+  sourcePorts?: CircuitPort[];
   /** Scope slot key for position persistence (see scopeKey()). */
   scopeKey: string;
   vdd?: string;
@@ -73,12 +75,15 @@ interface Props {
   /** Double-click on a hierarchy block — drill into that region's schematic. */
   onOpenBlock?: (regionId: string) => void;
   /** Boundary pins for the currently-open region (shown as labeled pins at edges). */
-  regionPins?: Array<{ netId: number; name: string; direction: "input" | "output" }>;
+  regionPins?: Array<{ netId: number; name: string; direction?: "input" | "output" }>;
   /** Hand the built analog-canvas project to the RNL tab. */
   onRnlExport?: (project: unknown, projectName: string) => void | Promise<void>;
+  /** Show the B pin when it is tied to an unambiguous standard rail. */
+  showMosBulk?: boolean;
+  onShowMosBulkChange?: (show: boolean) => void;
 }
 
-/** Ports for the model: die I/O nets as in/out pins (direction defaults to input). */
+/** Pad annotations identify external nets without declaring a direction. */
 function portsFrom(
   netIds: Set<number> | undefined,
   namedNets: Map<number, string>,
@@ -86,7 +91,7 @@ function portsFrom(
   if (!netIds) return [];
   const ports: CircuitPort[] = [];
   for (const netId of netIds) {
-    ports.push({ netId, name: namedNets.get(netId) ?? `net${netId}`, direction: "input" });
+    ports.push({ netId, name: namedNets.get(netId) ?? `net${netId}` });
   }
   return ports;
 }
@@ -109,6 +114,7 @@ export function InteractiveAnalogSchematic({
   devices,
   namedNets,
   ioNetIds,
+  sourcePorts,
   scopeKey,
   vdd = "VDD",
   gnd = "GND",
@@ -135,11 +141,15 @@ export function InteractiveAnalogSchematic({
   onOpenBlock,
   regionPins,
   onRnlExport,
+  showMosBulk = false,
+  onShowMosBulkChange,
 }: Props) {
   const capDensity = usePreferences((s) => s.capDensity);
   const sheetR = usePreferences((s) => s.sheetR);
 
-  const ports = useMemo(() => regionPins ?? portsFrom(ioNetIds, namedNets), [regionPins, ioNetIds, namedNets]);
+  const ports = useMemo(() => regionPins?.map(({ netId, name }) => ({ netId, name }))
+    ?? sourcePorts ?? portsFrom(ioNetIds, namedNets),
+    [regionPins, sourcePorts, ioNetIds, namedNets]);
   const visiblePortIds = useMemo(() => new Set(ports.map(port => port.netId)), [ports]);
   const sceneEngine = engine === "auto" && regionPins ? "semantic" : engine;
   const layoutScope = collapseEquivalents ? `${scopeKey}:equivalent` : scopeKey;
@@ -192,6 +202,7 @@ export function InteractiveAnalogSchematic({
       const layout = await layoutCircuit(circuit, {
         engine: sceneEngine,
         rails,
+        hideStandardMosBulk: !showMosBulk,
         strategy: layoutStrategy,
         direction: layoutDirection,
         compaction: compactionLevel,
@@ -206,6 +217,7 @@ export function InteractiveAnalogSchematic({
       if (buildSeq.current !== seq) return;
       setScene(buildScene(circuit, layout, {
         title: scopeKey,
+        hideStandardMosBulk: !showMosBulk,
         values: { capDensity, sheetR },
       }));
     })().catch((error: unknown) => {
@@ -217,6 +229,7 @@ export function InteractiveAnalogSchematic({
     scopeKey, visibleDevices, namedNets, ports, blocks, vdd, gnd, sceneEngine, rails,
     layoutStrategy, layoutDirection, compactionLevel, nodeNode, betweenLayers,
     edgeEdge, edgeNode, favorStraightEdges, capDensity, sheetR,
+    showMosBulk,
   ]);
 
   /**
@@ -232,7 +245,6 @@ export function InteractiveAnalogSchematic({
       const cellPorts: CircuitPort[] = cell.pins.map((pin) => ({
         netId: pin.netId,
         name: pin.name,
-        direction: pin.direction,
       }));
       const childCircuit = circuitFromDevices({
         moduleName: cell.name,
@@ -248,6 +260,7 @@ export function InteractiveAnalogSchematic({
         engine: engine === "auto" ? "semantic" : engine,
         rails, vdd, gnd, strategy: layoutStrategy, direction: layoutDirection,
         compaction: compactionLevel, nodeNode, betweenLayers, edgeEdge, edgeNode, favorStraightEdges,
+        hideStandardMosBulk: !showMosBulk,
       });
       const saved = layouts[collapseEquivalents ? `${cell.layoutScopeKey}:equivalent` : cell.layoutScopeKey];
       cells.push({
@@ -256,6 +269,7 @@ export function InteractiveAnalogSchematic({
         netlistName: cell.name,
         scene: buildScene(childCircuit, childLayout, {
           title: cell.name,
+          hideStandardMosBulk: !showMosBulk,
           values: { capDensity, sheetR },
           positions: saved?.positions,
           orientations: saved?.orientation,
@@ -267,7 +281,8 @@ export function InteractiveAnalogSchematic({
     }
     return cells;
   }, [blockCells, namedNets, vdd, gnd, capDensity, sheetR, collapseEquivalents, engine, rails, layoutStrategy,
-    layoutDirection, compactionLevel, nodeNode, betweenLayers, edgeEdge, edgeNode, favorStraightEdges]);
+    layoutDirection, compactionLevel, nodeNode, betweenLayers, edgeEdge, edgeNode, favorStraightEdges,
+    showMosBulk]);
 
   if (layoutError) {
     return (
@@ -337,6 +352,8 @@ export function InteractiveAnalogSchematic({
       buildCells={blockCells && blockCells.length > 0 ? buildCells : undefined}
       onOpenBlock={onOpenBlock}
       onRnlExport={onRnlExport}
+      showMosBulk={showMosBulk}
+      onShowMosBulkChange={onShowMosBulkChange}
       store={useInteractiveSchematic}
       capDensity={capDensity}
       sheetR={sheetR}
