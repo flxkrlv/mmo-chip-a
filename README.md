@@ -275,13 +275,11 @@ Currently one metal level only; vias are not supported yet.
 
 ---
 
-## Cells — Clean Specimens, Wire Map & Shared Libraries
+## Cells — Specimens & Wire Map (upstream)
 
-With cells recognized, the *Cells* tab builds a clean specimen per cell type: instances are cropped, un-flipped, registered and brightness-matched, and the per-pixel median is kept, removing overlying wires and debris. The UI shows a sharper version from the best-focused third of instances, each registered with a small affine, reconstructed at 2× and sharpened. Merge Cells uses it as the reference, and Cell RE shows it for a selected cell type (or the selected instance). In reverse, the **wire map** subtracts each type's specimen, keeping long straight residue, and pastes it back over the die as a translucent overlay of wires crossing recognized cells. Data lives under `data/dies/<die>/cell-specimens/` and `data/dies/<die>/wire-map/`.
+The clean-specimen / wire-map / cross-die library tooling is ported from upstream mmo-chip and is **not used and not tested** for the analog workflow.
 
-A **cross-die cell library** shares cell types and specimens between dies. Library instances register at the target die's scale; editing a shared type propagates to every die using it. Remote instances are badged in the Cells panel.
-
-Specimen and wire-map jobs use a 2 GiB stacking budget and a 16.7 MP (8192 px per side) region bound. A type whose padded crop exceeds the bound is skipped and named in the result. Configure with `CHIPTOOL_SPECIMEN_BUDGET_BYTES`, `CHIPTOOL_MAX_IMAGING_REGION_PIXELS` and `CHIPTOOL_MAX_IMAGING_REGION_DIMENSION`.
+For analog, devices are placed from the built-in **Pcell library** in the right panel (**Inspector → Lib**): parametric **PMOS, NMOS, NPN, LPNP** cells with W, L, fingers, multiplier, bulk tap and base/emitter contact side, placed directly on the die at the current px/µm scale.
 
 ---
 
