@@ -2,70 +2,37 @@
 
 > **ENG** | [**RU**](README.ru.md)
 
-**A fork of [mmo-chip](https://github.com/giulioz/mmo-chip) for reverse engineering analog and mixed-signal ICs.**  
-Extends the original digital CMOS pipeline to **BJTs, BiCMOS, resistors, capacitors, diodes** — transistor-level extraction with SPICE/CDL/Spectre netlist export.
+**Fork of [mmo-chip](https://github.com/giulioz/mmo-chip) for analog and mixed-signal IC reverse engineering.**
+Adds transistor-level extraction for **BJTs, BiCMOS, resistors, capacitors and diodes** to the original digital CMOS pipeline, with SPICE/CDL/Spectre netlist export.
 
-## About flxkrlv/mmo-chip-a
+## About this fork
 
-[flxkrlv/mmo-chip-a](https://github.com/flxkrlv/mmo-chip-a) extends the original [mmo-chip](https://github.com/giulioz/mmo-chip) with analog and mixed-signal reverse-engineering workflows. The project also includes substantial user-experience and image-processing improvements contributed by [lytex](https://github.com/lytex). Feature details are documented alongside the relevant workflows below.
+[flxkrlv/mmo-chip-a](https://github.com/flxkrlv/mmo-chip-a) extends [mmo-chip](https://github.com/giulioz/mmo-chip) with analog and mixed-signal workflows, plus image-processing and UI improvements from [lytex](https://github.com/lytex). The original CMOS pipeline (standard cells, logic, Verilog) is unchanged.
 
-## Schematic rendering
+## Schematic rendering and RNL
 
-Analog netlists are rendered with the separate
-[NetlistDraw](https://github.com/flxkrlv/NetlistDraw) engine and its published
-[`@netlistdraw/react`](https://www.npmjs.com/package/@netlistdraw/react) canvas
-package. This replaces the app's former in-project schematic renderer with a
-reusable interactive canvas, while mmo-chip-a continues to own the application
-state, netlist workflow, and project integration.
+Analog netlists render with [NetlistDraw](https://github.com/flxkrlv/NetlistDraw) and its [`@netlistdraw/react`](https://www.npmjs.com/package/@netlistdraw/react) canvas package. The app keeps application state, netlist workflow and project integration; layout and rendering come from NetlistDraw.
 
-The **Analog Netlist** page is a schematic-first workspace: single-pane or
-split Code / Schematic / Graph views, a searchable device and block panel,
-contextual actions, two-way selection between code devices and schematic
-symbols, optional equivalent blocks for series/parallel R/C and compatible
-parallel transistors, and per-account remembered workspace settings. In
-**Analog Netlist → Schematic**, enable **Semantic overlay** to outline the
-recognized analog structures, such as current mirrors, differential pairs and
-active loads. **Show MOS bulk leads** keeps every bulk lead in schematic
-exports as a dashed route; with it off, unambiguous default-rail MOS bodies
-use the compact three-terminal symbol.
+- **Analog Netlist workspace:** single-pane or split Code / Schematic / Graph views, searchable device and block panel, contextual actions, two-way selection between code devices and schematic symbols, optional equivalent blocks for series/parallel R/C and compatible parallel transistors, and per-account workspace settings.
+- **Semantic overlay:** outlines recognized analog structures such as current mirrors, differential pairs and active loads.
+- **Show MOS bulk leads:** draws every bulk lead as a dashed route, including default-rail bodies. When off, unambiguous default-rail NMOS/PMOS uses a compact three-terminal symbol; explicit body connections stay visible.
+- **Hierarchy:** floorplan blocks export as real child cells with devices, internal nets, ports and power markers; parent wires land on derived pins. Double-click or right-click a hierarchy symbol to open its schematic.
+- **Layout:** non-finite ELK segments and corrupt stored positions are skipped instead of freezing the canvas; ctrl+wheel zoom, net-name tooltips and PNG/SVG export are supported.
+- **Legacy static renderer:** optional netlist2svg view with Static/Interactive toggle, block diagram, pan/zoom and SVG/PNG/JSON download.
 
-## RNL export and version history
+The **RNL** tab exports SPICE+RNL or Spectre+RNL through the external [analog-canvas](https://github.com/cascode-ai/analog-canvas) headless MCP and renders it with the MIT RNL viewer. Run `npm run analog:rnl:setup` to find or build an analog-canvas checkout; the backend checks `CHIPTOOL_ANALOG_CANVAS_HOME`, `ANALOG_CANVAS_HOME`, `_refs/analog-canvas` and `../_refs/analog-canvas`.
 
-The **RNL** tab exports the schematic as SPICE+RNL or Spectre+RNL through the
-external [analog-canvas](https://github.com/cascode-ai/analog-canvas) headless
-MCP and renders it with the official MIT RNL viewer. Run
-`npm run analog:rnl:setup` to build or locate a stock analog-canvas checkout;
-the backend searches `CHIPTOOL_ANALOG_CANVAS_HOME`, `ANALOG_CANVAS_HOME`,
-`_refs/analog-canvas` and `../_refs/analog-canvas`.
+- RNL records are normalized on read/write: wrapped records are joined and a missing `;` is added. SPICE/Spectre statements stay byte-for-byte unchanged.
+- Spectre export uses native syntax (`simulator lang=spectre`, `subckt ... ends`, `<module>.scs`); SPICE stays CDL/HSPICE.
+- Every schematic export, agent write and manual save becomes a version under `rnl/history/<module>/` with author, note, line counts and diff. Restore creates a new version; **Pin snapshot** freezes regeneration; regeneration asks before overwriting agent edits.
+- A circuit fingerprint marks a drawing **may be stale** when extracted connectivity changes, without flagging value or preference edits.
+- MCP tools: `rnl_read`, `rnl_write` (with `note`), `rnl_history`. Details: [tools/analog-canvas/README.md](tools/analog-canvas/README.md).
 
-- Hierarchy blocks are exported as real child cells with their devices,
-  internal nets, ports and power markers; parent wires land on derived pins.
-- RNL records are normalized on read/write (wrapped records joined, missing
-  `;` closed); SPICE/Spectre netlist statements stay byte-for-byte unchanged.
-- Spectre export uses native syntax (`simulator lang=spectre`,
-  `subckt ... ends`, `<module>.scs`); SPICE stays CDL/HSPICE.
-- Every schematic export, agent write and manual save becomes a version under
-  `rnl/history/<module>/` with author, note, line counts and diff. Restore
-  writes a new version; **Pin snapshot** freezes regeneration; regeneration
-  asks before overwriting agent edits.
-- A circuit fingerprint marks the drawing **may be stale** when extracted
-  connectivity changes, without flagging value or preference edits.
-- MCP tools: `rnl_read`, `rnl_write` (with `note`), `rnl_history`.
-  Details: [tools/analog-canvas/README.md](tools/analog-canvas/README.md).
-
-The renderer packages can also be installed in another project:
+The renderer packages can also be used in another project:
 
 ```sh
 npm install netlistdraw @netlistdraw/react
 ```
-
-## Acknowledgments
-
-Many thanks to the developers of the original [mmo-chip](https://github.com/giulioz/mmo-chip) for the clean architecture and clear interfaces that made this analog extension possible.
-
-Special thanks to [lytex](https://github.com/lytex) for the substantial contribution of features and improvements that have helped move this project forward.
-
-The original CMOS pipeline (standard cells, logic, Verilog) is **untouched** — analog extraction works as an add-on.
 
 ## Quick Start
 
@@ -83,9 +50,7 @@ npm test
 
 ## Desktop app (binary build)
 
-The whole app ships as an Electron desktop binary with the backend, ML-ready
-frontend, MCP endpoint, bundled ngspice and vyges-lvs — no installs required
-on the target machine:
+The Electron build bundles the backend, frontend, MCP endpoint, ngspice and vyges-lvs:
 
 ```sh
 npm run desktop:build:win    # → desktop/build/dist/ (zip + win-unpacked)
@@ -96,43 +61,27 @@ npm run desktop:build:linux  # → AppImage + deb
 
 | Command | What it does |
 |---------|--------------|
-| `mmo-chip.exe` | **Local (default)** — spawns a private backend and opens the window on `http://127.0.0.1:3101` |
-| `mmo-chip.exe --serve` | **Shared server** — spawns the backend, no window; a tray icon lists the LAN URLs. Closing the window keeps the server running (`MMOCHECK_ROLE=server` env does the same) |
-| `mmo-chip.exe --connect <host:port>` | **Client** — no local backend; the window attaches to a remote server |
-| `mmo-chip.exe --local` | Forget the saved remote connection, back to local mode |
-| `mmo-chip.exe --dev-vite` | Dev — attach to a running `npm run dev` stack (Vite on :5173) without spawning anything |
+| `mmo-chip.exe` | Local (default) — private backend and window on `http://127.0.0.1:3101` |
+| `mmo-chip.exe --serve` | Shared server — backend without a window; tray shows LAN URLs. Closing the window keeps it running (`MMOCHECK_ROLE=server` does the same) |
+| `mmo-chip.exe --connect <host:port>` | Client — no local backend; attaches to a remote server |
+| `mmo-chip.exe --local` | Forget the saved remote connection and return to local mode |
+| `mmo-chip.exe --dev-vite` | Attach to a running `npm run dev` stack (Vite on `:5173`) without spawning anything |
 
-### Team setup: one server, many clients
+### Shared server
 
-1. One person starts the shared server: `mmo-chip.exe --serve`. Allow the
-   Windows Firewall prompt on first run (or open TCP 3101 manually) — the
-   tray shows the addresses to share.
-2. Everyone else opens `http://<ip>:3101` in a regular browser — zero
-   installation. For the frameless desktop window instead of a tab:
-   `mmo-chip.exe --connect <ip>:3101`. The address is remembered, so plain
-   launches reconnect to the server; `--local` switches back to the private
-   backend.
-3. All data and heavy jobs (ngspice, LVS, ML) run on the server machine —
-   clients only need the browser.
+1. On the host, run `mmo-chip.exe --serve` and allow TCP 3101 in the firewall if prompted.
+2. On each client, open `http://<ip>:3101` in a browser, or run `mmo-chip.exe --connect <ip>:3101`. The address is remembered; `--local` switches back.
+3. Data and heavy jobs (ngspice, LVS, ML) stay on the host; clients only need the browser.
 
-Optional auth: set `JWT_SECRET` on the server to require login (the app ships
-a login/register page); without it anyone on the LAN has full access.
-
-ML is optional: run `setup_ml.bat` / `setup_ml.ps1` (Linux: `setup_ml.sh`) in
-the app folder to install the Python sidecar as a plugin (GPU auto-detected);
-the app starts it automatically on the next launch. Without it everything
-else works out of the box.
-
-Frameless in-app title bar, MCP via `http://127.0.0.1:3101/mcp` + the Claude
-Desktop `.mcpb`. Details: [docs/DESKTOP_BUILD.md](docs/DESKTOP_BUILD.md).
+Auth is optional: set `JWT_SECRET` on the server to require login. Without it, anyone on the LAN has full access. ML is optional: run `setup_ml.bat`/`setup_ml.ps1` (Linux: `setup_ml.sh`) in the app folder to install the Python sidecar as a plugin (GPU auto-detected); otherwise everything else works. The desktop window uses an in-app title bar. Details: [docs/DESKTOP_BUILD.md](docs/DESKTOP_BUILD.md).
 
 ---
 
 ## Data and Editing
 
-Wire, bus, ruler and polygon tools support free, orthogonal, horizontal, vertical and diagonal angle modes remembered per die; hold `Shift` to place freely. Via colors and wire/cell colors can be inspected or copied from the Inspector. Tooltips show keyboard shortcuts, and popovers support scrolling.
+Wire, bus, ruler and polygon tools support free, orthogonal, horizontal, vertical and diagonal angle modes remembered per die; hold `Shift` for free placement. Colors can be inspected or copied in the Inspector. Tooltips show shortcuts, and popovers scroll. Older `data/` projects remain supported.
 
-Persisted project JSON files (annotations, metadata, indexes, users, shortcuts, folder metadata and project files) are written atomically through unique temporary files and a rename, with a per-target-path write lock and retries for transient Windows sharing errors. A crash or restart during a save no longer leaves a truncated file.
+Project JSON files (annotations, metadata, indexes, users, shortcuts, folder metadata and project files) are written atomically through a unique temp file and rename, with a per-path write lock and retries for transient Windows sharing errors.
 
 ---
 
@@ -151,7 +100,7 @@ Persisted project JSON files (annotations, metadata, indexes, users, shortcuts, 
 
 ## How to Draw Devices
 
-All layers are drawn in **Cell RE** with the corresponding tool (rect/polygon/polyline).
+All layers are drawn in **Cell RE** with the matching tool (rect/polygon/polyline).
 
 ### MOS
 
@@ -161,10 +110,10 @@ All layers are drawn in **Cell RE** with the corresponding tool (rect/polygon/po
 | `diffusion` | Source + drain region |
 | `polysilicon` | Gate(s) crossing diffusion |
 
-1. Draw well → diffusion inside well → polysilicon across diffusion  
-2. **Bulk:** place `cont` (contact) on well **outside** diffusion/poly. If absent → VDD (PMOS) / GND (NMOS)  
-3. **Multi-finger:** Clipper2 splits diffusion between gates → N separate MOS  
-4. **Metal-connected D/S:** drain/source connected by ME1 (or ME2+via) inside the cell get a shared netId  
+1. Draw well → diffusion inside well → polysilicon across diffusion.
+2. **Bulk:** place `cont` on the well, **outside** diffusion/poly. If absent → VDD (PMOS) / GND (NMOS).
+3. **Multi-finger:** Clipper2 splits diffusion between gates → N separate MOS.
+4. **Metal-connected D/S:** drain/source connected by ME1 (or ME2+via) inside the cell get a shared netId.
 
 > Detailed pipeline: [`docs/mos_detection.md`](docs/mos_detection.md)
 
@@ -175,9 +124,9 @@ All layers are drawn in **Cell RE** with the corresponding tool (rect/polygon/po
 | `npn_id` / `pnp_id` | Bounding box |
 | `collector` / `base` / `emitter` | Device regions |
 
-1. Draw bounding box → layers inside → `cont` on each layer (terminals matched automatically)  
-2. **Multi-emitter:** multiple emitters → summed AE, multiplier M = count  
-3. **PNP/LPnp:** PE = emitter perimeter (primary parameter)
+1. Draw bounding box → layers inside → `cont` on each layer (terminals matched automatically).
+2. **Multi-emitter:** multiple emitters → summed AE, multiplier M = count.
+3. **PNP/LPnp:** PE = emitter perimeter (primary parameter).
 
 ### Diode
 
@@ -190,10 +139,10 @@ All layers are drawn in **Cell RE** with the corresponding tool (rect/polygon/po
 | `poly` / `base` / `emitter` / `hsr` / `film` | Body (choose one) |
 | `contact` | Contacts (min 2) |
 
-1. Select **body layer** → draw with **polyline tool** (`L`) — orthogonal snap, width set in toolbar (0–200 µm)  
-2. Draw ME1 overlapping body → place 2+ contacts (become PLUS/MINUS)  
-3. Click any segment → entire chain selected → edit width in right panel  
-4. Opacity slider helps align width over the image  
+1. Select a **body layer** → draw with the **polyline tool** (`L`): orthogonal snap, width in toolbar (0–200 µm).
+2. Draw ME1 overlapping the body → place 2+ contacts (become PLUS/MINUS).
+3. Click any segment → entire chain selected → edit width in the right panel.
+4. Use the opacity slider to align width with the image.
 
 > Sheet R₀: configurable in GUI (poly=25, hsr=1500, pb=200, npl=5, film=500 Ω/□)
 
@@ -203,30 +152,13 @@ Draw `cap_id` (bbox) — PLUS/MINUS both on `contact`. Not tested.
 
 ---
 
-## Metal Stack (configurable multi-layer)
+## Metal Stack
 
-Die viewer supports 1–6 metal layers (ME1–ME6) with corresponding vias (VIA12–VIA56).
+Die viewer supports 1–6 metal layers (ME1–ME6) and matching vias (VIA12–VIA56).
 
-### Configuration
+**Net Settings** → **Metal layers** selects 1–6 (saved per project; default 6). Layer color pickers, wire/via chips, hotkeys, W/E/Q cycles and ProblemNavigator follow the configured stack.
 
-**Net Settings** (gear icon next to "Nets") → **Metal layers** select (1–6). Saved per-project, no reload needed. Default: 6 metals.
-
-| UI element | Adapts to |
-|------------|-----------|
-| Layer color pickers | Only configured metals |
-| Wire/Via toolbar chips | Only configured metals/vias |
-| Hotkeys 1..6 / Alt+1..5 | Range limited to configured stack |
-| E/Q via up/down | Picks correct via from stack |
-| W cycle | Cycles only through configured metals |
-| ProblemNavigator | Checks dangling vias against correct metal pair |
-
-### Per-layer colors
-
-Custom wire and via colors in Net Settings / Via Settings popovers. Persisted per-project.
-
-### Via labels
-
-At zoom ≥ 8×, each via shows its type (VIA12, VIA56…) centred on the circle — black background, white bold text. Toggle: **VIA LABEL** in right panel.
+Wire and via colors are set in Net Settings / Via Settings and saved per project. At zoom ≥ 8×, **VIA LABEL** shows each via type on the via with a black background and white bold text.
 
 ---
 
@@ -234,46 +166,37 @@ At zoom ≥ 8×, each via shows its type (VIA12, VIA56…) centred on the circ
 
 ### Large Images and Overlays
 
-- Import dies and overlays from pyramidal or tiled TIFF files, including SubIFD/OME-TIFF and SVS pyramids. Stored resolution levels are used directly for zoomed-out views, and high-resolution tiles decode only the regions they cover.
-- **QOI tiles:** base and overlay images can use `tileFormat=jpg|png|qoi`; `.qoi` originals import directly and tile routes serve `image/qoi`. QOI originals are converted once at import into a lossless tiled pyramidal TIFF for sharp-based ML/CV readers. See [`docs/QOI.md`](docs/QOI.md).
-- **Faster imports:** PNG/JPEG originals are converted at import (and on project ZIP import) to tiled LZW pyramidal TIFF, so tiles are cut from stored resolution levels instead of re-decoding the whole source for each tile. TIFF originals are kept byte-for-byte. Import a die from disk with `npm run import-die -w backend -- my-die.png`; generate a QOI demo project with `npm run qoi:demo -w backend`.
-- Background tile generation resumes after a backend restart and skips tiles already present on disk.
-- Overlay layers can be deleted from the server; deletion affects everyone using that project.
-- Export very large, high-resolution screenshots using the resolution panel described in [Screenshot](#screenshot).
+- Import dies and overlays from pyramidal or tiled TIFF, including SubIFD/OME-TIFF and SVS. Stored levels serve zoomed-out views; high-resolution tiles decode only their region.
+- **QOI tiles:** base and overlay images support `tileFormat=jpg|png|qoi`; `.qoi` originals import directly and tile routes serve `image/qoi`. QOI originals are converted once at import to a lossless tiled pyramidal TIFF for sharp-based ML/CV readers. See [`docs/QOI.md`](docs/QOI.md).
+- **Faster imports:** PNG/JPEG originals are converted at import (and project ZIP import) to tiled LZW pyramidal TIFF, so tiles read stored resolution levels. TIFF originals stay byte-for-byte. CLI: `npm run import-die -w backend -- my-die.png`; demo: `npm run qoi:demo -w backend`.
+- Tile generation resumes after a backend restart and skips existing tiles.
+- Deleting an overlay on the server removes it for everyone using the project.
+- Screenshots can be exported at very high resolution (see [Screenshot](#screenshot)).
 
 ### Wire Tool
 
-- **Layer switching:** `W` activates wire tool; repeat cycles through metal stack (ME1→…→ME6→ME1)  
-- **Via placement (E/Q):** places via at snapped wire-end preview (default). Toggle **Via: cursor / wire-end** in toolbar for raw cursor mode  
-- **Cross-layer snap prevention:** wires of different metals only connect through a matching via annotation  
-- **AutoVia (checkbox):** clicking an adjacent-metal vertex auto-places the via annotation  
-- **Via tool (O):** toggles via placement; repeat cycles via types (VIA12→VIA23→…)  
-- Device contacts connect to **ME1 only** — ME2+ requires a via
-- **Multi-wire (`B`)** supports multiple bends and aligns staggered wire starts to a common front.
-- Wire and polygon tools support free, orthogonal, horizontal, vertical and diagonal angle modes. Each tool remembers its mode per die; hold `Shift` to place freely.
-- Net width is stored per die. Individual nets can have custom colors and visibility; individual cell visibility can also be toggled without changing global visibility.
-- Hold over a net in the Outline Tree or canvas to zoom to it. Net vertices can show toggleable crosses.
-- Right-click a cell for rotate and mirror actions. Cell resize handles resize instances of the same type together.
-- I/O points can be dragged, and their labels can be toggled independently. Multiple pads may share one pin number; copy/paste pads, and renaming a pad updates all pads for that pin.
-- Double-click a net to rename it or change its color. Double-click a cell to change its type. These windows are draggable and remain anchored to their objects while panning and zooming.
-- Double-click an I/O pin on the canvas to rename it. The selection rectangle remains anchored to the die while zooming or scrolling and auto-pans at the canvas edge.
-- The bottom information panel shows details about the object under the pointer.
+- `W` activates the wire tool; repeat cycles metal layers. `E`/`Q` place a via up/down at the wire-end preview; toggle **Via: cursor / wire-end** for cursor mode. `O` cycles via types. `B` multi-wire supports multiple bends and aligns staggered starts.
+- Different metals connect only through a matching via annotation. **AutoVia** places it when clicking an adjacent-metal vertex. Device contacts connect to ME1 only; ME2+ needs a via.
+- Angle modes are remembered per die; hold `Shift` for free placement.
+- Net width is stored per die. Nets can have custom colors and visibility; cell visibility toggles independently of global visibility.
+- Hover a net in the Outline Tree or canvas to zoom to it; net vertex crosses are toggleable. Right-click a cell to rotate/mirror; resize handles resize same-type instances together.
+- I/O points can be dragged and their labels toggled. Pads may share one pin number; copy/paste pads, and renaming a pad updates all pads for that pin.
+- Double-click a net to rename/color it, a cell to change its type, or an I/O pin to rename it. Popovers are draggable and stay anchored while zooming; the selection rectangle auto-pans at the canvas edge.
+- The bottom panel shows details of the object under the pointer.
 
 ### ProblemNavigator
 
-Unified issue panel (`IssuesChip` button). Checks: connectivity (unconnected terminals), wiring (stubs), vias (dangling per metal pair), I/O pin mismatches, overlaps (same-metal), electrical warnings.
-
-> [`docs/problem-navigator.md`](docs/problem-navigator.md)
+Issue panel (`IssuesChip`) checks connectivity (unconnected terminals), wiring (stubs), dangling vias per metal pair, I/O pin mismatches, same-metal overlaps and electrical warnings. Details: [`docs/problem-navigator.md`](docs/problem-navigator.md).
 
 ### Cell Operations
 
 | Action | How |
 |--------|-----|
-| **Copy / Paste** | `Ctrl+C` / `Ctrl+V` or right-click context menu |
-| **Make Unique** | `Shift+U` or right-click — detach cell from shared type, edit independently |
-| **Rotate / Flip** | Right-click a cell → Rotate 90° clockwise / Flip horizontally / Flip vertically (whole selection if the cell is selected) |
+| **Copy / Paste** | `Ctrl+C` / `Ctrl+V` or right-click menu |
+| **Make Unique** | `Shift+U` or right-click — detach a cell from its shared type |
+| **Rotate / Flip** | Right-click a cell → Rotate 90° clockwise / Flip horizontally / Flip vertically (applies to selection) |
 | **Copy I/O pads** | Select pads + `Ctrl+C`, or right-click → Copy pad; `Ctrl+V` adds pads with the same pin number and name |
-| **Cell Relationship** | Toggle **CELL REL** in right panel — highlight all same-type cells, dim others |
+| **Cell Relationship** | Toggle **CELL REL** in the right panel to highlight same-type cells and dim others |
 
 ### Device Registry
 
@@ -293,106 +216,74 @@ Each device gets a stable UUID from `kind + position + subType`. Renames and par
 
 ### Screenshot
 
-`Ctrl+Shift+S` (or the download button in the SubBar) exports the current die view as PNG, composited with all overlay layers including analog device highlights.
-
-**Right-click the button** for the resolution panel: a slider from 0.5× to the die's **native** resolution for the current zoom (one output pixel per pixel of the finest image tiles, at least 4×), the resulting size in pixels, and a **Native** setting that follows the zoom. The choice is remembered. Higher settings re-render the view and load finer image tiles, so they add real detail; the image is rendered in bands and streamed into the PNG, so it can be far larger than the screen (up to 2 gigapixels). Progress is shown while tiles load, and long exports can be cancelled. Overlay drawings on top (analog highlights, comments) are stretched from screen resolution.
+`Ctrl+Shift+S` (or the download button in the SubBar) exports the current view as PNG with all overlay layers and analog highlights. Right-click the button for the resolution panel: a slider from 0.5× to the die's native resolution for the current zoom (at least 4×), the output size in pixels, and a **Native** setting that follows zoom. The choice is remembered. Higher settings load finer tiles and re-render in bands streamed to PNG, up to 2 gigapixels; progress is shown and long exports can be cancelled. Overlay drawings are stretched from screen resolution.
 
 ### Search
 
-`Ctrl+F` opens a filter input in the Outline Tree. Type to filter nets/cells by name. Enter focuses the first match on canvas. Esc closes. Search icon in "Items" header.
+`Ctrl+F` filters nets/cells in the Outline Tree. Enter focuses the first match on canvas; Esc closes.
 
 ### Miscellaneous
 
-- **Net ID overlay:** human-readable net names on die viewer (toggle in side panel). VDD/GND hidden  
-- **Layout comments:** clickable annotation icons with text, author, replies (WebSocket sync)
-- **Keyboard shortcuts panel:** `Ctrl+/` opens a modal with all shortcuts grouped by category. `?` button in TopBar
-- **Perf HUD (optional):** fps / render ms / last render reason in the canvas corner (Settings → Die Viewer Settings)
+- **Net ID overlay:** human-readable net names on the die viewer (toggle in side panel); VDD/GND hidden.
+- **Layout comments:** clickable annotation icons with text, author and replies (WebSocket sync).
+- **Shortcuts panel:** `Ctrl+/` or the `?` button shows all shortcuts by category.
+- **Perf HUD (optional):** fps, render ms and last render reason in the canvas corner (Settings → Die Viewer Settings).
 
 ---
 
 ## CV Cell Detection
 
-Computer vision tools for automated cell instance detection. Available in the right panel (CV tab).
+Tools in the right panel's CV tab:
 
 | Method | Status | Description |
 |--------|--------|-------------|
-| **Template matching** | Stable | Sobel-based template matching against a reference crop. Main working method for cell detection. |
-| **AKAZE verify** | Optional | Compares detected cells pairwise via AKAZE keypoints. Cells below similarity threshold are removed. Used to filter false positives after template matching. |
-| **Contour detection** | Experimental | Tree-based contour matching. Not reliable yet. |
+| **Template matching** | Stable | Sobel-based matching against a reference crop; main detection method |
+| **AKAZE verify** | Optional | Pairwise AKAZE keypoint check after template matching; removes low-similarity false positives |
+| **Contour detection** | Experimental | Tree-based contour matching; not reliable yet |
 
 ---
 
 ## Vectorization (Trace → Nets)
 
-The optional sidecar plugin can vectorize the metal routing from the die
-image automatically — the right panel's **Vectorize** tab drives it.
+The optional sidecar plugin vectorizes metal routing from the die image, driven by the **Vectorize** tab.
 
-- **Preprocessing with preview** — the viewed region is preprocessed on the
-  server; every slider repaints the preview immediately.
-- **Decode whole die or a selected region** — traces are extracted as
-  polylines; the whole-die sweep stitches block masks into ONE mask and
-  decodes them in a single pass, so no wire is ever cut at a tile seam.
-- **Traces become regular nets** — the same data model as hand-drawn wires:
-  the metal routing is drawn automatically with snapping to contacts lying
-  in the same traced area (each closed metal contour = one net); the result
-  is fully editable and undoable.
-- **Vector layers** — saved whole-die decodes stay pinned with per-layer
-  visibility and colours.
-- **Trace regions** — persisted rectangular or polygonal regions restrict
-  vectorization to chosen areas; with no regions the whole die is traced.
-- **Trace blockages** — persisted `rect`/`poly` blockages exclude traces inside
-  them, including when nested inside a trace region (a blockage wins over a
-  region). Both are editable, undoable and styled separately in the Trace tab.
+- **Preprocessing with preview** — the viewed region is processed on the server; sliders repaint the preview immediately.
+- **Whole-die or region decode** — traces are extracted as polylines. The whole-die sweep stitches block masks into one mask and decodes in one pass, so wires are not cut at tile seams.
+- **Traces become regular nets** — the metal routing uses the same model as hand-drawn wires, snapping to contacts in the traced area (one closed contour = one net). Results are editable and undoable.
+- **Vector layers** — whole-die decodes stay pinned with per-layer visibility and colors.
+- **Trace regions** — persisted rectangular or polygonal regions restrict vectorization to chosen areas; without regions the whole die is traced.
+- **Trace blockages** — persisted `rect`/`poly` blockages exclude traces inside them, including inside a trace region (blockage wins). Both are editable, undoable and styled separately in the Trace tab.
 
-Currently one metal level only — no via support yet; vias arrive in future
-versions.
+Currently one metal level only; vias are not supported yet.
 
-> Details: [docs/VECTOR_SKELETON.md](docs/VECTOR_SKELETON.md) ·
-> [docs/PHASE2_PLAN.md](docs/PHASE2_PLAN.md)
+> Details: [docs/VECTOR_SKELETON.md](docs/VECTOR_SKELETON.md) · [docs/PHASE2_PLAN.md](docs/PHASE2_PLAN.md)
 
 ---
 
 ## Cells — Clean Specimens, Wire Map & Shared Libraries
 
-With cells recognised, the *Cells* tab can build a **clean specimen** per cell type: every instance is cropped, un-flipped, registered and brightness-matched, and the per-pixel median is kept, so wires routed over the cell and debris drop out. The image shown in the UI is a sharper rendering of the same idea — only the best-focused third of the instances, each registered with a small affine, reconstructed at 2× and sharpened. Merge cells uses it as the reference, and Cell RE shows it when a cell type is selected (selecting one instance shows that instance). Running it in reverse gives the **wire map**: each placed cell minus its type's specimen, keeping long straight residue, is pasted back over the die as a translucent overlay of the wires crossing recognised cells. Both are derived data under `data/dies/<die>/cell-specimens/` and `data/dies/<die>/wire-map/`.
+With cells recognized, the *Cells* tab builds a clean specimen per cell type: instances are cropped, un-flipped, registered and brightness-matched, and the per-pixel median is kept, removing overlying wires and debris. The UI shows a sharper version from the best-focused third of instances, each registered with a small affine, reconstructed at 2× and sharpened. Merge Cells uses it as the reference, and Cell RE shows it for a selected cell type (or the selected instance). In reverse, the **wire map** subtracts each type's specimen, keeping long straight residue, and pastes it back over the die as a translucent overlay of wires crossing recognized cells. Data lives under `data/dies/<die>/cell-specimens/` and `data/dies/<die>/wire-map/`.
 
-A **cross-die cell library** shares cell types (and their specimens) between dies so the same cell can be reused across a whole project. Instances placed from the library are registered at the target die's scale, and editing a shared type propagates to every die that uses it; remote instances are badged in the Cells panel.
+A **cross-die cell library** shares cell types and specimens between dies. Library instances register at the target die's scale; editing a shared type propagates to every die using it. Remote instances are badged in the Cells panel.
 
-Specimen and wire-map imaging jobs enforce a **2 GiB stacked-sample budget** and an imaging-region bound of **16.7 MP (8192 px per side)**. A type whose padded crop exceeds the bound is skipped and named in the job result instead of exhausting memory or failing the whole job. Limits are configurable with `CHIPTOOL_SPECIMEN_BUDGET_BYTES`, `CHIPTOOL_MAX_IMAGING_REGION_PIXELS` and `CHIPTOOL_MAX_IMAGING_REGION_DIMENSION`.
-
----
-
-## Schematic Viewer
-
-The **Analog Netlist** workspace is schematic-first: switch between Code, Schematic and Graph views in a single pane or split layout, search the device and block panel, and select devices or nets in either code or schematic with two-way selection. Workspace choices (single/split mode, both pane views and equivalent-block collapse) are remembered per account, with a separate local profile when auth is off.
-
-- **NetlistDraw** — rendering uses the shared [NetlistDraw](https://github.com/flxkrlv/NetlistDraw) engine and [`@netlistdraw/react`](https://www.npmjs.com/package/@netlistdraw/react) canvas; manual positions are kept separately from automatic layout
-- **Equivalent blocks** — optionally collapse series/parallel resistors and capacitors and compatible parallel transistors into block symbols while keeping the original netlist intact
-- **Semantic overlay** — outlines recognized analog structures such as current mirrors, differential pairs and active loads
-- **MOS bulk leads** — **Show MOS bulk leads** keeps every bulk lead as a dashed route, including bodies on the default rail; with it off, unambiguous default-rail NMOS/PMOS uses the compact three-terminal symbol while explicit body-bias connections stay visible
-- **Hierarchy** — floorplan blocks export as real child cells with devices, internal nets, ports and power markers; parent wires land on derived pins, and double-click / right-click a hierarchy symbol opens its schematic
-- **Robust layout** — non-finite ELK segments and corrupt stored positions are skipped instead of freezing the canvas; ctrl+wheel zoom, net-name tooltips and PNG/SVG export are supported
-- **RNL** — SPICE/Spectre+RNL export, editing and version history live in the RNL tab (see [RNL export and version history](#rnl-export-and-version-history))
-- **Legacy static renderer** (netlist2svg, opt-in): Static/Interactive toggle, Functional block diagram, pan/zoom buttons, SVG/PNG/JSON download
+Specimen and wire-map jobs use a 2 GiB stacking budget and a 16.7 MP (8192 px per side) region bound. A type whose padded crop exceeds the bound is skipped and named in the result. Configure with `CHIPTOOL_SPECIMEN_BUDGET_BYTES`, `CHIPTOOL_MAX_IMAGING_REGION_PIXELS` and `CHIPTOOL_MAX_IMAGING_REGION_DIMENSION`.
 
 ---
 
 ## LVS (Layout vs Schematic)
 
-Compare extracted netlist against a hand-drawn schematic.
+Compare the extracted netlist with a hand-drawn schematic (`Alt+4` on the Analog Netlist page).
 
 | Engine | When |
 |--------|------|
 | **name-based** | Device names match (Q1, M2, R5…) |
 | **vyges-lvs** | Name-independent topology comparison (netgen-like) |
 
-Available on the Analog Netlist page (`Alt+4`).
-
 ---
 
 ## Floorplan Regions
 
-Rectangular/polygonal regions for marking analog blocks. Features include color, name, port aliases, reservation, global net rename, boundary port dots, editable geometry, copy/paste, multiline names and per-region visibility. Changes support undo/redo; selected regions appear in the Inspector. `Esc` exits the tool; `Enter` or double-click finishes a polygon. `Space+H` toggles floorplan visibility. Right-click a cell or selection for **Make floorplan around cell/selection**, which creates an orientation-aware rectangular region enclosing the footprint and opens its naming popover.
+Rectangular or polygonal regions mark analog blocks. They support color, name, port aliases, reservation, global net rename, boundary port dots, editable geometry, copy/paste, multiline names and per-region visibility, with undo/redo and selection in the Inspector. `Esc` exits the tool; `Enter` or double-click finishes a polygon; `Space+H` toggles floorplan visibility. Right-click a cell or selection → **Make floorplan around cell/selection** creates an orientation-aware rectangular region around the footprint and opens its naming popover.
 
 | Key | Action |
 |-----|--------|
@@ -409,86 +300,56 @@ POST /api/dies/import-project           # Conflict handling (overwrite/skip)
 POST /api/dies/:dieId/rename            # Rename die
 ```
 
-Full export preserves original + overlay images. Preferences exported from localStorage.
-
-Projects using older `data/` formats remain supported.
+Full export preserves original and overlay images; preferences export from localStorage.
 
 ---
 
 ## Layout Comments
 
-Comments and replies are synchronized through WebSocket. Drag a comment marker to move it; authors can edit or delete their comments and replies, with undo support. The close button only closes a comment; use the delete action to remove it. `Space+M` toggles comment visibility.
+Comments and replies sync over WebSocket. Drag a marker to move it; authors can edit or delete their comments and replies, with undo. The close button only hides a comment; use delete to remove it. `Space+M` toggles comment visibility.
 
 ---
 
 ## Merge Cells
 
-Compare and align instances of a cell type. Multi overlay shows all instances together; rotated instances are cropped from their real die footprint and displayed upright in the type's frame. Drag alignment and auto-alignment use this same frame, and merging preserves the cell-box centre. Stretch lines (`S`) let you align non-uniform geometry piece by piece in overlay, difference and candidate views; edits are undoable. Thumbnails reuse the die viewer's tiles.
+Compare and align instances of the same cell type. Multi overlay shows all instances; rotated instances are cropped from their real die footprint and shown upright in the type's frame. Drag and auto alignment use this frame, and merging keeps the cell-box center. Stretch lines (`S`) align non-uniform geometry piece by piece in overlay, difference and candidate views; edits are undoable. Thumbnails reuse die viewer tiles.
 
 ---
 
 ## Code Editing
 
-Generated netlists on the Code and Analog Netlist pages can be edited directly and re-parsed into the schematic. Popovers support scrolling, and UI tooltips show available keyboard shortcuts.
+Generated netlists on the Code and Analog Netlist pages can be edited directly and re-parsed into the schematic. Popovers scroll; UI tooltips show shortcuts.
 
 ---
 
 ## Folder Projects
 
-Projects can live in independent folders instead of the managed application data directory.
+Projects can live in independent folders instead of the managed data directory.
 
 - **Open folder** — reopen an existing folder project from the Library
-- **Create in folder** — create a new project in an empty directory
-- Import images or project ZIPs directly into a selected folder
-- Relocate a folder project after it was moved or renamed
-- Removing a folder project from the Library does not delete its folder from disk
+- **Create in folder** — create a project in an empty directory
+- Import images or project ZIPs into a selected folder
+- Relocate a folder project after moving or renaming its folder
+- Removing a folder project from the Library does not delete its folder
 
 ---
 
 ## SPICE Simulation
 
-Run extracted analog netlists with ngspice directly from the application.
+Run extracted analog netlists with ngspice in the app.
 
-- WASM or server-side ngspice engine
-- Select the full netlist or an extracted subcircuit
-- **One model per device type** — NMOS/PMOS Level 1, EKV or BSIM4; NPN/PNP
-  Gummel–Poon or Ebers–Moll; junction, zener or schottky diode. Picking one
-  never selects anything for the other types, and your own card always wins
-  over the library. Each `.MODEL` name is emitted exactly once, so the cards
-  no longer pile up in the netlist
-- **Hand-editable simulation netlist** — what you see is what ngspice runs
-- **Testbench view** — the DUT is always drawn as a block with its pins, with
-  the testbench sources and loads wired to them: a flat DUT (an AI finding, a
-  hand-written fragment) is wrapped into a `.subckt` with inferred pins, and a
-  subcircuit nobody instantiated gets its instance back
-- **"Ask agent" as a collapsible right panel**, with a trace of every run
-  (netlist, measurements, warnings) in the chat
-- **Results that do not need a curve** — an `.op` run shows its `.measure`
-  values and the operating point as tables, instead of an empty chart
-- `.param` and `.step` support with step progress
-- Waveform, schematic, and generated netlist views
-- Interactive waveform inspection and PNG export with a white background
+- WASM or server-side ngspice; run the full netlist or a selected subcircuit.
+- **One model per device type:** NMOS/PMOS Level 1, EKV or BSIM4; NPN/PNP Gummel–Poon or Ebers–Moll; junction, zener or Schottky diode. A choice applies only to its type; user cards override the library, and each `.MODEL` appears once.
+- **Hand-editable simulation netlist:** ngspice runs exactly what is shown.
+- **Testbench view:** the DUT is drawn as a block with its pins and attached sources/loads. A flat DUT (AI finding or hand-written fragment) is wrapped into a `.subckt` with inferred pins; an uninstantiated subcircuit gets an instance back.
+- **Ask agent** collapsible panel with a trace of each run (netlist, measurements, warnings).
+- `.op` runs show `.measure` values and the operating point as tables instead of an empty chart. `.param`/`.step` show progress.
+- Waveform, schematic and netlist views; interactive waveform inspection and white-background PNG export.
+- Testbench directives start empty because sources and analysis depend on the selected DUT. Ask the agent to write the testbench, or type it.
 
-The testbench directives start empty on purpose: the sources and the analysis
-depend on the selected DUT's pins, so a hard-coded example is always wrong.
-Ask the agent to write the testbench, or type it yourself.
+Extracted netlists use Spectre-like syntax and pass through `shared/spiceNetlist` first: parenthesized node lists become positional, arithmetic values (`16.8*250`) become numbers, `r=1.9*Rp` becomes `{1.9*Rp}`, missing model cards get generic defaults, and a title comment is added so SPICE does not treat `.model` as the title. A netlist without an analysis directive gets `.op`, so ngspice returns circuit results instead of built-in constants. The assistant SPICE tool also adds a missing supply, renames ground to node 0, instantiates a missing subcircuit, removes duplicate model device lines and returns `.measure` values; failures report the ngspice error.
 
-The extracted netlist is Spectre-flavoured, so both engines run it through
-`shared/spiceNetlist` first: parenthesised node lists become positional,
-arithmetic values (`16.8*250`) become numbers, `r=1.9*Rp` becomes `{1.9*Rp}`,
-missing model cards are filled in with generic ones, and a title comment is
-added so that SPICE does not swallow a leading `.model` line as the title.
-A netlist without an analysis directive gets a `.op`, so the run never returns
-ngspice's built-in constants instead of circuit results.
-
-The assistant's SPICE tool follows the same rules and adds a little more: it
-completes a testbench that forgot the supply, renames the ground rail to node
-0, instantiates a subcircuit nobody instantiated, drops device lines the model
-repeated, and returns the `.measure` results. When a run fails, the tool
-reports the ngspice error instead of pretending it succeeded.
-
-`testdata/analog/lm2937_bandgap.cir` is a ready-made bandgap testbench
-(`ngspice -b lm2937_bandgap.cir` → `v(ref) ≈ 0.91 V` with generic models).
+`testdata/analog/lm2937_bandgap.cir` is a ready bandgap testbench (`ngspice -b lm2937_bandgap.cir` → `v(ref) ≈ 0.91 V` with generic models).
 
 | Key | Action |
 |-----|--------|
@@ -499,17 +360,15 @@ reports the ngspice error instead of pretending it succeeded.
 
 ## IC Package / Pin Planner
 
-Map die I/O pins to package pins using a footprint generated by `@tscircuit/footprinter`.
+Map die I/O pins to package pins using a footprint from `@tscircuit/footprinter`. This is an alignment and bond-mapping tool, not a full package or mechanical land-pattern editor.
 
-This is an alignment and bond-mapping tool, not a complete package design or mechanical land-pattern editor. It uses footprints from the supported package library and is intended for matching package pins to die I/O pads.
-
-- Select a supported package footprint with numbered pins
-- Name package pins directly on the canvas
-- Rotate and mirror the die relative to the package frame
-- Create multiple bond wires between package pins and die I/O pads
-- Configure bond wire width, default 30 µm
-- Apply names from named package connections back to die I/O pins
-- Export the alignment view as PNG and the pin table as CSV
+- Select a supported package footprint with numbered pins.
+- Name package pins on the canvas.
+- Rotate and mirror the die relative to the package frame.
+- Create multiple bond wires between package pins and die I/O pads.
+- Configure bond wire width (default 30 µm).
+- Apply names from named package connections back to die I/O pins.
+- Export the alignment view as PNG and the pin table as CSV.
 
 | Key | Action |
 |-----|--------|
@@ -521,40 +380,18 @@ This is an alignment and bond-mapping tool, not a complete package design or mec
 
 ## LLM-Assisted Analysis
 
-The optional read-only AI Assistant generates ranked hypothesis cards from the extracted netlist (confidence, evidence, affected devices, suggested checks) with per-card discussion chats.
-
-Honest status: the in-app assistant flow is **clunky and verbose**; the plan is to move this analysis experience entirely to the **MCP server** (an LLM client working with the same data through per-die approved tools, see the section above). The hypothesis **"cards + per-card chats"** concept is the part worth keeping, so the feature stays for now — cards can display hypotheses on the die and open them in Net Graph, and LVS / vision / ngspice checks remain available as in-chat tools.
+An optional read-only assistant generates ranked hypothesis cards from the extracted netlist (confidence, evidence, affected devices, suggested checks) with per-card discussion chats. Cards can show hypotheses on the die and open them in Net Graph; LVS, vision and ngspice checks remain available in chat. The current in-app flow is limited; analysis is moving to the MCP server.
 
 ---
 
 ## MCP Server
 
-The backend serves a [Model Context Protocol](https://modelcontextprotocol.io)
-endpoint directly: **`POST /mcp`** (Streamable HTTP with JSON responses).
+The backend serves a [Model Context Protocol](https://modelcontextprotocol.io) endpoint at **`POST /mcp`** (Streamable HTTP, JSON responses).
 
-```
-MCP client → POST http://<host>:<port>/mcp → backend (project data)
-```
-
-- **Clients:** Claude Code, Claude Desktop (`.mcpb` — `npm run mcpb`),
-  opencode, or any Streamable HTTP client. The active endpoint is shown in
-  the die viewer's **MCP** tab (`http://127.0.0.1:3101/mcp` in the local
-  desktop binary, `:3001` in dev).
-- **37 tools** in three groups:
-  *Read* — die info, annotations (paged + bbox filter), images/crops,
-  annotated renders, region summaries, wire search, SPICE/LVS configs;
-  *Markup* — comments/replies, floorplan regions, rulers, wires and vias
-  with strict ownership, cells/I-O pads (full-edit gate), batch annotation
-  editing; *Analysis* — netlist export (CDL/Spectre/HSPICE), RNL drawing
-  read/write/history (`rnl_read`, `rnl_write`, `rnl_history`), ngspice runs
-  with publish-to-UI, rigid block simulation (`.SUBCKT` with inferred
-  ports), LVS, project ZIP export, ML/cell-detection jobs.
-- **Per-die approval:** the first call on a die nobody approved yet goes
-  pending for up to 50 s and must be accepted/denied in the GUI; the
-  decision persists per die.
-- **Write gates:** `off / create / edit / full` plus a separate wires
-  toggle; MCP writes have their own undo stack, independent of the viewer's
-  `Ctrl+Z`. Auth follows `JWT_SECRET` when set.
+- **Clients:** Claude Code, Claude Desktop (`.mcpb` via `npm run mcpb`), opencode or any Streamable HTTP client. The endpoint is shown in the die viewer's **MCP** tab (`http://127.0.0.1:3101/mcp` in the local desktop binary; `:3001` in dev).
+- **37 tools** in three groups: *Read* — die info, annotations (paged + bbox filter), images/crops, annotated renders, region summaries, wire search, SPICE/LVS configs; *Markup* — comments/replies, floorplan regions, rulers, wires/vias with ownership rules, cells/I-O pads (full-edit gate), batch annotation editing; *Analysis* — netlist export (CDL/Spectre/HSPICE), RNL read/write/history (`rnl_read`, `rnl_write`, `rnl_history`), ngspice runs with publish-to-UI, rigid block simulation (`.SUBCKT` with inferred ports), LVS, project ZIP export, ML/cell-detection jobs.
+- **Per-die approval:** the first call on an unapproved die waits up to 50 s for accept/deny in the GUI; the decision persists per die.
+- **Write gates:** `off / create / edit / full` plus a separate wires toggle. MCP writes have their own undo stack. Auth follows `JWT_SECRET` when set.
 
 > Full tool reference: [docs/mcp.md](docs/mcp.md)
 
@@ -567,13 +404,13 @@ MCP client → POST http://<host>:<port>/mcp → backend (project data)
 | `S` | Select |
 | `W` | Wire tool (repeat → cycle metal layer) |
 | `E` | Via up (wire-end preview, switches to next metal) |
-| `Q` | Via down (wire-end preview, switches to prev metal) |
+| `Q` | Via down (wire-end preview, switches to previous metal) |
 | `B` | Multi-wire / Bus |
 | `O` | Via tool (repeat → cycle via type) |
-| `K` | Ruler / Measurement: draw multiple rulers |
+| `K` | Ruler / measurement: draw multiple rulers |
 | `Shift+K` | Delete all rulers |
 | `Delete` | Delete selected ruler(s) |
-| Right-click ruler | `Delete ruler` or `Set scale from ruler`; double-click remains a Set Scale shortcut |
+| Right-click ruler | `Delete ruler` or `Set scale from ruler`; double-click also sets scale |
 | `R` | Add Cell |
 | `P` | I/O Point |
 | `F` | Fit to Screen / Pan |
@@ -588,16 +425,16 @@ MCP client → POST http://<host>:<port>/mcp → backend (project data)
 | `Ctrl+C` / `⌘C` | Copy selected cells / I/O pads / wires |
 | `Ctrl+V` / `⌘V` | Paste |
 | `Shift+U` | Make Unique (cell) |
-| `Ctrl+Shift+S` | Screenshot (PNG; right-click its button for resolution) |
+| `Ctrl+Shift+S` | Screenshot (PNG; right-click for resolution) |
 | `Ctrl+F` | Search nets / cells |
-| `Ctrl+/` | Keyboard shortcuts panel |
+| `Ctrl+/` | Shortcuts panel |
 | Space (hold) | Temporary pan |
 
 ### Ruler tool
 
-Press `K` and drag across the die to measure. Measurements are orthogonal by default. Create multiple rulers, use `S` to select one, `Shift+click` to select several, and click empty canvas space to clear the ruler selection. Press `Delete` to remove selected rulers or `Shift+K` to remove all rulers.
+Press `K` and drag across the die. Measurements are orthogonal by default. Create multiple rulers; `S` selects one, `Shift+click` selects several, and clicking empty canvas clears the selection. `Delete` removes selected rulers; `Shift+K` removes all.
 
-Set the scale with double-click or right-click → **Set scale from ruler**. After scale is set, lengths are shown in µm; values below 1 µm are shown in nm. At zoom below 20%, inactive rulers are hidden while the current preview and selected ruler remain visible.
+Set scale with double-click or right-click → **Set scale from ruler**. Lengths display in µm, or nm below 1 µm. Below 20% zoom, inactive rulers are hidden while the current preview and selected ruler stay visible.
 
 ### Cell RE
 
@@ -618,9 +455,9 @@ Set the scale with double-click or right-click → **Set scale from ruler**. Aft
 | `Space+H` | Toggle floorplan visibility |
 | `Space+M` | Toggle comment visibility |
 | `]` / `[` | Next / previous overlay layer only |
-| `Space+1..8` | Show only overlay layer N; repeat to hide it |
+| `Space+1..8` | Show only overlay layer N; repeat to hide |
 
-Overlay layer settings (visibility, opacity, offset) are persisted per-die in localStorage. **Upload to Server** saves images to the die's folder for automatic reload.
+Overlay layer settings (visibility, opacity, offset) are saved per die in localStorage. **Upload to Server** saves images to the die folder for automatic reload.
 
 ### Analog Netlist
 
@@ -630,59 +467,47 @@ Overlay layer settings (visibility, opacity, offset) are persisted per-die in lo
 | `H` | Hierarchical on/off |
 | `R` | Resistor format (Ω / sq·Rs) |
 | `M` | Device matching on/off |
-| `Alt+1..5` | Code / Graph / Schematic / LVS / RNL view |
+| `Alt+1..5` | Code / Graph / Schematic / LVS / RNL |
 
 ### Merge Cells
 
 | Key | Action |
-|-----|------|
+|-----|--------|
 | `Alt+1`…`6` | Overlay / Side-by-side / Diff / Specimen / Candidate / Multi overlay |
 | `←` / `→` | Previous / next candidate |
 | `F` / `G` / `H` | Flip horizontally / Flip vertically / Rotate 90° (as shown) |
 | `J` | Auto-align from ML vias |
-| `S` | Stretch lines on / off |
+| `S` | Stretch lines on/off |
 | `Y` | Accept & merge |
 
 ---
 
-## What's Not Done Yet (priority)
+## What's Not Done Yet
 
-- **DMOS, Schottky diode, VPNP, JFET** — no detection or markers  
-- **Polyline post-edit** — stretch/reshape (only redraw from scratch)  
-- **Hierarchical netlist / floorplan** — interactive viewer supports it; alias collision + rename speed still need real-world validation  
-- **Vectorize tuning** — whole-die decode of dense layouts can over-bridge nets; per-process threshold tuning and a die-navigator confirm-by-one flow are still ahead
+- **DMOS, Schottky diode, VPNP, JFET** — no detection or markers.
+- **Polyline post-edit** — only redraw from scratch.
+- **Hierarchical netlist / floorplan** — the viewer supports it; alias collisions and rename speed need real-world validation.
+- **Vectorize tuning** — whole-die decoding of dense layouts can over-bridge nets; per-process threshold tuning and confirm-by-one navigation are still ahead.
 
 ---
 
-## ⚠️ Disclaimer
+## Status
 
-**Still alpha / WIP.** Frontend: 547 unit tests (vitest) green. Backend:
-`node --test` suites for extraction / import / ML / MCP (a few
-Windows filesystem tests can flake while a dev stack holds temp files).
-No e2e, no tests for the full vectorize flow in packaged builds yet.
+**Alpha / WIP.** Frontend: 547 unit tests (vitest) green. Backend: `node --test` suites cover extraction, import, ML and MCP (some Windows filesystem tests can flake while a dev stack holds temp files). No e2e tests; the full vectorize flow is not yet tested in packaged builds.
 
 ---
 
 ## Repository Structure
 
 ```
-frontend/     Vite + React + TypeScript — die viewer, cell RE, analog netlist
-backend/      Node + TypeScript API — import, tiling, JSON persistence, WebSocket, MCP
-shared/       Shared TypeScript types
-ml/           Python U-Net sidecar (traces/vias; optional plugin)
-desktop/      Electron launcher (local/--serve/--connect), staging manifest
-docs/
-  analog-devices.md           ← analog device detection docs
-  mos_detection.md            ← MOS pipeline (Clipper2, poly gate, metal merge)
-  netlist_warnings.md         ← SPICE/CDL warnings reference
-  problem-navigator.md        ← ProblemNavigator details
-  lvs-plan.md                 ← LVS architecture
-  mcp.md                      ← MCP server / tools / write gates
-  DESKTOP_BUILD.md            ← desktop binary build + launch modes
-  VECTOR_SKELETON.md          ← trace vectorization pipeline (runs decoder, whole-die sweep)
-  PHASE2_PLAN.md              ← vectorize phases (regions, saved layers, preprocessing)
-  QOI.md                      ← QOI tile format, import CLI and demo project
-  RELEASE_v2.0.md             ← v2.0 release notes
+frontend/   Vite + React + TypeScript — die viewer, cell RE, analog netlist
+backend/    Node + TypeScript API — import, tiling, JSON persistence, WebSocket, MCP
+shared/     shared TypeScript types and QOI codec
+ml/         optional Python U-Net sidecar (traces/vias)
+desktop/    Electron launcher (local/--serve/--connect), staging manifest
+docs/       feature notes: analog-devices, mos_detection, netlist_warnings,
+            problem-navigator, lvs-plan, mcp, DESKTOP_BUILD,
+            VECTOR_SKELETON, PHASE2_PLAN, QOI, RELEASE_v2.0
 ```
 
 Key extraction files: `dieWideAnalog.ts`, `simpleAnalog.ts`, `spice.ts` (`frontend/src/`).
