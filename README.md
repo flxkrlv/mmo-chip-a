@@ -18,8 +18,40 @@ package. This replaces the app's former in-project schematic renderer with a
 reusable interactive canvas, while mmo-chip-a continues to own the application
 state, netlist workflow, and project integration.
 
-In **Analog Netlist → Schematic**, enable **Semantic overlay** to outline the
-recognized analog structures, such as current mirrors and differential pairs.
+The **Analog Netlist** page is a schematic-first workspace: single-pane or
+split Code / Schematic / Graph views, a searchable device and block panel,
+contextual actions, two-way selection between code devices and schematic
+symbols, optional equivalent blocks for series/parallel R/C and compatible
+parallel transistors, and per-account remembered workspace settings. In
+**Analog Netlist → Schematic**, enable **Semantic overlay** to outline the
+recognized analog structures, such as current mirrors, differential pairs and
+active loads. **Show MOS bulk leads** keeps every bulk lead in schematic
+exports as a dashed route; with it off, unambiguous default-rail MOS bodies
+use the compact three-terminal symbol.
+
+## RNL export and version history
+
+The **RNL** tab exports the schematic as SPICE+RNL or Spectre+RNL through the
+external [analog-canvas](https://github.com/cascode-ai/analog-canvas) headless
+MCP and renders it with the official MIT RNL viewer. Run
+`npm run analog:rnl:setup` to build or locate a stock analog-canvas checkout;
+the backend searches `CHIPTOOL_ANALOG_CANVAS_HOME`, `ANALOG_CANVAS_HOME`,
+`_refs/analog-canvas` and `../_refs/analog-canvas`.
+
+- Hierarchy blocks are exported as real child cells with their devices,
+  internal nets, ports and power markers; parent wires land on derived pins.
+- RNL records are normalized on read/write (wrapped records joined, missing
+  `;` closed); SPICE/Spectre netlist statements stay byte-for-byte unchanged.
+- Spectre export uses native syntax (`simulator lang=spectre`,
+  `subckt ... ends`, `<module>.scs`); SPICE stays CDL/HSPICE.
+- Every schematic export, agent write and manual save becomes a version under
+  `rnl/history/<module>/` with author, note, line counts and diff. Restore
+  writes a new version; **Pin snapshot** freezes regeneration; regeneration
+  asks before overwriting agent edits.
+- A circuit fingerprint marks the drawing **may be stale** when extracted
+  connectivity changes, without flagging value or preference edits.
+- MCP tools: `rnl_read`, `rnl_write` (with `note`), `rnl_history`.
+  Details: [tools/analog-canvas/README.md](tools/analog-canvas/README.md).
 
 The renderer packages can also be installed in another project:
 
@@ -99,6 +131,8 @@ Desktop `.mcpb`. Details: [docs/DESKTOP_BUILD.md](docs/DESKTOP_BUILD.md).
 ## Data and Editing
 
 Wire, bus, ruler and polygon tools support free, orthogonal, horizontal, vertical and diagonal angle modes remembered per die; hold `Shift` to place freely. Via colors and wire/cell colors can be inspected or copied from the Inspector. Tooltips show keyboard shortcuts, and popovers support scrolling.
+
+Persisted project JSON files (annotations, metadata, indexes, users, shortcuts, folder metadata and project files) are written atomically through unique temporary files and a rename, with a per-target-path write lock and retries for transient Windows sharing errors. A crash or restart during a save no longer leaves a truncated file.
 
 ---
 
@@ -201,6 +235,8 @@ At zoom ≥ 8×, each via shows its type (VIA12, VIA56…) centred on the circ
 ### Large Images and Overlays
 
 - Import dies and overlays from pyramidal or tiled TIFF files, including SubIFD/OME-TIFF and SVS pyramids. Stored resolution levels are used directly for zoomed-out views, and high-resolution tiles decode only the regions they cover.
+- **QOI tiles:** base and overlay images can use `tileFormat=jpg|png|qoi`; `.qoi` originals import directly and tile routes serve `image/qoi`. QOI originals are converted once at import into a lossless tiled pyramidal TIFF for sharp-based ML/CV readers. See [`docs/QOI.md`](docs/QOI.md).
+- **Faster imports:** PNG/JPEG originals are converted at import (and on project ZIP import) to tiled LZW pyramidal TIFF, so tiles are cut from stored resolution levels instead of re-decoding the whole source for each tile. TIFF originals are kept byte-for-byte. Import a die from disk with `npm run import-die -w backend -- my-die.png`; generate a QOI demo project with `npm run qoi:demo -w backend`.
 - Background tile generation resumes after a backend restart and skips tiles already present on disk.
 - Overlay layers can be deleted from the server; deletion affects everyone using that project.
 - Export very large, high-resolution screenshots using the resolution panel described in [Screenshot](#screenshot).
@@ -302,6 +338,11 @@ image automatically — the right panel's **Vectorize** tab drives it.
   is fully editable and undoable.
 - **Vector layers** — saved whole-die decodes stay pinned with per-layer
   visibility and colours.
+- **Trace regions** — persisted rectangular or polygonal regions restrict
+  vectorization to chosen areas; with no regions the whole die is traced.
+- **Trace blockages** — persisted `rect`/`poly` blockages exclude traces inside
+  them, including when nested inside a trace region (a blockage wins over a
+  region). Both are editable, undoable and styled separately in the Trace tab.
 
 Currently one metal level only — no via support yet; vias arrive in future
 versions.
@@ -317,17 +358,21 @@ With cells recognised, the *Cells* tab can build a **clean specimen** per cell t
 
 A **cross-die cell library** shares cell types (and their specimens) between dies so the same cell can be reused across a whole project. Instances placed from the library are registered at the target die's scale, and editing a shared type propagates to every die that uses it; remote instances are badged in the Cells panel.
 
+Specimen and wire-map imaging jobs enforce a **2 GiB stacked-sample budget** and an imaging-region bound of **16.7 MP (8192 px per side)**. A type whose padded crop exceeds the bound is skipped and named in the job result instead of exhausting memory or failing the whole job. Limits are configurable with `CHIPTOOL_SPECIMEN_BUDGET_BYTES`, `CHIPTOOL_MAX_IMAGING_REGION_PIXELS` and `CHIPTOOL_MAX_IMAGING_REGION_DIMENSION`.
+
 ---
 
 ## Schematic Viewer
 
-Transistor-level schematics from SPICE netlists with an **interactive canvas** (default engine).
+The **Analog Netlist** workspace is schematic-first: switch between Code, Schematic and Graph views in a single pane or split layout, search the device and block panel, and select devices or nets in either code or schematic with two-way selection. Workspace choices (single/split mode, both pane views and equivalent-block collapse) are remembered per account, with a separate local profile when auth is off.
 
-- **Interactive (default)** — drag devices, lock positions (persisted), multi-select, rotate/flip symbols, undo/redo
-- **Hierarchy** — floorplan regions as collapsed blocks with port labels; double-click / right-click a block to open its schematic. Region tabs (All, bandgap, …)
-- **I/O pins** — die-level I/O pin symbols and nets
-- ELK layout (strategy/direction/compaction + spacing/edge tuning in Netlist Settings), ctrl+wheel zoom, net-name tooltips on wires
-- Export: PNG, SVG (black-on-white)
+- **NetlistDraw** — rendering uses the shared [NetlistDraw](https://github.com/flxkrlv/NetlistDraw) engine and [`@netlistdraw/react`](https://www.npmjs.com/package/@netlistdraw/react) canvas; manual positions are kept separately from automatic layout
+- **Equivalent blocks** — optionally collapse series/parallel resistors and capacitors and compatible parallel transistors into block symbols while keeping the original netlist intact
+- **Semantic overlay** — outlines recognized analog structures such as current mirrors, differential pairs and active loads
+- **MOS bulk leads** — **Show MOS bulk leads** keeps every bulk lead as a dashed route, including bodies on the default rail; with it off, unambiguous default-rail NMOS/PMOS uses the compact three-terminal symbol while explicit body-bias connections stay visible
+- **Hierarchy** — floorplan blocks export as real child cells with devices, internal nets, ports and power markers; parent wires land on derived pins, and double-click / right-click a hierarchy symbol opens its schematic
+- **Robust layout** — non-finite ELK segments and corrupt stored positions are skipped instead of freezing the canvas; ctrl+wheel zoom, net-name tooltips and PNG/SVG export are supported
+- **RNL** — SPICE/Spectre+RNL export, editing and version history live in the RNL tab (see [RNL export and version history](#rnl-export-and-version-history))
 - **Legacy static renderer** (netlist2svg, opt-in): Static/Interactive toggle, Functional block diagram, pan/zoom buttons, SVG/PNG/JSON download
 
 ---
@@ -347,7 +392,7 @@ Available on the Analog Netlist page (`Alt+4`).
 
 ## Floorplan Regions
 
-Rectangular/polygonal regions for marking analog blocks. Features include color, name, port aliases, reservation, global net rename, boundary port dots, editable geometry, copy/paste, multiline names and per-region visibility. Changes support undo/redo; selected regions appear in the Inspector. `Esc` exits the tool; `Enter` or double-click finishes a polygon. `Space+H` toggles floorplan visibility.
+Rectangular/polygonal regions for marking analog blocks. Features include color, name, port aliases, reservation, global net rename, boundary port dots, editable geometry, copy/paste, multiline names and per-region visibility. Changes support undo/redo; selected regions appear in the Inspector. `Esc` exits the tool; `Enter` or double-click finishes a polygon. `Space+H` toggles floorplan visibility. Right-click a cell or selection for **Make floorplan around cell/selection**, which creates an orientation-aware rectangular region enclosing the footprint and opens its naming popover.
 
 | Key | Action |
 |-----|--------|
@@ -495,12 +540,13 @@ MCP client → POST http://<host>:<port>/mcp → backend (project data)
   opencode, or any Streamable HTTP client. The active endpoint is shown in
   the die viewer's **MCP** tab (`http://127.0.0.1:3101/mcp` in the local
   desktop binary, `:3001` in dev).
-- **36 tools** in three groups:
+- **37 tools** in three groups:
   *Read* — die info, annotations (paged + bbox filter), images/crops,
   annotated renders, region summaries, wire search, SPICE/LVS configs;
   *Markup* — comments/replies, floorplan regions, rulers, wires and vias
   with strict ownership, cells/I-O pads (full-edit gate), batch annotation
-  editing; *Analysis* — netlist export (CDL/Spectre/HSPICE), ngspice runs
+  editing; *Analysis* — netlist export (CDL/Spectre/HSPICE), RNL drawing
+  read/write/history (`rnl_read`, `rnl_write`, `rnl_history`), ngspice runs
   with publish-to-UI, rigid block simulation (`.SUBCKT` with inferred
   ports), LVS, project ZIP export, ML/cell-detection jobs.
 - **Per-die approval:** the first call on a die nobody approved yet goes
@@ -584,7 +630,7 @@ Overlay layer settings (visibility, opacity, offset) are persisted per-die in lo
 | `H` | Hierarchical on/off |
 | `R` | Resistor format (Ω / sq·Rs) |
 | `M` | Device matching on/off |
-| `Alt+1..4` | Code / Graph / Schematic / LVS view |
+| `Alt+1..5` | Code / Graph / Schematic / LVS / RNL view |
 
 ### Merge Cells
 
@@ -610,7 +656,7 @@ Overlay layer settings (visibility, opacity, offset) are persisted per-die in lo
 
 ## ⚠️ Disclaimer
 
-**Still alpha / WIP.** Frontend: 487 unit tests (vitest) green. Backend:
+**Still alpha / WIP.** Frontend: 547 unit tests (vitest) green. Backend:
 `node --test` suites for extraction / import / ML / MCP (a few
 Windows filesystem tests can flake while a dev stack holds temp files).
 No e2e, no tests for the full vectorize flow in packaged builds yet.
@@ -635,6 +681,8 @@ docs/
   DESKTOP_BUILD.md            ← desktop binary build + launch modes
   VECTOR_SKELETON.md          ← trace vectorization pipeline (runs decoder, whole-die sweep)
   PHASE2_PLAN.md              ← vectorize phases (regions, saved layers, preprocessing)
+  QOI.md                      ← QOI tile format, import CLI and demo project
+  RELEASE_v2.0.md             ← v2.0 release notes
 ```
 
 Key extraction files: `dieWideAnalog.ts`, `simpleAnalog.ts`, `spice.ts` (`frontend/src/`).
