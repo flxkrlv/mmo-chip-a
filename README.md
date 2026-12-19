@@ -279,7 +279,7 @@ Currently one metal level only; vias are not supported yet.
 
 The clean-specimen / wire-map / cross-die library tooling is ported from upstream mmo-chip and is **not used and not tested** for the analog workflow.
 
-For analog, devices are placed from the built-in **Pcell library** in the right panel (**Inspector → Lib**): parametric **PMOS, NMOS, NPN, LPNP** cells with W, L, fingers, multiplier, bulk tap and base/emitter contact side, placed directly on the die at the current px/µm scale.
+For analog, devices are placed from the built-in **Pcell library** in the right panel (**Inspector → Lib**) or drawn by hand in RE Cell: parametric **PMOS, NMOS, NPN, LPNP** cells with W, L, fingers, multiplier, bulk tap and base/emitter contact side, placed directly on the die at the current px/µm scale.
 
 ---
 
