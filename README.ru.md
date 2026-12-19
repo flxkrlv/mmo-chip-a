@@ -20,6 +20,15 @@
 - **Раскладка:** нефинитные сегменты ELK и повреждённые сохранённые позиции пропускаются вместо зависания; поддерживаются zoom колесом с Ctrl, тултипы имён нетов и экспорт PNG/SVG.
 - **Legacy static рендер:** опциональный netlist2svg с переключателем Static/Interactive, блок-диаграммой, pan/zoom и скачиванием SVG/PNG/JSON.
 
+![Схема Analog Netlist](imgs/BJT_bandgap_schmatic_example.png)
+*Рабочее пространство Analog Netlist: Spectre-нетлист с эквивалентными блоками и схемой подсхемы bandgap.*
+
+![Схема блока charge pump](imgs/block_chargepump_exampple.png)
+*Схема на уровне блоков: иерархия и эквивалентные блоки внутри блока charge pump.*
+
+![Иерархический обзор блоков](imgs/block_view_example.png)
+*Иерархический обзор блоков floorplan.*
+
 Вкладка **RNL** экспортирует схему как SPICE+RNL или Spectre+RNL через headless MCP внешнего [analog-canvas](https://github.com/cascode-ai/analog-canvas) и отображает результат официальным MIT-вьюером RNL. Запустите `npm run analog:rnl:setup`, чтобы найти или собрать checkout analog-canvas; бэкенд проверяет `CHIPTOOL_ANALOG_CANVAS_HOME`, `ANALOG_CANVAS_HOME`, `_refs/analog-canvas` и `../_refs/analog-canvas`.
 
 - Записи RNL нормализуются при чтении/записи: перенесённые строки соединяются, отсутствующая `;` добавляется. Операторы SPICE/Spectre остаются байт-в-байт неизменными.
@@ -86,6 +95,9 @@ JSON-файлы проекта (аннотации, метаданные, инд
 ---
 
 ## Поддерживаемые устройства
+
+![BJT и пассивные устройства на кристалле](imgs/BJT_die_example.png)
+*Извлечённые BJT, резисторы, диоды и конденсаторы с разметкой на кристалле.*
 
 | Устройство | Детекция | Параметры |
 |-----------|----------|-----------|
@@ -163,6 +175,9 @@ Die viewer поддерживает 1–6 слоёв металла (ME1–ME6) 
 ---
 
 ## Возможности Die Viewer
+
+![Die viewer с разметкой](imgs/die_viewer.png)
+*Die viewer с извлечёнными устройствами, нетами и overlay-слоями.*
 
 ### Большие изображения и overlay-слои
 

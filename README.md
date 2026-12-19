@@ -20,6 +20,15 @@ Analog netlists render with [NetlistDraw](https://github.com/flxkrlv/NetlistDraw
 - **Layout:** non-finite ELK segments and corrupt stored positions are skipped instead of freezing the canvas; ctrl+wheel zoom, net-name tooltips and PNG/SVG export are supported.
 - **Legacy static renderer:** optional netlist2svg view with Static/Interactive toggle, block diagram, pan/zoom and SVG/PNG/JSON download.
 
+![Analog Netlist schematic](imgs/BJT_bandgap_schmatic_example.png)
+*Analog Netlist workspace: Spectre netlist with equivalent blocks and a schematic for a bandgap subcircuit.*
+
+![Charge-pump block schematic](imgs/block_chargepump_exampple.png)
+*Block-level schematic with hierarchy and equivalent blocks inside a charge-pump block.*
+
+![Hierarchical block overview](imgs/block_view_example.png)
+*Hierarchical block overview of floorplan blocks.*
+
 The **RNL** tab exports SPICE+RNL or Spectre+RNL through the external [analog-canvas](https://github.com/cascode-ai/analog-canvas) headless MCP and renders it with the MIT RNL viewer. Run `npm run analog:rnl:setup` to find or build an analog-canvas checkout; the backend checks `CHIPTOOL_ANALOG_CANVAS_HOME`, `ANALOG_CANVAS_HOME`, `_refs/analog-canvas` and `../_refs/analog-canvas`.
 
 - RNL records are normalized on read/write: wrapped records are joined and a missing `;` is added. SPICE/Spectre statements stay byte-for-byte unchanged.
@@ -86,6 +95,9 @@ Project JSON files (annotations, metadata, indexes, users, shortcuts, folder met
 ---
 
 ## Supported Devices
+
+![BJT and passive devices on a die](imgs/BJT_die_example.png)
+*Extracted BJTs, resistors, diodes and capacitors annotated on the die.*
 
 | Device | Detection | Parameters |
 |--------|-----------|------------|
@@ -163,6 +175,9 @@ Wire and via colors are set in Net Settings / Via Settings and saved per project
 ---
 
 ## Die Viewer Features
+
+![Die viewer with annotations](imgs/die_viewer.png)
+*Die viewer with extracted devices, nets and overlay layers.*
 
 ### Large Images and Overlays
 
