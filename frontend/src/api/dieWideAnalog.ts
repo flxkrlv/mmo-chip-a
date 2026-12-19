@@ -862,7 +862,7 @@ export function detectAndExportDieWide(
   dialect: "cdl"|"spectre"|"hspice" = "cdl",
   spiceConfig?: SpiceConfig,
 ) {
-  const { devices, namedNets, warnings: deviceWarnings } = collectDieWideAnalogDevices(annotations, spiceConfig?.umPerPx??1.0, spiceConfig);
-  const result = generateSpiceNetlist(devices, moduleName, spiceConfig??{}, dialect, namedNets);
+  const { devices, namedNets, ioNetIds, warnings: deviceWarnings } = collectDieWideAnalogDevices(annotations, spiceConfig?.umPerPx??1.0, spiceConfig);
+  const result = generateSpiceNetlist(devices, moduleName, spiceConfig??{}, dialect, namedNets, ioNetIds);
   return { devices, text: result.text, byKind: result.byKind, totalDevices: result.totalDevices, warnings: [...deviceWarnings, ...result.warnings] };
 }

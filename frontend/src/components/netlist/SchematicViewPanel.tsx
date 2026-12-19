@@ -211,7 +211,7 @@ export function SchematicViewPanel({
   // and floorplan regions don't apply to hand-typed text.
   const manualData = useMemo(() => {
     if (!manualSource || !manualSource.trim()) return null;
-    return loadCircuit(manualSource, { vdd: spiceConfig?.vdd, gnd: spiceConfig?.gnd });
+    return loadCircuit(manualSource, { vdd: spiceConfig?.vdd, gnd: spiceConfig?.gnd, flatten: true });
   }, [manualSource, spiceConfig?.vdd, spiceConfig?.gnd]);
   const isManual = manualData !== null;
 
@@ -435,7 +435,7 @@ export function SchematicViewPanel({
       id: block.regionId,
       name: block.name,
       devices: n2sData.floorplanDevices?.get(block.regionId) ?? [],
-      pins: block.nets,
+      pins: [...block.nets, ...(block.supplyNets ?? [])],
       layoutScopeKey: interactiveScopeKey(
         dieId,
         moduleName,

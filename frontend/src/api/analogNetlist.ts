@@ -256,7 +256,7 @@ function buildAnalogNetlist(
     }
   }
 
-  const { devices, namedNets, warnings: deviceWarnings } = collectDieWideAnalogDevices(
+  const { devices, namedNets, ioNetIds, warnings: deviceWarnings } = collectDieWideAnalogDevices(
     annotations,
     spiceConfig?.umPerPx ?? annotations.umPerPx ?? 1.0,
     spiceConfig,
@@ -277,8 +277,8 @@ function buildAnalogNetlist(
 
   // 4. Generate netlist (devices already have instanceName)
   const result: SpiceNetlist = isHierarchical
-    ? generateHierarchicalNetlist(named, moduleName, config, dialect, namedNets, annotations.floorplanRegions)
-    : generateSpiceNetlist(named, moduleName, config, dialect, namedNets);
+    ? generateHierarchicalNetlist(named, moduleName, config, dialect, namedNets, annotations.floorplanRegions, ioNetIds)
+    : generateSpiceNetlist(named, moduleName, config, dialect, namedNets, ioNetIds);
 
   // Build line index + outline
   const namedSafe = named as Array<AnalogDevice & { instanceName: string }>;

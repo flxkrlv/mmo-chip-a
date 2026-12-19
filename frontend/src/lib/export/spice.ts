@@ -490,6 +490,7 @@ export function normalizeBJTM(devices: AnalogDevice[]): AnalogDevice[] {
  * @param config    — SPICE technology configuration
  * @param dialect   — output format
  * @param netLookup — optional mapping of netId → human-readable name
+ * @param ioNetIds  — external pins in declaration order; omit when unknown
  * @returns         — structured netlist result
  */
 export function generateSpiceNetlist(
@@ -498,6 +499,7 @@ export function generateSpiceNetlist(
   config: SpiceConfig,
   dialect: SpiceDialect = "cdl",
   netLookup?: Map<number, string>,
+  ioNetIds?: ReadonlySet<number>,
 ): SpiceNetlist {
   // BJT multiplier normalisation (must happen before instance naming so
   // the unit-size BJT becomes the reference — its m=1, larger ones scale)
@@ -510,6 +512,7 @@ export function generateSpiceNetlist(
   const vdd = config.vdd ?? "VDD";
   const gnd = config.gnd ?? "GND";
   const warnings: string[] = [];
+  const ports = interfaceNames(ioNetIds ?? [], nl);
 
   // Count by kind
   const byKind: Record<string, number> = {};
@@ -531,16 +534,16 @@ export function generateSpiceNetlist(
   let text: string;
   switch (dialect) {
     case "cdl":
-      text = generateCDL(named, moduleName, nl, config, vdd, gnd);
+      text = generateCDL(named, moduleName, nl, config, vdd, gnd, ports);
       break;
     case "spectre":
-      text = generateSpectre(named, moduleName, nl, config, vdd, gnd);
+      text = generateSpectre(named, moduleName, nl, config, vdd, gnd, ports);
       break;
     case "hspice":
-      text = generateHSPICE(named, moduleName, nl, config, vdd, gnd);
+      text = generateHSPICE(named, moduleName, nl, config, vdd, gnd, ports);
       break;
     default:
-      text = generateCDL(named, moduleName, nl, config, vdd, gnd);
+      text = generateCDL(named, moduleName, nl, config, vdd, gnd, ports);
   }
 
   return {
@@ -549,6 +552,16 @@ export function generateSpiceNetlist(
     totalDevices: named.length,
     warnings,
   };
+}
+
+function interfaceNames(ids: Iterable<number>, names: Map<number, string>): string[] {
+  const ports = new Set<string>();
+  for (const id of ids) {
+    if (id < 0) continue;
+    const raw = names.get(id) ?? `net${id}`;
+    if (raw !== "0") ports.add(sanitizeSpiceName(raw));
+  }
+  return [...ports];
 }
 
 // ═════════════════════════════════════════════════════════════════
@@ -594,6 +607,7 @@ function generateCDL(
   config: SpiceConfig,
   vdd: string,
   gnd: string,
+  ports: string[],
 ): string {
   const lines: string[] = [];
   const indent = "  ";
@@ -608,22 +622,7 @@ function generateCDL(
   lines.push(`.GLOBAL ${vdd} ${gnd}`);
   lines.push("");
 
-  // Ports: collect all distinct net names that are NOT VDD/GND
-  const portNets = new Set<string>();
-  for (const d of devices) {
-    const termStr = terminalString(d.kind, d.terminals, netLookup, vdd, gnd);
-    for (const term of termStr.split(" ")) {
-      const sanitized = term.trim();
-      if (sanitized && sanitized !== "0" && sanitized !== vdd && sanitized !== gnd) {
-        portNets.add(sanitized);
-      }
-    }
-  }
-  const ports = [...portNets].sort();
-
-  // Subcircuit declaration — CDL format:
-  // .SUBCKT NAME net1 net2 net3 VDD GND
-  lines.push(`.SUBCKT ${sanitizeSpiceName(moduleName)} ${ports.join(" ")} ${vdd} ${gnd}`);
+  lines.push([".SUBCKT", sanitizeSpiceName(moduleName), ...ports].join(" "));
 
   // Resistor sheet-R parameters (only when sqRs format is selected)
   if (config.resistorFormat === "sqRs") {
@@ -665,6 +664,7 @@ function generateSpectre(
   config: SpiceConfig,
   vdd: string,
   gnd: string,
+  ports: string[],
 ): string {
   const lines: string[] = [];
   const indent = "  ";
@@ -680,21 +680,7 @@ function generateSpectre(
   }
   lines.push("");
 
-  // Ports (same collection as CDL)
-  const portNets = new Set<string>();
-  for (const d of devices) {
-    const termStr = terminalString(d.kind, d.terminals, netLookup, vdd, gnd, "spectre");
-    for (const term of termStr.split(" ")) {
-      const sanitized = term.trim();
-      if (sanitized && sanitized !== "0" && sanitized !== vdd && sanitized !== gnd) {
-        portNets.add(sanitized);
-      }
-    }
-  }
-  const ports = [...portNets].sort();
-
-  // Subcircuit — Spectre format: .subckt NAME (p1 p2 ...) (vdd gnd)
-  lines.push(`.subckt ${sanitizeSpiceName(moduleName)} (${ports.join(" ")} ${vdd} ${gnd})`);
+  lines.push(`subckt ${sanitizeSpiceName(moduleName)} (${ports.join(" ")})`);
 
   // Resistor sheet-R parameters (only when sqRs format is selected)
   if (config.resistorFormat === "sqRs") {
@@ -717,7 +703,7 @@ function generateSpectre(
   }
 
   // Footer
-  lines.push(`.ends ${sanitizeSpiceName(moduleName)}`);
+  lines.push(`ends ${sanitizeSpiceName(moduleName)}`);
 
   return lines.join("\n");
 }
@@ -757,13 +743,9 @@ function generateHSPICE(
   config: SpiceConfig,
   vdd: string,
   gnd: string,
+  ports: string[],
 ): string {
   const lines: string[] = [];
-  const indent = "+";
-
-  // HSPICE uses the same card format as CDL but with .SUBCKT/.ENDS
-  const cdl = generateCDL(devices, moduleName, netLookup, config, vdd, gnd);
-
   // Replace CDL-style header
   lines.push(`* HSPICE netlist generated by mmo-chip analog export`);
   lines.push(`* Source: ${moduleName}`);
@@ -771,20 +753,7 @@ function generateHSPICE(
   lines.push(`.GLOBAL ${vdd} ${gnd}`);
   lines.push("");
 
-  // Ports
-  const portNets = new Set<string>();
-  for (const d of devices) {
-    const termStr = terminalString(d.kind, d.terminals, netLookup, vdd, gnd);
-    for (const term of termStr.split(" ")) {
-      const sanitized = term.trim();
-      if (sanitized && sanitized !== "0" && sanitized !== vdd && sanitized !== gnd) {
-        portNets.add(sanitized);
-      }
-    }
-  }
-  const ports = [...portNets].sort();
-
-  lines.push(`.SUBCKT ${sanitizeSpiceName(moduleName)} ${ports.join(" ")} ${vdd} ${gnd}`);
+  lines.push([".SUBCKT", sanitizeSpiceName(moduleName), ...ports].join(" "));
 
   // Resistor sheet-R parameters (only when sqRs format is selected)
   if (config.resistorFormat === "sqRs") {
@@ -865,6 +834,7 @@ export function generateHierarchicalNetlist(
   dialect: SpiceDialect = "cdl",
   netLookup?: Map<number, string>,
   floorplanRegions?: FloorplanRegion[],
+  ioNetIds: ReadonlySet<number> = new Set(),
 ): SpiceNetlist {
   const warnings: string[] = [];
   const nl = buildNetNameMap(devices, netLookup ?? new Map());
@@ -919,13 +889,16 @@ export function generateHierarchicalNetlist(
     : `* SPICE hierarchical netlist generated by mmo-chip\n* Source: ${moduleName}\n* Date: ${new Date().toISOString().split("T")[0]}`;
 
   lines.push(header);
-  if (dialect !== "spectre") {
+  if (dialect === "spectre") {
+    lines.unshift("simulator lang=spectre", "global 0");
+  } else {
     lines.push(`.GLOBAL ${vdd} ${gnd}`);
   }
   lines.push("");
 
   // ── Write the subcircuit bodies ────────────────────────────
   const regionInstanceNames = new Map<string, string>();
+  const regionPorts = new Map<string, string[]>();
 
   // Dummy check
   if (regionDevices.size === 0 && unassigned.length === 0) {
@@ -947,26 +920,23 @@ export function generateHierarchicalNetlist(
     const subName = sanitizeSpiceName(region.name || `Region_${region.id.slice(0, 8)}`);
     regionInstanceNames.set(region.id, subName);
 
-    // Build port list: boundary nets → net names, skip VDD/GND
-    const portNames: string[] = [];
-    for (const netId of boundaryNets) {
-      const netName = sanitizeSpiceName(nl.get(netId) ?? `n${netId}`);
-      if (netName === vdd || netName === gnd || netName === "0") continue;
-      portNames.push(netName);
+    // A pad attached only to this region must still cross its interface.
+    for (const device of insideDevices) for (const pin of device.terminals) {
+      if (ioNetIds.has(pin.netId)) boundaryNets.add(pin.netId);
     }
-    portNames.sort();
+    const portList = interfaceNames(boundaryNets, nl)
+      .filter(name => dialect === "spectre" || (name !== vdd && name !== gnd));
+    regionPorts.set(regionId, portList);
 
     // Local instance numbering for this subcircuit
     const norm = normalizeBJTM(insideDevices);
     const alreadyNamed = norm.some((d) => d.instanceName);
     const localNamed = alreadyNamed ? norm : assignInstanceNames(norm);
 
-    const portList = [...portNames, vdd, gnd].filter(Boolean);
-
     if (dialect === "spectre") {
-      lines.push(`.subckt ${subName} (${portList.join(" ")})`);
+      lines.push(`subckt ${subName} (${portList.join(" ")})`);
     } else {
-      lines.push(`.SUBCKT ${subName} ${portList.join(" ")}`);
+      lines.push([".SUBCKT", subName, ...portList].join(" "));
     }
 
     // Resistor sheet-R parameters (only when sqRs format is selected)
@@ -986,7 +956,7 @@ export function generateHierarchicalNetlist(
     }
 
     if (dialect === "spectre") {
-      lines.push(`.ends ${subName}`);
+      lines.push(`ends ${subName}`);
     } else {
       lines.push(`.ENDS ${subName}`);
     }
@@ -996,37 +966,12 @@ export function generateHierarchicalNetlist(
   // ── Top-level subcircuit ───────────────────────────────────
   const topLevelName = sanitizeSpiceName(moduleName);
 
-  // Collect top-level ports: boundary net names from all subckts + unassigned
-  const topPortNames = new Set<string>();
-  for (const [regionId] of regionDevices) {
-    const region = regions.find((r) => r.id === regionId);
-    if (!region) continue;
-    const insideDevices = regionDevices.get(regionId)!;
-    const boundaryNets = detectBoundaryNets(insideDevices, devices);
-    for (const netId of boundaryNets) {
-      const netName = sanitizeSpiceName(nl.get(netId) ?? `n${netId}`);
-      if (netName === vdd || netName === gnd || netName === "0") continue;
-      topPortNames.add(netName);
-    }
-  }
-  // Unassigned device nets become top-level ports too
-  for (const d of unassigned) {
-    for (const t of d.terminals) {
-      if (t.netId >= 0) {
-        const rawName = nl.get(t.netId) ?? `n${t.netId}`;
-        const netName = sanitizeSpiceName(rawName);
-        if (netName !== vdd && netName !== gnd && netName !== "0") {
-          topPortNames.add(netName);
-        }
-      }
-    }
-  }
-  const topPorts = [...topPortNames].sort();
+  const topPorts = interfaceNames(ioNetIds, nl);
 
   if (dialect === "spectre") {
-    lines.push(`.subckt ${topLevelName} (${topPorts.join(" ")} ${vdd} ${gnd})`);
+    lines.push(`subckt ${topLevelName} (${topPorts.join(" ")})`);
   } else {
-    lines.push(`.SUBCKT ${topLevelName} ${topPorts.join(" ")} ${vdd} ${gnd}`);
+    lines.push([".SUBCKT", topLevelName, ...topPorts].join(" "));
   }
 
   // Resistor sheet-R parameters (only when sqRs format is selected)
@@ -1047,27 +992,14 @@ export function generateHierarchicalNetlist(
     instCounter++;
     const region = regions.find((r) => r.id === regionId);
     if (!region) continue;
-    const insideDevices = regionDevices.get(regionId)!;
-    const boundaryNets = detectBoundaryNets(insideDevices, devices);
-
     const subName = regionInstanceNames.get(region.id) ?? `X_${region.id.slice(0, 8)}`;
-
-    // Port connections: for each boundary net (non-VDD/GND), use the net name
-    const portNames: string[] = [];
-    for (const netId of boundaryNets) {
-      const netName = sanitizeSpiceName(nl.get(netId) ?? `n${netId}`);
-      if (netName === vdd || netName === gnd || netName === "0") continue;
-      portNames.push(netName);
-    }
-    portNames.sort();
-
-    const portConnections = [...portNames, vdd, gnd];
+    const portConnections = regionPorts.get(regionId) ?? [];
 
     const instName = `X${instCounter}`;
     if (dialect === "spectre") {
       lines.push(`${indent}${instName} (${portConnections.join(" ")}) ${subName}`);
     } else {
-      lines.push(`${indent}${instName} ${portConnections.join(" ")} ${subName}`);
+      lines.push(indent + [instName, ...portConnections, subName].join(" "));
     }
   }
 
@@ -1082,7 +1014,7 @@ export function generateHierarchicalNetlist(
   }
 
   if (dialect === "spectre") {
-    lines.push(`.ends ${topLevelName}`);
+    lines.push(`ends ${topLevelName}`);
   } else {
     lines.push(`.ENDS ${topLevelName}`);
   }

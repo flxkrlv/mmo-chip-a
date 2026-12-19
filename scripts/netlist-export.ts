@@ -93,7 +93,7 @@ async function main(): Promise<void> {
   }
 
   const umPerPx: number = annotations.umPerPx ?? spiceConfig?.umPerPx ?? 1.0;
-  const { devices, namedNets, netIdMap } = collectDieWideAnalogDevices(annotations, umPerPx, spiceConfig);
+  const { devices, namedNets, netIdMap, ioNetIds } = collectDieWideAnalogDevices(annotations, umPerPx, spiceConfig);
 
   // Reverse netIdMap (annotation net id -> spice id) so each virtual connect
   // can name the physical nets involved.
@@ -139,6 +139,7 @@ async function main(): Promise<void> {
     spiceConfig ?? {},
     (dialect as any) ?? "cdl",
     namedNets,
+    ioNetIds,
   );
 
   emit({
