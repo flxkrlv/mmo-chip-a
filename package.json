@@ -1,7 +1,7 @@
 {
   "name": "mmo-chip",
   "private": true,
-  "version": "0.1.0",
+  "version": "2.0.0",
   "workspaces": [
     "shared",
     "frontend",
@@ -13,6 +13,7 @@
     "dev": "concurrently -n be,fe,sc \"npm run dev -w backend\" \"npm run dev -w frontend\" \"npm run sidecar\"",
     "build": "npm run build -w backend && npm run build -w frontend",
     "mcpb": "npx -y @anthropic-ai/mcpb pack tools/mcpb dist/mmo-chip.mcpb",
+    "version:set": "node scripts/set-version.mjs",
     "test": "npm run test -w backend && npm run test -w frontend",
     "desktop:setup": "npm i --prefix desktop",
     "desktop:stage": "node scripts/stage-desktop.mjs",
