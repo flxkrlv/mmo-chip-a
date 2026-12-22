@@ -99,8 +99,8 @@ export function createApp(config: {
   app.use(
     createAnnotationsRouter({
       dataRoot: config.dataRoot,
-      onAnnotationsChanged: (dieId, rev) =>
-        config.broadcaster?.emitAnnotationChange(dieId, rev)
+      onAnnotationsChanged: (dieId, rev, origin) =>
+        config.broadcaster?.emitAnnotationChange(dieId, rev, origin)
     })
   );
   app.use(createMLExportRouter({ dataRoot: config.dataRoot }));

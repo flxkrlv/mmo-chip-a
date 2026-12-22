@@ -25,6 +25,8 @@ import type { AuthPayload } from "./types.js";
  *                      { "type": "pong" }
  *
  * Auth: token in query string (`?token=<jwt>`). Invalid token → connection closed.
+ * `?clientId=<per-tab id>` (optional, max 128 chars) lets annotation broadcasts
+ * skip the tab that made the write; clients without it still receive every event.
  */
 
 type ServerMessage =
@@ -51,14 +53,18 @@ interface Subscription {
   socket: WebSocket;
   userId: string;
   username: string;
+  /** Per-tab id from `?clientId=…`; used only to suppress annotation echo
+   *  events for the tab that made the write, never for authentication. */
+  clientId: string | null;
   dies: Set<string>;
   dieId: string | null;
   tool: string | null;
 }
 
 export interface AnnotationBroadcaster {
-  /** Notify subscribed clients that a die's annotations advanced to `rev`. */
-  emitAnnotationChange(dieId: string, rev: number): void;
+  /** Notify subscribed clients that a die's annotations advanced to `rev`.
+   *  `originClientId` (when known) skips the tab that made the write. */
+  emitAnnotationChange(dieId: string, rev: number, originClientId?: string | null): void;
   /** Push an ML inference job-state change to subscribed clients. */
   emitMLJob(job: MLInferenceJob): void;
   /** Tell every client that an MCP access request / decision changed. */
@@ -79,6 +85,15 @@ export interface AnnotationBroadcaster {
   close(): Promise<void>;
 }
 
+/** Per-tab id from `?clientId=…`; used to suppress echo events. Not auth. */
+function readClientId(url: string | undefined): string | null {
+  if (!url) return null;
+  const queryIndex = url.indexOf("?");
+  if (queryIndex === -1) return null;
+  const value = new URLSearchParams(url.slice(queryIndex)).get("clientId");
+  return value && value.length <= 128 ? value : null;
+}
+
 export function attachWebSocketBroadcaster(
   httpServer: HttpServer,
   verifyToken: (token: string) => AuthPayload | null,
@@ -88,6 +103,7 @@ export function attachWebSocketBroadcaster(
   const subscriptions = new Map<WebSocket, Subscription>();
 
   wss.on("connection", (socket, request) => {
+    const clientId = readClientId(request.url);
     let authPayload: AuthPayload | null = null;
 
     if (authEnabled) {
@@ -115,6 +131,7 @@ export function attachWebSocketBroadcaster(
       socket,
       userId: authPayload.userId,
       username: authPayload.username,
+      clientId,
       dies: new Set(),
       dieId: null,
       tool: null
@@ -227,9 +244,13 @@ export function attachWebSocketBroadcaster(
   }
 
   return {
-    emitAnnotationChange(dieId, rev) {
+    emitAnnotationChange(dieId, rev, originClientId) {
       for (const sub of subscriptions.values()) {
         if (!sub.dies.has(dieId)) continue;
+        // The writer already applied this change optimistically; skip only the
+        // exact per-tab id that sent it. Clients without an id (old clients,
+        // MCP writes) still receive every event.
+        if (originClientId && sub.clientId === originClientId) continue;
         send(sub.socket, { type: "annotations", dieId, rev });
       }
     },

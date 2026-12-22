@@ -2,7 +2,7 @@
 
 - **Дата:** 2026-12-22
 - **Статус:** Gate 0 утверждён с уточнениями; Gate 0.1 и Gate 1 разрешены к выполнению. Gate 2–5 остаются в roadmap и не разрешены к реализации.
-- **Текущий этап:** Gate 0.1 завершён; выполнены F030 и F033; продолжается Gate 1 (F018 → F051). Gate 2–5 ожидают отдельного утверждения.
+- **Текущий этап:** Gate 0.1 завершён; выполнены F030, F033 и F018; продолжается Gate 1 (F051). Gate 2–5 ожидают отдельного утверждения.
 - **Ветка:** `integration/analog-re-wip` (отведена от базовой ревизии, коммитов сверх базы нет)
 - **Базовый HEAD:** `9e4b07613a2e5278dc0e942b197a0cf33937f02c`
 - **Версия проекта:** `2.0.0`
@@ -184,7 +184,7 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 | F015 | Image-only DIE и миграция base image | REJECT | Отклонено: несовместимо с текущей моделью base image + overlays | Rejected | — | — | Не менять `DieRecord`, `DieSummary`, `DieUpdateRequest` |
 | F016 | Hardening overlay upload/crop/tiles | ADAPT | PASS с ручным переносом: `overlayImages.ts` изменён в текущей ветке; без layout/image-only | Pending | — | `overlayImages.test.ts` и `tiles.test.ts` под текущий API: tmp/EXDEV, zero-byte, длинные id, очистка stale `.tmp` | Только текущие пути `data/dies`; fallback для пустого DIE не переносить |
 | F017 | Brotli/gzip сжатие JSON/статики | REIMPLEMENT | PASS идеи; синхронную реализацию не брать | Pending | — | тесты gzip/br, порог 1024, `Vary`, `Content-Length`, q=0, HEAD, без двойного сжатия; замер задержки | Асинхронно; без блокировки event loop; согласовать с ETag F019 |
-| F018 | WS `clientId` echo suppression + debounce | ADAPT | PASS: расширение протокола обратно совместимо; обязательна авторитетная ревизия, reconnect и очистка | Approved | — | unit WS-фильтрации по `clientId`, отсутствие/длина >128; авторитетная ревизия после мутации, reconnect/скрытая вкладка; frontend debounce 150 мс | Старые клиенты без `clientId` получают рассылку как раньше; `clientId` не является авторизацией |
+| F018 | WS `clientId` echo suppression + debounce | ADAPT | PASS: расширение протокола обратно совместимо; обязательна авторитетная ревизия, reconnect и очистка | Done | коммит F018 в текущей ветке | `ws.test.ts` (WS-фильтр по `clientId`, отсутствие/длина >128, `x-client-id` в API); frontend `client.test.ts`, `annotationsWebSocket.test.ts`, `actions.test.ts` (debounce 150 мс, скрытая вкладка/visibility/focus, reconnect, adoption rev/rollback); backend 173 pass/1 skip, frontend 611 тестов, production build и fixture round-trip зелёные | Старые клиенты без `clientId` получают рассылку как раньше; `clientId` не является авторизацией; ETag/304 остаётся F019 |
 | F019 | ETag/304 для annotations и realtime notify analogExport | ADOPT | PASS: ETag из существующей `rev`; уведомления добавить в WS; зависит от F018 | Pending | — | GET/PUT ETag, If-None-Match 304 без тела, смена rev, WS при записи analogLayers | Проверить все write-пути, rev должен расти; ETag согласовать с F017 |
 | F020 | Очередь фоновых загрузок overlay | ADAPT | Отложено: не входит в утверждённые гейты | Deferred | — | — | Не переносить |
 | F021 | ML-каналы `g-rb`/`model` + color model | ADAPT | Отложено: бэклог ML; затрагивает Python sidecar | Deferred | — | — | Не переносить |

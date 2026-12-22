@@ -5,6 +5,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { annotationKeys } from "./annotations";
 import { dieKeys } from "./dies";
 import { getAuthToken } from "../state/auth";
+import { getClientId } from "./client";
 import { useOnlineUsers, type OnlineUser } from "../state/onlineUsers";
 
 // ── Connection (shared singleton) ────────────────────────────────────
@@ -40,27 +41,31 @@ interface Connection {
 }
 
 let active: Connection | null = null;
-let reconnectTimer: number | null = null;
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
 function buildUrl(): string {
   const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
   const token = getAuthToken();
+  const clientId = encodeURIComponent(getClientId());
   if (token) {
-    return `${proto}//${window.location.host}/api/ws?token=${encodeURIComponent(token)}`;
+    return `${proto}//${window.location.host}/api/ws?token=${encodeURIComponent(token)}&clientId=${clientId}`;
   }
-  return `${proto}//${window.location.host}/api/ws`;
+  return `${proto}//${window.location.host}/api/ws?clientId=${clientId}`;
 }
 
-function connect(): Connection {
+function clearReconnectTimer(): void {
+  if (reconnectTimer !== null) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+}
+
+function openSocket(conn: Connection): WebSocket {
   const socket = new WebSocket(buildUrl());
-  const conn: Connection = {
-    socket,
-    subscribers: new Set(),
-    dieRefs: new Map(),
-    refcount: 0
-  };
+  conn.socket = socket;
 
   socket.addEventListener("open", () => {
+    if (conn.socket !== socket) return;
     // Resubscribe to any dies that were requested before the socket opened.
     for (const dieId of conn.dieRefs.keys()) {
       socket.send(JSON.stringify({ type: "subscribe", dieId }));
@@ -68,6 +73,7 @@ function connect(): Connection {
   });
 
   socket.addEventListener("message", (event) => {
+    if (conn.socket !== socket) return;
     let msg: DieSocketMessage;
     try {
       msg = JSON.parse(event.data) as DieSocketMessage;
@@ -78,17 +84,13 @@ function connect(): Connection {
   });
 
   const scheduleReconnect = () => {
-    if (active !== conn) return; // a newer connection already took over
-    active = null;
-    if (conn.refcount === 0) return;
+    if (conn.socket !== socket) return; // a newer socket already took over
+    if (active !== conn || conn.refcount === 0) return;
     if (reconnectTimer !== null) return;
-    reconnectTimer = window.setTimeout(() => {
+    reconnectTimer = setTimeout(() => {
       reconnectTimer = null;
-      const next = connect();
-      next.refcount = conn.refcount;
-      next.subscribers = conn.subscribers;
-      next.dieRefs = conn.dieRefs;
-      active = next;
+      if (active !== conn || conn.refcount === 0) return;
+      openSocket(conn);
     }, 1000);
   };
 
@@ -101,11 +103,25 @@ function connect(): Connection {
     }
   });
 
+  return socket;
+}
+
+function connect(): Connection {
+  const conn: Connection = {
+    socket: null as unknown as WebSocket,
+    subscribers: new Set(),
+    dieRefs: new Map(),
+    refcount: 0
+  };
+  openSocket(conn);
   return conn;
 }
 
 function ensureConnection(): Connection {
-  if (!active) active = connect();
+  if (!active) {
+    clearReconnectTimer();
+    active = connect();
+  }
   return active;
 }
 
@@ -144,6 +160,7 @@ export function subscribeToDie(
     }
     conn.refcount -= 1;
     if (conn.refcount === 0 && active === conn) {
+      clearReconnectTimer();
       try {
         conn.socket.close();
       } catch {
@@ -166,12 +183,16 @@ export function useAnnotationsWebSocket(dieId: string | undefined): void {
   useEffect(() => {
     if (!dieId) return;
     const onAnnotations = annotationInvalidator(qc, dieId);
-    return subscribeToDie(dieId, (msg) => {
+    const unsub = subscribeToDie(dieId, (msg) => {
       // Die properties changed somewhere (every client hears it once, here):
       // the library / scale of this die or of one it shares cells with.
       if (msg.type === "die") void qc.invalidateQueries({ queryKey: dieKeys.all });
       else onAnnotations(msg);
     });
+    return () => {
+      unsub();
+      disposeAnnotationInvalidator(qc, dieId);
+    };
   }, [dieId, qc]);
 }
 
@@ -182,12 +203,48 @@ export function useAnnotationsWebSocketMany(dieIds: readonly string[]): void {
   const key = dieIds.join(",");
   useEffect(() => {
     if (!key) return;
-    const unsubs = key.split(",").map((id) => subscribeToDie(id, annotationInvalidator(qc, id)));
-    return () => unsubs.forEach((u) => u());
+    const ids = key.split(",");
+    const unsubs = ids.map((id) => subscribeToDie(id, annotationInvalidator(qc, id)));
+    return () => {
+      unsubs.forEach((u) => u());
+      ids.forEach((id) => disposeAnnotationInvalidator(qc, id));
+    };
   }, [key, qc]);
 }
 
-function annotationInvalidator(qc: QueryClient, dieId: string): MessageHandler {
+/** Bursts of writes (drag/marquee commits) arrive as several revs; refetch
+ *  once after the burst instead of downloading the whole document each time.
+ *  While the tab is hidden the refetch is deferred and flushed on visibility
+ *  or focus — `queryClient` disables refetchOnWindowFocus, so the catch-up
+ *  must be explicit or hidden-tab changes are lost. */
+const ANNOTATION_INVALIDATION_DEBOUNCE_MS = 150;
+
+interface PendingInvalidation {
+  qc: QueryClient;
+  rev: number;
+  timer: ReturnType<typeof setTimeout> | null;
+}
+
+const pendingInvalidations = new Map<string, PendingInvalidation>();
+let invalidationListenersInstalled = false;
+
+function isHidden(): boolean {
+  return typeof document !== "undefined" && document.hidden === true;
+}
+
+function installInvalidationListeners(): void {
+  if (invalidationListenersInstalled) return;
+  if (typeof document === "undefined") return;
+  invalidationListenersInstalled = true;
+  document.addEventListener("visibilitychange", () => {
+    if (!isHidden()) flushAnnotationInvalidations();
+  });
+  if (typeof window !== "undefined") {
+    window.addEventListener("focus", () => flushAnnotationInvalidations());
+  }
+}
+
+export function annotationInvalidator(qc: QueryClient, dieId: string): MessageHandler {
   return (msg) => {
     if (msg.type !== "annotations" || msg.dieId !== dieId) return;
     const current = qc.getQueryData<{ rev?: number }>(annotationKeys.forDie(dieId));
@@ -195,8 +252,80 @@ function annotationInvalidator(qc: QueryClient, dieId: string): MessageHandler {
       // We already have this revision or newer — likely our own mutation.
       return;
     }
-    void qc.invalidateQueries({ queryKey: annotationKeys.forDie(dieId) });
+    scheduleAnnotationInvalidation(qc, dieId, msg.rev);
   };
+}
+
+export function scheduleAnnotationInvalidation(
+  qc: QueryClient,
+  dieId: string,
+  rev: number
+): void {
+  installInvalidationListeners();
+  const current = qc.getQueryData<{ rev?: number }>(annotationKeys.forDie(dieId));
+  if (current && typeof current.rev === "number" && current.rev >= rev) return;
+
+  const existing = pendingInvalidations.get(dieId);
+  if (existing?.timer !== null && existing?.timer !== undefined) clearTimeout(existing.timer);
+  const pendingRev = Math.max(existing?.rev ?? 0, rev);
+
+  if (isHidden()) {
+    pendingInvalidations.set(dieId, { qc, rev: pendingRev, timer: null });
+    return;
+  }
+
+  const timer = setTimeout(() => {
+    const entry = pendingInvalidations.get(dieId);
+    if (!entry || entry.timer !== timer) return;
+    pendingInvalidations.delete(dieId);
+    const cached = entry.qc.getQueryData<{ rev?: number }>(annotationKeys.forDie(dieId));
+    if (cached && typeof cached.rev === "number" && cached.rev >= entry.rev) return;
+    void entry.qc.invalidateQueries({ queryKey: annotationKeys.forDie(dieId) });
+  }, ANNOTATION_INVALIDATION_DEBOUNCE_MS);
+  pendingInvalidations.set(dieId, { qc, rev: pendingRev, timer });
+}
+
+/** Highest annotation rev waiting on a debounced or hidden-tab refetch. */
+export function getPendingAnnotationRev(dieId: string): number | undefined {
+  return pendingInvalidations.get(dieId)?.rev;
+}
+
+/** Flush deferred invalidations (tab became visible / focused). */
+export function flushAnnotationInvalidations(): void {
+  for (const [dieId, entry] of [...pendingInvalidations]) {
+    if (entry.timer !== null) clearTimeout(entry.timer);
+    pendingInvalidations.delete(dieId);
+    const cached = entry.qc.getQueryData<{ rev?: number }>(annotationKeys.forDie(dieId));
+    if (cached && typeof cached.rev === "number" && cached.rev >= entry.rev) continue;
+    void entry.qc.invalidateQueries({ queryKey: annotationKeys.forDie(dieId) });
+  }
+}
+
+/**
+ * Drop a pending invalidation after the cache adopted a server rev that
+ * already covers it. Composite mutations (batch/reply) must not advance the
+ * cached rev without the server document, so they use invalidate instead.
+ */
+export function clearPendingAnnotationRev(dieId: string, upToRev: number): void {
+  const entry = pendingInvalidations.get(dieId);
+  if (!entry || entry.rev > upToRev) return;
+  if (entry.timer !== null) clearTimeout(entry.timer);
+  pendingInvalidations.delete(dieId);
+}
+
+/**
+ * Consumer unmounted: cancel a pending debounce timer and mark the query
+ * stale without forcing a refetch. The next mount/refetch catches up.
+ */
+export function disposeAnnotationInvalidator(qc: QueryClient, dieId: string): void {
+  const entry = pendingInvalidations.get(dieId);
+  if (!entry || entry.qc !== qc) return;
+  if (entry.timer !== null) clearTimeout(entry.timer);
+  pendingInvalidations.delete(dieId);
+  void qc.invalidateQueries({
+    queryKey: annotationKeys.forDie(dieId),
+    refetchType: "none"
+  });
 }
 
 /**
@@ -214,6 +343,7 @@ export function subscribeGlobal(
     conn.subscribers.delete(handler);
     conn.refcount -= 1;
     if (conn.refcount === 0 && active === conn) {
+      clearReconnectTimer();
       try {
         conn.socket.close();
       } catch {
@@ -264,4 +394,19 @@ export function subscribePresence(): () => void {
 /** React hook version of subscribePresence. */
 export function usePresenceWebSocket(): void {
   useEffect(() => subscribePresence(), []);
+}
+
+/** Test-only reset of module-level socket/invalidation state. */
+export function __resetRealtimeForTests(): void {
+  clearReconnectTimer();
+  for (const entry of pendingInvalidations.values()) {
+    if (entry.timer !== null) clearTimeout(entry.timer);
+  }
+  pendingInvalidations.clear();
+  try {
+    active?.socket.close();
+  } catch {
+    // ignore
+  }
+  active = null;
 }

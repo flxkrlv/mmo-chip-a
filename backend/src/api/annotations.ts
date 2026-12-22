@@ -73,13 +73,22 @@ const VALID_LAYERS: LayerType[] = [
 
 export interface AnnotationsRouterConfig {
   dataRoot: string;
-  /** Called after each successful annotation write with the new revision. */
-  onAnnotationsChanged?: (dieId: string, rev: number) => void;
+  /** Called after each successful annotation write with the new revision.
+   *  `originClientId` lets the broadcaster skip the tab that made the write. */
+  onAnnotationsChanged?: (dieId: string, rev: number, originClientId?: string | null) => void;
 }
+
+function originClientId(request: import("express").Request): string | null {
+  const raw = request.headers["x-client-id"];
+  return typeof raw === "string" && raw.length > 0 && raw.length <= 128 ? raw : null;
+}
+
+type Notify = (dieId: string, rev: number, origin?: string | null) => void;
 
 export function createAnnotationsRouter(config: AnnotationsRouterConfig) {
   const router = Router();
-  const notify = (dieId: string, rev: number) => config.onAnnotationsChanged?.(dieId, rev);
+  const notify: Notify = (dieId, rev, origin = null) =>
+    config.onAnnotationsChanged?.(dieId, rev, origin);
 
   // ─── Bulk ─────────────────────────────────────────────────────────
 
@@ -101,7 +110,7 @@ export function createAnnotationsRouter(config: AnnotationsRouterConfig) {
       const rev = await withDieLock(dieId, () =>
         writeAnnotations(config.dataRoot, dieId, annotations)
       );
-      notify(dieId, rev);
+      notify(dieId, rev, originClientId(request));
       response.json({ ok: true, rev });
     } catch (error) {
       next(error);
@@ -143,7 +152,7 @@ export function createAnnotationsRouter(config: AnnotationsRouterConfig) {
           net.nodes = upsertById(net.nodes, node);
           return null;
         });
-        sendMutationResult(response, dieId, result, notify);
+        sendMutationResult(request, response, dieId, result, notify);
       } catch (error) {
         next(error);
       }
@@ -163,7 +172,7 @@ export function createAnnotationsRouter(config: AnnotationsRouterConfig) {
           net.edges = net.edges.filter((e) => e.from !== nodeId && e.to !== nodeId);
           return null;
         });
-        sendMutationResult(response, dieId, result, notify);
+        sendMutationResult(request, response, dieId, result, notify);
       } catch (error) {
         next(error);
       }
@@ -191,7 +200,7 @@ export function createAnnotationsRouter(config: AnnotationsRouterConfig) {
           net.edges = upsertById(net.edges, edge);
           return null;
         });
-        sendMutationResult(response, dieId, result, notify);
+        sendMutationResult(request, response, dieId, result, notify);
       } catch (error) {
         next(error);
       }
@@ -209,7 +218,7 @@ export function createAnnotationsRouter(config: AnnotationsRouterConfig) {
           net.edges = removeById(net.edges, edgeId);
           return null;
         });
-        sendMutationResult(response, dieId, result, notify);
+        sendMutationResult(request, response, dieId, result, notify);
       } catch (error) {
         next(error);
       }
@@ -241,7 +250,7 @@ export function createAnnotationsRouter(config: AnnotationsRouterConfig) {
           cellType.layers = layers;
           return null;
         });
-        sendMutationResult(response, dieId, result, notify);
+        sendMutationResult(request, response, dieId, result, notify);
       } catch (error) {
         next(error);
       }
@@ -259,7 +268,7 @@ export function createAnnotationsRouter(config: AnnotationsRouterConfig) {
         annotations.rulers = upsertById(rulers, item);
         return null;
       });
-      sendMutationResult(response, dieId, result, notify);
+      sendMutationResult(request, response, dieId, result, notify);
     } catch (error) {
       next(error);
     }
@@ -273,7 +282,7 @@ export function createAnnotationsRouter(config: AnnotationsRouterConfig) {
         annotations.rulers = removeById(rulers, id);
         return null;
       });
-      sendMutationResult(response, dieId, result, notify);
+      sendMutationResult(request, response, dieId, result, notify);
     } catch (error) {
       next(error);
     }
@@ -291,7 +300,7 @@ export function createAnnotationsRouter(config: AnnotationsRouterConfig) {
         else if (body.process !== undefined) annotations.process = body.process;
         return null;
       });
-      sendMutationResult(response, dieId, result, notify);
+      sendMutationResult(request, response, dieId, result, notify);
     } catch (error) {
       next(error);
     }
@@ -316,7 +325,7 @@ export function createAnnotationsRouter(config: AnnotationsRouterConfig) {
           cellType.layers[layer] = removeById(shapes, shapeId);
           return null;
         });
-        sendMutationResult(response, dieId, result, notify);
+        sendMutationResult(request, response, dieId, result, notify);
       } catch (error) {
         next(error);
       }
@@ -355,16 +364,17 @@ function isError(result: MutationResult): result is MutationError {
 }
 
 function sendMutationResult(
+  request: import("express").Request,
   response: import("express").Response,
   dieId: string,
   result: MutationResult,
-  notify: (dieId: string, rev: number) => void
+  notify: Notify
 ): void {
   if (isError(result)) {
     response.status(result.status).json({ error: result.error });
     return;
   }
-  notify(dieId, result.rev);
+  notify(dieId, result.rev, originClientId(request));
   response.json({ ok: true, rev: result.rev });
 }
 
@@ -385,7 +395,7 @@ function isValidLayer(layer: string): layer is LayerType {
 function registerCollectionRoutes<T extends { id: string }>(
   router: Router,
   config: { dataRoot: string },
-  notify: (dieId: string, rev: number) => void,
+  notify: Notify,
   pathName: string,
   field: "cells" | "cellTypes" | "nets" | "grids"
 ) {
@@ -402,7 +412,7 @@ function registerCollectionRoutes<T extends { id: string }>(
         (annotations as unknown as Record<string, T[]>)[field] = upsertById(collection, item);
         return null;
       });
-      sendMutationResult(response, dieId, result, notify);
+      sendMutationResult(request, response, dieId, result, notify);
     } catch (error) {
       next(error);
     }
@@ -416,7 +426,7 @@ function registerCollectionRoutes<T extends { id: string }>(
         (annotations as unknown as Record<string, T[]>)[field] = removeById(collection, id);
         return null;
       });
-      sendMutationResult(response, dieId, result, notify);
+      sendMutationResult(request, response, dieId, result, notify);
     } catch (error) {
       next(error);
     }
@@ -426,7 +436,7 @@ function registerCollectionRoutes<T extends { id: string }>(
 function registerOptionalCollectionRoutes<T extends { id: string }>(
   router: Router,
   config: { dataRoot: string },
-  notify: (dieId: string, rev: number) => void,
+  notify: Notify,
   pathName: string,
   field: "pins" | "annotations" | "rois" | "ignores" | "traceRegions" | "traceBlockages" | "guides" | "rulers" | "comments" | "floorplanRegions"
 ) {
@@ -443,7 +453,7 @@ function registerOptionalCollectionRoutes<T extends { id: string }>(
         (annotations as unknown as Record<string, T[]>)[field] = upsertById(collection, item);
         return null;
       });
-      sendMutationResult(response, dieId, result, notify);
+      sendMutationResult(request, response, dieId, result, notify);
     } catch (error) {
       next(error);
     }
@@ -457,7 +467,7 @@ function registerOptionalCollectionRoutes<T extends { id: string }>(
         (annotations as unknown as Record<string, T[]>)[field] = removeById(collection, id);
         return null;
       });
-      sendMutationResult(response, dieId, result, notify);
+      sendMutationResult(request, response, dieId, result, notify);
     } catch (error) {
       next(error);
     }

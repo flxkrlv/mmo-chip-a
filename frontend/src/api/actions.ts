@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import type {
   AnnotationNet,
   Cell,
@@ -22,6 +23,10 @@ import type {
 import type { NetChange } from "../lib/netGraph";
 import { annotationKeys, removeById, upsertById } from "./annotations";
 import { apiDelete, apiGet, apiPut } from "./client";
+import {
+  clearPendingAnnotationRev,
+  getPendingAnnotationRev
+} from "./annotationsWebSocket";
 import { useDieViewerStore } from "../state/dieViewer";
 
 // ── Action union ─────────────────────────────────────────────────────
@@ -569,11 +574,95 @@ export interface ActionDispatcherOptions {
   route?: (action: AnnotationAction) => AnnotationAction | null;
 }
 
+export type MutationRequester = (
+  dieId: string,
+  action: AnnotationAction
+) => Promise<{ ok: true; rev: number }>;
+
+interface OptimisticSnapshot {
+  dieId: string;
+  key: readonly unknown[];
+  previous: DieAnnotations | undefined;
+  optimistic: DieAnnotations | undefined;
+}
+
+/**
+ * Apply optimistically, persist, then either adopt the authoritative server
+ * rev (no refetch needed for our own write) or invalidate. Adoption is only
+ * safe when the cache still holds our optimistic object, the server advanced
+ * exactly one rev from our baseline (no concurrent/remote write, no server
+ * normalization/merge), and no newer remote invalidation is pending.
+ * On error every optimistic edit is rolled back and the queries invalidated.
+ */
+export async function applyAndPersistAction(
+  qc: QueryClient,
+  dieId: string,
+  action: AnnotationAction,
+  request: MutationRequester = requestAction
+): Promise<boolean> {
+  const parts = splitByDie(dieId, action);
+  const snaps: OptimisticSnapshot[] = [];
+  for (const [partDie, part] of parts) {
+    const key = annotationKeys.forDie(partDie);
+    await qc.cancelQueries({ queryKey: key });
+    const previous = qc.getQueryData<DieAnnotations>(key);
+    let optimistic: DieAnnotations | undefined;
+    if (previous) {
+      qc.setQueryData<DieAnnotations>(key, applyAction(previous, part));
+      // Store what the cache actually holds: setQueryData may structurally
+      // share into a new object, and adoption compares against this reference.
+      optimistic = qc.getQueryData<DieAnnotations>(key);
+    }
+    snaps.push({ dieId: partDie, key, previous, optimistic });
+  }
+  try {
+    const results = await Promise.all(
+      [...parts].map(async ([partDie, part]) => ({
+        partDie,
+        result: await request(partDie, part)
+      }))
+    );
+    const revByDie = new Map(results.map(({ partDie, result }) => [partDie, result.rev]));
+    for (const snap of snaps) {
+      const serverRev = revByDie.get(snap.dieId);
+      const previousRev = snap.previous?.rev ?? 0;
+      const current = qc.getQueryData<DieAnnotations>(snap.key);
+      const pendingRev = getPendingAnnotationRev(snap.dieId);
+      const safe =
+        snap.previous !== undefined &&
+        snap.optimistic !== undefined &&
+        serverRev !== undefined &&
+        current === snap.optimistic &&
+        serverRev === previousRev + 1 &&
+        (pendingRev === undefined || pendingRev <= serverRev);
+      if (!safe || snap.optimistic === undefined) {
+        void qc.invalidateQueries({ queryKey: snap.key });
+        continue;
+      }
+      qc.setQueryData<DieAnnotations>(snap.key, {
+        ...snap.optimistic,
+        rev: serverRev
+      });
+      clearPendingAnnotationRev(snap.dieId, serverRev);
+    }
+    return true;
+  } catch (error) {
+    // Rollback the optimistic updates.
+    for (const { key, previous } of snaps) {
+      if (previous) qc.setQueryData(key, previous);
+    }
+    console.warn(`[action] ${action.kind} failed`, error);
+    // The server is authoritative; a partial batch may have landed.
+    for (const { key } of snaps) void qc.invalidateQueries({ queryKey: key });
+    return false;
+  }
+}
+
 /**
  * One dispatcher per die. Dispatching is the only way to mutate annotations;
  * persistence happens automatically (optimistic cache update → server call
- * → rollback on error → invalidate on settled). Parts wrapped in `onDie` go
- * to their own die the same way.
+ * → rollback on error → invalidate or adopt server rev). Parts wrapped in
+ * `onDie` go to their own die the same way.
  */
 export function useActionDispatcher(
   dieId: string,
@@ -599,32 +688,8 @@ export function useActionDispatcher(
   const ownsHistory = historyDieId === dieId;
 
   const apply = useCallback(
-    async (action: AnnotationAction): Promise<boolean> => {
-      const parts = splitByDie(dieId, action);
-      const snaps: Array<{ key: readonly unknown[]; previous: DieAnnotations | undefined }> = [];
-      for (const [partDie, part] of parts) {
-        const key = annotationKeys.forDie(partDie);
-        await qc.cancelQueries({ queryKey: key });
-        const previous = qc.getQueryData<DieAnnotations>(key);
-        snaps.push({ key, previous });
-        if (previous) qc.setQueryData<DieAnnotations>(key, applyAction(previous, part));
-      }
-      try {
-        // Each die's share is one request (its own persistence).
-        await Promise.all([...parts].map(([partDie, part]) => requestAction(partDie, part)));
-        return true;
-      } catch (error) {
-        // Rollback the optimistic update.
-        for (const { key, previous } of snaps) {
-          if (previous) qc.setQueryData(key, previous);
-        }
-        console.warn(`[action] ${action.kind} failed`, error);
-        return false;
-      } finally {
-        // Safety net: the server is authoritative.
-        for (const { key } of snaps) void qc.invalidateQueries({ queryKey: key });
-      }
-    },
+    async (action: AnnotationAction): Promise<boolean> =>
+      applyAndPersistAction(qc, dieId, action),
     [qc, dieId]
   );
 
