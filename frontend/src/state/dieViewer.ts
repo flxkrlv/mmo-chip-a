@@ -9,7 +9,7 @@ import type { FloorplanClip } from "../lib/floorplanClipboard";
  *  traces/vias size from `mlConfig` instead of display preferences. The
  *  tab bar renders in TWO rows (Inspector/ML/Cells/CV/AI/Lib, then
  *  Trace/MCP) — one row overflowed and produced a stray width scrollbar. */
-export type InspectorTab = "inspector" | "ml" | "cells" | "cv" | "ai" | "lib" | "mcp" | "trace";
+export type InspectorTab = "inspector" | "ml" | "cells" | "cv" | "ai" | "lib" | "mcp" | "trace" | "erc";
 
 /** Mockup defaults for the ML config until a real per-die value is seeded
  *  from the annotations blob. Source-pixel units. */

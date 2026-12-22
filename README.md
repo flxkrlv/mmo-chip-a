@@ -80,7 +80,7 @@ npm run desktop:build:linux  # → AppImage + deb
 
 1. On the host, run `mmo-chip.exe --serve` and allow TCP 3101 in the firewall if prompted.
 2. On each client, open `http://<ip>:3101` in a browser, or run `mmo-chip.exe --connect <ip>:3101`. The address is remembered; `--local` switches back.
-3. Data and heavy jobs (ngspice, LVS, ML) stay on the host; clients only need the browser.
+3. Data and heavy jobs (ngspice, N2N, ML) stay on the host; clients only need the browser.
 
 Auth is optional: set `JWT_SECRET` on the server to require login. Without it, anyone on the LAN has full access. ML is optional: run `setup_ml.bat`/`setup_ml.ps1` (Linux: `setup_ml.sh`) in the app folder to install the Python sidecar as a plugin (GPU auto-detected); otherwise everything else works. The desktop window uses an in-app title bar. Details: [docs/DESKTOP_BUILD.md](docs/DESKTOP_BUILD.md).
 
@@ -201,7 +201,7 @@ Wire and via colors are set in Net Settings / Via Settings and saved per project
 
 ### ProblemNavigator
 
-Issue panel (`IssuesChip`) checks connectivity (unconnected terminals), wiring (stubs), dangling vias per metal pair, I/O pin mismatches, same-metal overlaps and electrical warnings. Details: [`docs/problem-navigator.md`](docs/problem-navigator.md).
+The Die Viewer **ERC** panel checks connectivity, wiring, vias, I/O labels and analog devices. Use **ERC Settings** to configure rules per project. Details: [`docs/erc.md`](docs/erc.md).
 
 ### Cell Operations
 
@@ -283,9 +283,13 @@ For analog, devices are placed from the built-in **Pcell library** in the right 
 
 ---
 
-## LVS (Layout vs Schematic)
+## N2N — Netlist-to-Netlist Comparison
 
-Compare the extracted netlist with a hand-drawn schematic (`Alt+4` on the Analog Netlist page).
+Compare two SPICE netlists from any source (`Alt+4` on the Analog Netlist page).
+Netlist A starts with the project's extracted netlist and can be replaced;
+paste the other netlist into B. Classical LVS extracts a netlist from a
+physical layout and checks it against a schematic. N2N compares the two
+netlists supplied to it. See [comparison and compatibility notes](docs/lvs-plan.md).
 
 | Engine | When |
 |--------|------|
@@ -393,7 +397,7 @@ Map die I/O pins to package pins using a footprint from `@tscircuit/footprinter`
 
 ## LLM-Assisted Analysis
 
-An optional read-only assistant generates ranked hypothesis cards from the extracted netlist (confidence, evidence, affected devices, suggested checks) with per-card discussion chats. Cards can show hypotheses on the die and open them in Net Graph; LVS, vision and ngspice checks remain available in chat. The current in-app flow is limited; analysis is moving to the MCP server.
+An optional read-only assistant generates ranked hypothesis cards from the extracted netlist (confidence, evidence, affected devices, suggested checks) with per-card discussion chats. Cards can show hypotheses on the die and open them in Net Graph; reference netlist comparison, vision and ngspice checks remain available in chat. The current in-app flow is limited; analysis is moving to the MCP server.
 
 ---
 
@@ -402,7 +406,7 @@ An optional read-only assistant generates ranked hypothesis cards from the extra
 The backend serves a [Model Context Protocol](https://modelcontextprotocol.io) endpoint at **`POST /mcp`** (Streamable HTTP, JSON responses).
 
 - **Clients:** Claude Code, Claude Desktop (`.mcpb` via `npm run mcpb`), opencode or any Streamable HTTP client. The endpoint is shown in the die viewer's **MCP** tab (`http://127.0.0.1:3101/mcp` in the local desktop binary; `:3001` in dev).
-- **37 tools** in three groups: *Read* — die info, annotations (paged + bbox filter), images/crops, annotated renders, region summaries, wire search, SPICE/LVS configs; *Markup* — comments/replies, floorplan regions, rulers, wires/vias with ownership rules, cells/I-O pads (full-edit gate), batch annotation editing; *Analysis* — netlist export (CDL/Spectre/HSPICE), RNL read/write/history (`rnl_read`, `rnl_write`, `rnl_history`), ngspice runs with publish-to-UI, rigid block simulation (`.SUBCKT` with inferred ports), LVS, project ZIP export, ML/cell-detection jobs.
+- **37 tools** in three groups: *Read* — die info, annotations (paged + bbox filter), images/crops, annotated renders, region summaries, wire search, SPICE/comparison configs; *Markup* — comments/replies, floorplan regions, rulers, wires/vias with ownership rules, cells/I-O pads (full-edit gate), batch annotation editing; *Analysis* — netlist export (CDL/Spectre/HSPICE), RNL read/write/history (`rnl_read`, `rnl_write`, `rnl_history`), ngspice runs with publish-to-UI, rigid block simulation (`.SUBCKT` with inferred ports), N2N (`run_lvs`), project ZIP export, ML/cell-detection jobs.
 - **Per-die approval:** the first call on an unapproved die waits up to 50 s for accept/deny in the GUI; the decision persists per die.
 - **Write gates:** `off / create / edit / full` plus a separate wires toggle. MCP writes have their own undo stack. Auth follows `JWT_SECRET` when set.
 
@@ -480,7 +484,7 @@ Overlay layer settings (visibility, opacity, offset) are saved per die in localS
 | `H` | Hierarchical on/off |
 | `R` | Resistor format (Ω / sq·Rs) |
 | `M` | Device matching on/off |
-| `Alt+1..5` | Code / Graph / Schematic / LVS / RNL |
+| `Alt+1..5` | Code / Graph / Schematic / N2N / RNL |
 
 ### Merge Cells
 
@@ -519,7 +523,7 @@ shared/     shared TypeScript types and QOI codec
 ml/         optional Python U-Net sidecar (traces/vias)
 desktop/    Electron launcher (local/--serve/--connect), staging manifest
 docs/       feature notes: analog-devices, mos_detection, netlist_warnings,
-            problem-navigator, lvs-plan, mcp, DESKTOP_BUILD,
+            erc, lvs-plan, mcp, DESKTOP_BUILD,
             VECTOR_SKELETON, PHASE2_PLAN, QOI, RELEASE_v2.0
 ```
 

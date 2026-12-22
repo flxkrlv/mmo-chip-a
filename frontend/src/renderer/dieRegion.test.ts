@@ -67,7 +67,7 @@ g.document = {
     };
   }
 };
-const { dieRegion, levelForScale } = await import("./dieRegion");
+const { diePyramid, dieRegion, forgetRegionListener, imageRegion, levelForScale } = await import("./dieRegion");
 
 // 3000×2000 die in 512 px tiles: levels z0 (÷8) … z3 (full resolution).
 function makeDie(): DieMetadata {
@@ -161,4 +161,31 @@ test("cached coarser tiles stand in, upscaled, while the target loads", () => {
 
 test("a region off the die has nothing to draw", () => {
   assert.equal(dieRegion(die, { x: 4000, y: 0, width: 10, height: 10 }, 1, () => {}), null);
+});
+
+test("preview panes share decoded tiles and limit outstanding requests across photos", () => {
+  const source = diePyramid({ ...die, id: "photo" });
+  const other = diePyramid({ ...die, id: "other-photo" });
+  const scratch = document.createElement("canvas");
+  let closedCalls = 0;
+  let openCalls = 0;
+  const closed = () => closedCalls++;
+  const open = () => openCalls++;
+  const want = { x: 500, y: 10, width: 30, height: 20 };
+  imageRegion(source, want, 1, closed, scratch);
+  const firstUrl = source.tileUrl(3, 0, 0);
+  const firstImage = images.get(firstUrl)!;
+  imageRegion(source, want, 1, open, scratch);
+  assert.equal(images.get(firstUrl), firstImage, "same photo tile is requested only once");
+  imageRegion(other, want, 1, open, scratch);
+  assert.equal(images.has(other.tileUrl(3, 0, 0)), false, "two pending requests are the cap");
+  forgetRegionListener(closed);
+  firstImage.fire("load", 512, 512);
+  assert.equal(closedCalls, 0);
+  assert.ok(openCalls > 0);
+  imageRegion(other, want, 1, open, scratch);
+  assert.ok(images.has(other.tileUrl(3, 0, 0)));
+  images.get(source.tileUrl(3, 1, 0))!.fire("load", 512, 512);
+  images.get(other.tileUrl(3, 0, 0))!.fire("load", 512, 512);
+  forgetRegionListener(open);
 });

@@ -92,6 +92,10 @@ import { useOverlayHotkeys } from "../lib/useOverlayHotkeys";
 import { topVisibleOverlaySourceId, useOverlayLayers } from "../state/overlayLayers";
 import { OverlayLayerSelector } from "../components/OverlayLayerSelector";
 import { useAutoLoadOverlayLayers } from "../lib/useAutoLoadOverlayLayers";
+import { createLiveValue } from "../lib/liveValue";
+import type { Point } from "../lib/geometry";
+import { MultiLayerPreview, PreviewToggle, type PreviewContext } from "../components/preview/MultiLayerPreview";
+import { mergePreviewCamera, type MergePreviewSnapshot } from "../components/preview/mergePreviewFrame";
 
 export function MergeCellsPage() {
   const [params] = useSearchParams();
@@ -127,6 +131,11 @@ function Merge({ dieId }: { dieId: string }) {
     [overlayLayers]
   );
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [multiLayerOpen, setMultiLayerOpen] = useState(false);
+  const photoFeed = useMemo(() => ({
+    snapshot: createLiveValue<MergePreviewSnapshot | null>(null),
+    pointer: createLiveValue<Point | null>(null)
+  }), []);
   const [leftCollapsed, toggleLeft] = usePanelCollapsed("merge.left");
   useEffect(() => {
     const handler = () => setShortcutsOpen((v) => !v);
@@ -395,6 +404,11 @@ function Merge({ dieId }: { dieId: string }) {
     specimenType && !specimenCell ? specimenType.id : null,
     useCleanSpecimens
   );
+  const foreignPhotoType = multiLayerOpen && specimenType && !specimenCell
+    ? library.foreign.get(specimenType.id)
+    : undefined;
+  const foreignPhotoMember = foreignPhotoType && specimenType ? typeSourceFor(specimenType)?.cell : null;
+  const foreignPhotoDie = useDie(foreignPhotoType?.ownerDieId).data;
   // Instances are drawn from the die's tile pyramid; a URL only for the
   // clean specimen, or the type's template when it has no instance yet.
   const specimenView: CellView | null = specimenType
@@ -410,7 +424,14 @@ function Merge({ dieId }: { dieId: string }) {
             : specimenCell
               ? cellCropUrl(dieId, specimenCell)
               : foreignSpecimenUrl ?? cellTypeCropUrl(dieId, specimenType),
-        mlVias: specimenViasQ.data ?? null
+        mlVias: specimenViasQ.data ?? null,
+        photoSource: foreignPhotoType
+          ? {
+              source: foreignPhotoMember ?? foreignPhotoType.type.cropRect,
+              cell: foreignPhotoMember,
+              ratio: foreignPhotoType.ratio
+            }
+          : { source: specimenType.cropRect, ratio: 1 }
       }
     : null;
   // A whole-type candidate: its clean specimen when there's one (built here,
@@ -435,6 +456,10 @@ function Merge({ dieId }: { dieId: string }) {
   );
   const typeSource = typeCandidate?.mergeType?.source ?? null;
   const typeSourceDie = useDie(typeSource?.dieId).data;
+  const foreignTypePhoto = multiLayerOpen && typeCandidate && !typeSource
+    ? library.foreign.get(typeCandidate.cellType.id)
+    : undefined;
+  const foreignTypePhotoDie = useDie(foreignTypePhoto?.ownerDieId).data;
 
   // Which die each side's pixels come from. Scaling means something when one
   // side is this die's and the other another die's: the control then sets
@@ -490,6 +515,9 @@ function Merge({ dieId }: { dieId: string }) {
             // Drawn from another die's pixels: its corners scale it.
             scalable: candidatePixelsDie !== dieId && candidatePixelsDie === scaleOtherDieId
           },
+          photoSource: foreignTypePhoto
+            ? { source: foreignTypePhoto.type.cropRect, ratio: foreignTypePhoto.ratio }
+            : { source: typeCandidate.cellType.cropRect, ratio: 1 },
           mlVias: null
         }
       : null;
@@ -504,6 +532,33 @@ function Merge({ dieId }: { dieId: string }) {
         }
       : null);
 
+  const specimenPhotoDie = specimenView ? (foreignPhotoType ? foreignPhotoDie : die) : null;
+  const candidatePhotoDie = candidateView
+    ? (typeSource ? typeSourceDie : foreignTypePhoto ? foreignTypePhotoDie : die)
+    : null;
+  const photoContexts = useMemo<PreviewContext[]>(() => {
+    const subscribe = (callback: () => void) => {
+      const stopFrame = photoFeed.snapshot.subscribe(callback);
+      const stopPointer = photoFeed.pointer.subscribe(callback);
+      return () => { stopFrame(); stopPointer(); };
+    };
+    return (["candidate", "specimen"] as const).map((id) => ({
+      id,
+      label: id === "candidate" ? "Candidate" : "Specimen",
+      die: (id === "candidate" ? candidatePhotoDie : specimenPhotoDie) ?? null,
+      getCamera: () => {
+        const snapshot = photoFeed.snapshot.get();
+        return snapshot ? mergePreviewCamera(snapshot, photoFeed.pointer.get(), id) : null;
+      },
+      subscribe
+    }));
+  }, [candidatePhotoDie, specimenPhotoDie, photoFeed]);
+
+  const closeMultiLayer = () => {
+    photoFeed.pointer.set(null);
+    photoFeed.snapshot.set(null);
+    setMultiLayerOpen(false);
+  };
 
   // ── Multi overlay (Alt+6): every instance of the specimen type ────
   // Instances are included by default; `multiExcluded` holds the ones the
@@ -1101,7 +1156,10 @@ function Merge({ dieId }: { dieId: string }) {
     >
       <SubBar
         right={
+          <div className="row" style={{ gap: 6 }}>
+            <PreviewToggle open={multiLayerOpen} onClick={multiLayerOpen ? closeMultiLayer : () => setMultiLayerOpen(true)} />
             <OverlayLayerSelector baseName={baseImageName} />
+          </div>
         }
       >
         <PanelToggle side="left" collapsed={leftCollapsed} onClick={toggleLeft} />
@@ -1258,6 +1316,7 @@ function Merge({ dieId }: { dieId: string }) {
             onScaleCandidate={onScaleCandidate}
             warpEdit={warpEdit}
             onWarp={onWarp}
+            preview={multiLayerOpen ? photoFeed : undefined}
           >
             {mode === "multi" && specimenType && (
               <MultiOverlayPanel
@@ -1270,6 +1329,9 @@ function Merge({ dieId }: { dieId: string }) {
               />
             )}
           </MergeCanvas>
+          {multiLayerOpen && (
+            <MultiLayerPreview contexts={photoContexts} currentDieId={dieId} onClose={closeMultiLayer} />
+          )}
           <Filmstrip
             dieId={dieId}
             die={die ?? null}

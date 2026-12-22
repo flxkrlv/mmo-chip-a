@@ -173,7 +173,10 @@ async function listLegacyFiles(dataRoot: string, dieId: string): Promise<Overlay
         .filter((entry) => entry.isFile() && /\.(png|jpe?g|webp)$/i.test(entry.name))
         .map(async (entry) => {
           const filePath = path.join(dir, entry.name);
-          const stat = await fs.stat(filePath);
+          const [stat, pixels] = await Promise.all([
+            fs.stat(filePath),
+            sharp(filePath).metadata().catch(() => null)
+          ]);
           const name = entry.name.replace(/\.[^.]+$/, "");
           const resolved = resolveLayerPurpose(null, name);
           return {
@@ -181,8 +184,8 @@ async function listLegacyFiles(dataRoot: string, dieId: string): Promise<Overlay
             name,
             originalFilename: entry.name,
             size: stat.size,
-            width: 0,
-            height: 0,
+            width: pixels?.width ?? 0,
+            height: pixels?.height ?? 0,
             tileSize: DEFAULT_TILE_SIZE,
             tileFormat: "jpg" as TileFormat,
             hasAlpha: false,

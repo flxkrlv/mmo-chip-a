@@ -26,6 +26,8 @@ import type { Viewport } from "../renderer/types";
 import type { WindowAnchor } from "../lib/windowAnchor";
 import type { InspectorTab } from "./dieViewer";
 import type { ScreenshotScale } from "../lib/screenshot";
+import type { ErcRuleSettings, ErcSettings } from "../lib/erc/types";
+import type { GdsLayerMap } from "../lib/export/gdsLayerMap";
 import type { AngleMode, AngleTool } from "../lib/angleConstraint";
 import {
   LABEL_SCALE_DEFAULT,
@@ -369,6 +371,12 @@ interface PreferencesState {
   /** Per-die overlay layer display settings (visibility, opacity, offset).
    *  Keyed by dieId → serverFilename. */
   overlayLayerSettings: Record<string, Record<string, OverlayLayerPersistedSettings>>;
+  ercByDie: Record<string, ErcSettings>;
+  setErcRule: (dieId: string, ruleId: string, patch: ErcRuleSettings) => void;
+  gdsLayerMaps: GdsLayerMap[];
+  gdsLayerMapByDie: Record<string, string>;
+  saveGdsLayerMap: (dieId: string, map: GdsLayerMap) => void;
+  selectGdsLayerMap: (dieId: string, name: string) => void;
   /** LLM provider configuration for the AI assistant.
    *  Stored in localStorage; sent to the backend on each analysis request. */
   llmProvider: AssistantLlmConfig;
@@ -731,6 +739,9 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
         reTerminalLabelsVisible: true,
         reAnalogLabelScale: LABEL_SCALE_DEFAULT,
         overlayLayerSettings: {},
+        ercByDie: {},
+        gdsLayerMaps: [],
+        gdsLayerMapByDie: {},
         llmProvider: {},
         assistantDataFlags: { projectJson: true, textNetlist: false },
         assistantMaxHypotheses: 5,
@@ -1093,6 +1104,23 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
           set((state) => ({
             overlayLayerSettings: { ...state.overlayLayerSettings, [dieId]: settings }
           })),
+        setErcRule: (dieId, ruleId, patch) =>
+          set((state) => {
+            const previous = state.ercByDie[dieId];
+            return {
+              ercByDie: {
+                ...state.ercByDie,
+                [dieId]: { ...previous, [ruleId]: { ...previous?.[ruleId], ...patch } }
+              }
+            };
+          }),
+        saveGdsLayerMap: (dieId, map) =>
+          set((state) => ({
+            gdsLayerMaps: [...state.gdsLayerMaps.filter((saved) => saved.name !== map.name), map],
+            gdsLayerMapByDie: { ...state.gdsLayerMapByDie, [dieId]: map.name }
+          })),
+        selectGdsLayerMap: (dieId, name) =>
+          set((state) => ({ gdsLayerMapByDie: { ...state.gdsLayerMapByDie, [dieId]: name } })),
         setLlmProvider: (config) => set({ llmProvider: config }),
         setAssistantDataFlags: (flags) => set({ assistantDataFlags: flags }),
         setAssistantMaxHypotheses: (count) => set({ assistantMaxHypotheses: count }),
@@ -1227,6 +1255,9 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
           reTerminalLabelsVisible: state.reTerminalLabelsVisible,
           reAnalogLabelScale: state.reAnalogLabelScale,
           overlayLayerSettings: state.overlayLayerSettings,
+          ercByDie: state.ercByDie,
+          gdsLayerMaps: state.gdsLayerMaps,
+          gdsLayerMapByDie: state.gdsLayerMapByDie,
           llmProvider: state.llmProvider,
           assistantDataFlags: state.assistantDataFlags,
           assistantMaxHypotheses: state.assistantMaxHypotheses,

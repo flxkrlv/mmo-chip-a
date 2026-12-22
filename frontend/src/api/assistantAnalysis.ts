@@ -431,11 +431,11 @@ export async function checkAssistantLvsStream(
       else if (event === "result" && data) finalData = (data as AssistantLvsCheckResponse).data;
       else if (event === "error") {
         const err = data as { error?: string } | null;
-        throw new ApiError(400, err?.error ?? "LVS check failed", data);
+        throw new ApiError(400, err?.error ?? "N2N reference check failed", data);
       }
     }
   }
 
-  if (!finalData) throw new ApiError(500, "LVS stream ended without a result", null);
+  if (!finalData) throw new ApiError(500, "N2N reference check ended without a result", null);
   return finalData;
 }

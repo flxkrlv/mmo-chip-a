@@ -150,7 +150,7 @@
     },
     {
       "name": "run_lvs",
-      "description": "Compare layout and schematic netlists"
+      "description": "N2N — compare two netlists"
     },
     {
       "name": "export_project",

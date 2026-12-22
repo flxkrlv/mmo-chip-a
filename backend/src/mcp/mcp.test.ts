@@ -79,6 +79,25 @@ test("speaks the MCP Streamable HTTP handshake", async () => {
   assert.equal((await request(app).post(`/mcp/${dieId}`).send({ jsonrpc: "2.0", id: 1, method: "ping" })).status, 404);
 });
 
+test("N2N retains the run_lvs MCP contract and legacy HTTP comparison results", async () => {
+  const { app, dieId } = await createHarness();
+  const layoutNetlist = "R1 n1 0 1k\nR2 n1 0 2k";
+  const schematicNetlist = "R1 n1 0 1k";
+  const args = { layoutNetlist, schematicNetlist, engine: "name-based" };
+  const http = await request(app).post(`/api/dies/${dieId}/lvs/compare`).send(args);
+  assert.equal(http.status, 200);
+  assert.equal(http.body.ok, true);
+  assert.equal(http.body.data.matched, false);
+  assert.equal(http.body.data.engine, "name-based");
+  assert.match(http.body.data.report, /NAME-BASED LVS REPORT/);
+  const mcp = await call(app, dieId, "run_lvs", args);
+  assert.notEqual(mcp.isError, true);
+  const compared = JSON.parse(mcp.content[0].text);
+  assert.equal(compared.matched, http.body.data.matched);
+  assert.deepEqual(compared.unbalanced, http.body.data.json.unbalanced);
+  assert.deepEqual(compared.property_diffs, http.body.data.json.property_diffs);
+});
+
 test("global endpoint serves every die after a user approves it", async () => {
   const { app, dieId } = await createHarness({ approve: false });
   const init = await request(app)

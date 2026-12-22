@@ -62,14 +62,15 @@ import {
   NetHoldRing,
   type HoverInfo
 } from "../components/dieViewer/DieViewerUI";
-import { DieToolbar, IssuesChip } from "../components/dieViewer/DieToolbar";
+import { DieToolbar, ErcChip } from "../components/dieViewer/DieToolbar";
 import {
   DieContextMenu,
   type DieContextMenuState
 } from "../components/dieViewer/DieContextMenu";
 import { InspectorPanel } from "../components/dieViewer/InspectorPanel";
 
-import { ProblemNavigatorPanel, collectProblems } from "../components/dieViewer/ProblemNavigatorPanel";
+import { runErc } from "../lib/erc/rules";
+import type { ErcSettings } from "../lib/erc/types";
 import { AnalogDeviceHighlights } from "../components/dieViewer/AnalogDeviceHighlights";
 import { PerfHud } from "../components/dieViewer/PerfHud";
 import { SubcircuitHighlightsOverlay } from "../components/dieViewer/SubcircuitHighlightsOverlay";
@@ -89,7 +90,6 @@ import {
 import { useDieExtraction } from "../hooks/useDieExtraction";
 import { setActiveProject, flushProjectDeviceNames } from "../state/analogDeviceNames";
 import { useExtractionProgress } from "../state/extractionProgress";
-import { loadClipper } from "../lib/extraction";
 import { getVectorLayers, sampleDieRegion, useMLJob, useMLStatus } from "../api/ml";
 import { WireDraftOverlay } from "../components/dieViewer/WireDraftOverlay";
 import { RectDraftOverlay } from "../components/dieViewer/RectDraftOverlay";
@@ -184,10 +184,12 @@ import {
   screenshotSize
 } from "../lib/screenshot";
 import { ScreenshotPanel } from "../components/dieViewer/ScreenshotPanel";
+import { GdsExportDialog } from "../components/dieViewer/GdsExportDialog";
 import { padCountByPin, pastePinActions, pinClips, renamePinActions, selectedPins } from "../lib/pinClipboard";
 import { floorplanBounds, floorplanClips, pasteFloorplanActions, selectedFloorplans } from "../lib/floorplanClipboard";
 import { buildMakeUniqueAction, buildOrientAction, orientOf, orientOnDie } from "../lib/mergeCells";
 import { createLiveValue } from "../lib/liveValue";
+import { MultiLayerPreview, PreviewToggle, type PreviewContext } from "../components/preview/MultiLayerPreview";
 import type { WirePreview } from "../components/dieViewer/WireDraftOverlay";
 import { ANNOTATION_KIND_VALUES } from "../state/annotationKinds";
 import { DEFAULT_ML_CONFIG, useDieViewerStore } from "../state/dieViewer";
@@ -199,6 +201,7 @@ import { uuid } from "../lib/uuid";
 
 /** Stable empty points array so the overlay effect doesn't churn when idle. */
 const NO_DRAFT_POINTS: Point[] = [];
+const DEFAULT_ERC_SETTINGS: ErcSettings = {};
 
 /** Quantisation (px) of the analog-device terminal grid used to flag net
  *  vertices that are real device-electrode connections. Kept tight so a node
@@ -401,6 +404,33 @@ function DieViewer({ dieId }: { dieId: string }) {
     () => createLiveValue<{ x: number; y: number } | null>(null),
     []
   );
+  const [multiLayerOpen, setMultiLayerOpen] = useState(false);
+  const photoContexts = useMemo<PreviewContext[]>(() => [{
+    id: "die",
+    label: "Die",
+    die: die ?? null,
+    getCamera: () => {
+      const handle = canvasHandle.current;
+      const rect = handle?.getWorldRect();
+      if (!handle || !rect) return null;
+      return {
+        center: { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 },
+        cursor: cursorLive.get(),
+        zoom: handle.getViewport().zoom
+      };
+    },
+    subscribe: (callback) => {
+      const stopViewport = viewportLive.subscribe(callback);
+      const stopCursor = cursorLive.subscribe(callback);
+      const observer = new ResizeObserver(callback);
+      if (containerRef.current) observer.observe(containerRef.current);
+      return () => {
+        stopViewport();
+        stopCursor();
+        observer.disconnect();
+      };
+    }
+  }], [die, cursorLive, viewportLive]);
   const hoverInfoLive = useMemo(
     () => createLiveValue<HoverInfo | null>(null),
     []
@@ -1891,11 +1921,6 @@ function DieViewer({ dieId }: { dieId: string }) {
   const [assistantFinding, setAssistantFinding] = useState<AssistantFinding | null>(null);
   /** Increments even when the same card is re-selected, forcing a canvas redraw. */
   const [assistantFindingNonce, setAssistantFindingNonce] = useState(0);
-  const [showProblems, setShowProblems] = useState(false);
-
-  useEffect(() => {
-    loadClipper();
-  }, []);
 
   // Re-compute devices when registry or annotations change (cached + async).
   const {
@@ -1903,8 +1928,9 @@ function DieViewer({ dieId }: { dieId: string }) {
     netNames,
     unconnectedCount,
     warnings: analogWarnings,
+    ercFindings,
     netIdMap,
-  } = useDieExtraction(annotations as any);
+  } = useDieExtraction(annotations);
   const { progress: extractionProgress, isRunning: extractionRunning, lastTimeMs, lastCached } = useExtractionProgress();
 
   // Feed the extracted device electrodes into the wire-snap candidates.
@@ -1982,14 +2008,23 @@ function DieViewer({ dieId }: { dieId: string }) {
     return m;
   }, [annotations]);
 
-  const totalProblems = useMemo(() => {
-    if (!annotations || !analogDevices.length && !analogWarnings.length) return 0;
-    try {
-      const p = collectProblems(annotations as any, analogDevices, netNames, useSession.getState().metalStack ?? undefined);
-      return p.connErrors.length + p.unconnNets.length + p.unconnWires.length
-        + p.danglingVias.length + p.pinMismatches.length + p.overlappingWires.length + analogWarnings.length;
-    } catch { return 0; }
-  }, [annotations, analogDevices, netNames, analogWarnings]);
+  const ercSettings = usePreferences((s) => s.ercByDie[dieId] ?? DEFAULT_ERC_SETTINGS);
+  const setErcRule = usePreferences((s) => s.setErcRule);
+  const inspectorTab = usePreferences((s) => s.inspectorTab);
+  const effectiveStack = useSession((s) => s.metalStack);
+  const ercDiagnostics = useMemo(() => annotations ? runErc({
+    annotations,
+    devices: analogDevices,
+    netNames,
+    netIds: netIdToUuid,
+    metalStack: effectiveStack,
+    extracted: ercFindings
+  }, ercSettings) : [], [annotations, analogDevices, netNames, netIdToUuid, effectiveStack, ercFindings, ercSettings]);
+  const ercCounts = useMemo(() => {
+    const counts = { error: 0, warning: 0, info: 0 };
+    for (const finding of ercDiagnostics) counts[finding.severity]++;
+    return counts;
+  }, [ercDiagnostics]);
 
   // Mirror analogDevices in a ref so callbacks passed to TiledCanvas
   // (onCanvasClick, onCanvasDoubleClick) don't get new references on
@@ -4557,6 +4592,10 @@ function DieViewer({ dieId }: { dieId: string }) {
   const screenshotScale = usePreferences((s) => s.screenshotScale);
   const [screenshotBusy, setScreenshotBusy] = useState<string | null>(null);
   const [screenshotPanel, setScreenshotPanel] = useState<DOMRect | null>(null);
+  const [gdsExportOpen, setGdsExportOpen] = useState(false);
+  const gdsAnnotations = useMemo(() => gdsExportOpen && ownAnnotations
+    ? withLibraryTypes(ownAnnotations, library, { usedOnly: true })
+    : null, [gdsExportOpen, ownAnnotations, library]);
   const screenshotBusyRef = useRef(false);
   const screenshotAbortRef = useRef<AbortController | null>(null);
   const screenCanvasSize = useCallback(() => {
@@ -4650,7 +4689,16 @@ function DieViewer({ dieId }: { dieId: string }) {
                 Inference {mlJob.data.percentage}%
               </span>
             )}
-            <IssuesChip errors={totalProblems} warnings={analogWarnings.filter(w => w.startsWith("[WARN]")).length} onClick={() => setShowProblems(v => !v)} />
+            <ErcChip counts={ercCounts} open={inspectorTab === "erc" && !rightCollapsed} onClick={() => {
+              const prefs = usePreferences.getState();
+              if (!rightCollapsed && prefs.inspectorTab === "erc") {
+                prefs.setInspectorTab("inspector");
+                return;
+              }
+              prefs.setInspectorTab("erc");
+              if (rightCollapsed) toggleRight();
+            }} />
+            <PreviewToggle open={multiLayerOpen} onClick={() => setMultiLayerOpen((v) => !v)} />
             <div
               style={{ width: 1, height: 18, background: "var(--l2)", margin: "0 2px" }}
             />
@@ -4667,6 +4715,9 @@ function DieViewer({ dieId }: { dieId: string }) {
             </button>
             <button className="btn ghost" title="100%" onClick={oneToOne}>
               1:1
+            </button>
+            <button type="button" className="btn ghost" disabled={!die || !ownAnnotations} onClick={() => setGdsExportOpen(true)}>
+              Export GDSII…
             </button>
             <button
               className="btn ghost"
@@ -4706,11 +4757,12 @@ function DieViewer({ dieId }: { dieId: string }) {
           flex: "1 1 auto",
           minHeight: 0,
           display: "grid",
-          gridTemplateColumns: `${leftCollapsed ? "0px" : "248px"} 1fr ${rightCollapsed ? "0px" : "320px"}`
+          gridTemplateColumns: `${leftCollapsed ? "0px" : "248px"} minmax(0, 1fr) ${rightCollapsed ? "0px" : "320px"}`,
+          gridTemplateRows: multiLayerOpen && die ? "minmax(0, 1fr) auto" : "minmax(0, 1fr)"
         }}
       >
         {!leftCollapsed && (
-          <aside style={{ ...panelStyle, gridColumn: 1 }}>
+          <aside style={{ ...panelStyle, gridColumn: 1, gridRow: "1 / -1" }}>
             <div className="ph" style={{ paddingRight: 8 }}>
               <span className="u">Items</span>
               <button
@@ -4752,7 +4804,7 @@ function DieViewer({ dieId }: { dieId: string }) {
           onPointerLeave={onPointerLeave}
           onContextMenu={onCanvasContextMenu}
           onDoubleClick={onCanvasDoubleClick}
-          style={{ background: "var(--canvas-bg)", minWidth: 0, position: "relative", overflow: "hidden", gridColumn: 2 }}
+          style={{ background: "var(--canvas-bg)", minWidth: 0, position: "relative", overflow: "hidden", gridColumn: 2, gridRow: 1 }}
         >
           {error && (
             <CenteredStatus>failed to load die · {error.message}</CenteredStatus>
@@ -4966,8 +5018,18 @@ function DieViewer({ dieId }: { dieId: string }) {
             <AnalogCellOverlay tool={analogCell} viewportStore={viewportLive} />
           )}
         </section>
+        {multiLayerOpen && die && (
+          <div style={{ gridColumn: 2, gridRow: 2, minWidth: 0 }}>
+            <MultiLayerPreview
+              key={die.id}
+              contexts={photoContexts}
+              currentDieId={die.id}
+              onClose={() => setMultiLayerOpen(false)}
+            />
+          </div>
+        )}
         {!rightCollapsed && (
-        <aside style={{ ...panelStyle, gridColumn: 3 }}>
+        <aside style={{ ...panelStyle, gridColumn: 3, gridRow: "1 / -1" }}>
           <div style={{ flex: "1 1 0", minHeight: 0, overflow: "auto" }}>
           <InspectorPanel
             annotations={annotations}
@@ -4988,6 +5050,17 @@ function DieViewer({ dieId }: { dieId: string }) {
             onOpenAssistantNetlist={openAssistantNetlist}
             onEditAnalogCell={analogCell.beginEdit}
             analogCell={analogCell}
+            ercDiagnostics={ercDiagnostics}
+            ercSettings={ercSettings}
+            onErcSettingsChange={(rule, patch) => setErcRule(dieId, rule, patch)}
+            onErcNavigate={(target) => {
+              if (target.kind === "cell") focusOnIds([`cell:${target.id}`]);
+              else if (target.kind === "point") canvasHandle.current?.centerOn(target.x, target.y, 8);
+              else {
+                focusOnIds([`net:${target.id}`]);
+                useDieViewerStore.getState().select(new Set([`net:${target.id}`]), "replace");
+              }
+            }}
           />
           </div>
           <div style={{ flexShrink: 0, display: "flex", flexDirection: "column", borderTop: "1px solid var(--l2)" }}>
@@ -5009,27 +5082,6 @@ function DieViewer({ dieId }: { dieId: string }) {
                 }}
               />
             </div>
-            {showProblems ? (
-              <div style={{ maxHeight: 360, overflow: "auto", borderTop: "1px solid var(--l2)" }}>
-              <ProblemNavigatorPanel
-                annotations={annotations ?? (undefined as any)}
-                devices={analogDevices}
-                netNames={netNames}
-                warnings={analogWarnings}
-                netIdToUuid={netIdToUuid}
-                onFocusCell={(cid) => {
-                  focusOnIds([`cell:${cid}`]);
-                }}
-                onFocusPoint={(x, y) => {
-                  canvasHandle.current?.centerOn(x, y, 8);
-                }}
-                onFocusNet={(uuid) => {
-                  focusOnIds([`net:${uuid}`]);
-                  useDieViewerStore.getState().select(new Set([`net:${uuid}`]), "replace");
-                }}
-              />
-              </div>
-            ) : null}
           </div>
         </aside>
         )}
@@ -5248,6 +5300,17 @@ function DieViewer({ dieId }: { dieId: string }) {
           />
         );
       })()}
+      {gdsExportOpen && die && gdsAnnotations && (
+        <GdsExportDialog
+          key={die.id}
+          die={die}
+          annotations={gdsAnnotations}
+          stack={effectiveStack ?? DEFAULT_METAL_STACK}
+          cellScale={library.scale}
+          libraryLoading={library.loading}
+          onClose={() => setGdsExportOpen(false)}
+        />
+      )}
       <ShortcutsPanel open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <SettingsPanel
         open={settingsOpen}

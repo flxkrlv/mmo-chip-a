@@ -260,9 +260,9 @@ if (isMetal || isVia || wire.layer === 'contact') { ... }
 - Если preview snapнулся к ноде/via/терминалу — E/Q игнорируется
 - Можно переключить на `cursor` (старое поведение)
 
-### Шаг 2.12 — ProblemNavigator: per-via dangling detection ✅ (2026-07-16)
+### Шаг 2.12 — ERC: per-via dangling detection ✅ (2026-07-16)
 
-**Файлы:** `frontend/src/components/dieViewer/ProblemNavigatorPanel.tsx`
+**Актуальная реализация:** `frontend/src/lib/erc/rules.ts`, см. [ERC](erc.md).
 
 **Что:**
 - Замена перебора всех via-определений на поиск конкретного via по `ann.layer`
@@ -278,7 +278,7 @@ if (isMetal || isVia || wire.layer === 'contact') { ... }
 - ✅ Via размещается через E/Q, использует правильный via из стека
 - ✅ Via labels поверх проводов с toggle
 - ✅ Wire-end режим для E/Q (via на конце превью)
-- ✅ ProblemNavigator корректно проверяет dangling via для всех металлов
+- ✅ ERC проверяет dangling via по настроенной паре слоёв
 - ✅ Тесты на API + unit-тесты на валидацию
 
 ## Phase 3 — Аналоговая экстракция: закрыть пробелы

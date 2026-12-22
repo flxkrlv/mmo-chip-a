@@ -51,6 +51,8 @@ import { DieProperties } from "./DieProperties";
 import { AnalogLibPanel } from "./AnalogLibPanel";
 import type { AnalogCellTool } from "./useAnalogCellTool";
 import { isMlCellId, type Proposal } from "../../lib/cellDetection";
+import type { ErcDiagnostic, ErcRuleSettings, ErcSettings, ErcTarget } from "../../lib/erc/types";
+import { ErcPanel } from "./ErcPanel";
 
 /** A single labelled property row (`.prop` matches the hifi spec). */
 function Prop({
@@ -542,6 +544,10 @@ export function InspectorPanel({
   onOpenAssistantNetlist,
   onEditAnalogCell,
   analogCell,
+  ercDiagnostics = [],
+  ercSettings = {},
+  onErcSettingsChange = () => {},
+  onErcNavigate = () => {},
 }: {
   annotations: DieAnnotations | undefined;
   dispatcher: ActionDispatcher;
@@ -575,17 +581,22 @@ export function InspectorPanel({
   onEditAnalogCell?: (cell: Cell, cellType: CellType) => void;
   /** The analog-library tool — its state and controls live in the "Lib" tab. */
   analogCell?: AnalogCellTool;
+  /** ERC findings, per-die settings, and action callbacks for the "ERC" tab. */
+  ercDiagnostics?: ErcDiagnostic[];
+  ercSettings?: ErcSettings;
+  onErcSettingsChange?: (ruleId: string, patch: ErcRuleSettings) => void;
+  onErcNavigate?: (target: ErcTarget) => void;
 }) {
   const tab = usePreferences((s) => s.inspectorTab);
   const setTab = usePreferences((s) => s.setInspectorTab);
   const selectedIds = useDieViewerStore((s) => s.selectedIds);
 
-  // Two rows: row 1 = the analysis tabs, row 2 = Trace + MCP. One row for
-  // all seven labels overflowed the panel width and produced a stray
+  // Two rows: row 1 = the analysis tabs, row 2 = Trace + ERC + MCP. One row
+  // for all labels overflowed the panel width and produced a stray
   // horizontal scrollbar. "Trace" holds the vector traces (no model) — the
   // recommended wire path; see the notice in the ML tab.
   const row1 = ["inspector", "ml", "cells", "cv", "ai", "lib"] as const;
-  const row2 = ["trace", "mcp"] as const;
+  const row2 = ["trace", "erc", "mcp"] as const;
   const tabLabel = (k: (typeof row1)[number] | (typeof row2)[number]): string =>
     k === "inspector"
       ? "Inspector"
@@ -601,15 +612,19 @@ export function InspectorPanel({
                 ? "AI"
                 : k === "trace"
                   ? "Trace"
-                  : "MCP";
+                  : k === "erc"
+                    ? "ERC"
+                    : "MCP";
   const tabTitle = (k: string): string | undefined =>
     k === "lib"
       ? "Analog library — lay a device out and place it (I)"
       : k === "trace"
         ? "Vector traces (no model) — classical wire extraction, the recommended path"
-        : k === "ml"
-          ? "ML inference — experimental wire/via detection, not fully validated"
-          : undefined;
+        : k === "erc"
+          ? "Electrical Rule Check — findings and rule settings"
+          : k === "ml"
+            ? "ML inference — experimental wire/via detection, not fully validated"
+            : undefined;
 
   const renderTabButton = (k: (typeof row1)[number] | (typeof row2)[number]) => (
     <button
@@ -671,6 +686,13 @@ export function InspectorPanel({
           <AnalogLibPanel tool={analogCell} />
         ) : tab === "cv" ? (
           <CVPanel dieId={dieId} annotations={annotations} dispatcher={dispatcher} />
+        ) : tab === "erc" ? (
+          <ErcPanel
+            diagnostics={ercDiagnostics}
+            settings={ercSettings}
+            onSettingsChange={onErcSettingsChange}
+            onNavigate={onErcNavigate}
+          />
         ) : tab === "mcp" ? (
           <McpPanel dieId={dieId} />
         ) : (

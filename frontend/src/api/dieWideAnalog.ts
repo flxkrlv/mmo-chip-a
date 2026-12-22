@@ -35,6 +35,8 @@ import { runChunked, type ChunkedRunnerOptions } from "../lib/extraction/chunked
 import { applyOrientation, polygonBounds } from "../lib/geometry";
 import { isClipperLoaded } from "../lib/extraction/clipper";
 import { generateSpiceNetlist } from "../lib/export/spice";
+import { ercDeviceTarget } from "../lib/erc/rules";
+import type { ErcReportedFinding, ExtractionWarning } from "../lib/erc/types";
 import { matchOrCreateDevice, reconcileWithLiveDevices, compactFingerprints, setLegacyOverrides, getLegacyOverrides, clearLegacyOverrides, getDeviceRecord } from "../state/deviceRegistry";
 import {
   collectUsedNameNumbers,
@@ -221,8 +223,8 @@ function detectDeviceWarnings(
   devices: AnalogDevice[],
   namedNets: Map<number, string>,
   spiceConfig?: SpiceConfig,
-): string[] {
-  const w: string[] = [];
+): ExtractionWarning[] {
+  const w: ExtractionWarning[] = [];
 
   // Resolve power net ids by name
   const vddNames = [
@@ -241,6 +243,7 @@ function detectDeviceWarnings(
   for (const d of devices) {
     const inst = d.instanceName ?? d.id;
     const terms = new Map(d.terminals.map((t) => [t.name, t]));
+    const report = (rule: string, text: string) => w.push({ ruleId: `analog.${rule}`, text, device: d });
 
     // ── Helper: short check ──────────────────────────────
     function isShort(nameA: string, nameB: string): boolean {
@@ -252,7 +255,7 @@ function detectDeviceWarnings(
     // ── 2T devices (resistor, capacitor) ─────────────────
     if (d.kind === "resistor" || d.kind === "capacitor") {
       if (isShort("PLUS", "MINUS")) {
-        w.push(`[INFO] ${inst} (${d.kind}): both pins shorted — dummy ${d.kind}`);
+        report(`${d.kind}-short`, `[INFO] ${inst} (${d.kind}): both pins shorted — dummy ${d.kind}`);
       }
       continue;
     }
@@ -260,7 +263,7 @@ function detectDeviceWarnings(
     // ── Diode ────────────────────────────────────────────
     if (d.kind === "diode" || d.kind === "zener" || d.kind === "schottky") {
       if (isShort("PLUS", "MINUS")) {
-        w.push(`[WARN] ${inst} (${d.kind}): anode=PLUS and cathode=MINUS are shorted`);
+        report("diode-short", `[WARN] ${inst} (${d.kind}): anode=PLUS and cathode=MINUS are shorted`);
       }
       continue;
     }
@@ -271,12 +274,12 @@ function detectDeviceWarnings(
 
       // C=E → error (shorted transistor)
       if (isShort("C", "E")) {
-        w.push(`[WARN] ${inst} (${d.kind}): collector and emitter shorted (same net ${netName(terms.get("C")!.netId)})`);
+        report("bjt-ce-short", `[WARN] ${inst} (${d.kind}): collector and emitter shorted (same net ${netName(terms.get("C")!.netId)})`);
       }
 
       // E=B → strange (diode-connected is C=B, which is normal)
       if (isShort("E", "B")) {
-        w.push(`[WARN] ${inst} (${d.kind}): emitter and base shorted (same net ${netName(terms.get("E")!.netId)})`);
+        report("bjt-eb-short", `[WARN] ${inst} (${d.kind}): emitter and base shorted (same net ${netName(terms.get("E")!.netId)})`);
       }
 
       // Polarity
@@ -284,17 +287,17 @@ function detectDeviceWarnings(
       if (eNet != null) {
         const eName = netName(eNet);
         if (bjtType === "npn" && vddNames.includes(eName)) {
-          w.push(`[WARN] ${inst} (NPN): emitter on VDD (${eName}) — will not work`);
+          report("bjt-emitter-supply", `[WARN] ${inst} (NPN): emitter on VDD (${eName}) — will not work`);
         }
         if (bjtType === "pnp" && gndNames.includes(eName)) {
-          w.push(`[WARN] ${inst} (PNP): emitter on GND (${eName}) — will not work`);
+          report("bjt-emitter-supply", `[WARN] ${inst} (PNP): emitter on GND (${eName}) — will not work`);
         }
       }
 
       // Floating base
       const bNet = terms.get("B")?.netId;
       if (bNet != null && bNet >= 2000) {
-        w.push(`[INFO] ${inst} (${d.kind}): base is floating (no connection)`);
+        report("bjt-floating-base", `[INFO] ${inst} (${d.kind}): base is floating (no connection)`);
       }
 
       continue;
@@ -306,13 +309,13 @@ function detectDeviceWarnings(
 
       // D=S → shorted transistor
       if (isShort("D", "S")) {
-        w.push(`[WARN] ${inst} (${mosType.toUpperCase()}): drain and source shorted (same net ${netName(terms.get("D")!.netId)})`);
+        report("mos-ds-short", `[WARN] ${inst} (${mosType.toUpperCase()}): drain and source shorted (same net ${netName(terms.get("D")!.netId)})`);
       }
 
       // D=B — we don't reliably know which is D vs S, so this might
       // actually be source=bulk (normal). Flag as INFO only.
       if (isShort("D", "B")) {
-        w.push(`[INFO] ${inst} (${mosType.toUpperCase()}): D and bulk shorted (same net ${netName(terms.get("D")!.netId)}) — may be normal (source=bulk)`);
+        report("mos-drain-bulk", `[INFO] ${inst} (${mosType.toUpperCase()}): D and bulk shorted (same net ${netName(terms.get("D")!.netId)}) — may be normal (source=bulk)`);
       }
 
       // Polarity: both D and S on the same supply suggests wrong type
@@ -321,22 +324,22 @@ function detectDeviceWarnings(
       if (dNet != null && sNet != null && dNet === sNet) {
         const bothName = netName(dNet);
         if (mosType === "nmos" && (vddNames.includes(bothName))) {
-          w.push(`[WARN] ${inst} (NMOS): both D and S on VDD (${bothName}) — possibly wrong type (should be PMOS?)`);
+          report("mos-rail-polarity", `[WARN] ${inst} (NMOS): both D and S on VDD (${bothName}) — possibly wrong type (should be PMOS?)`);
         }
         if (mosType === "pmos" && (gndNames.includes(bothName))) {
-          w.push(`[WARN] ${inst} (PMOS): both D and S on GND (${bothName}) — possibly wrong type (should be NMOS?)`);
+          report("mos-rail-polarity", `[WARN] ${inst} (PMOS): both D and S on GND (${bothName}) — possibly wrong type (should be NMOS?)`);
         }
       }
 
       // D/S not resolved (default positional, "S/D" shown)
       if ((d as any)._dsResolved !== true) {
-        w.push(`[INFO] ${inst} (${mosType.toUpperCase()}): D/S not resolved — defaulting to positional assignment. Use force SOURCE or bulk connection to assign.`);
+        report("mos-unresolved-ds", `[INFO] ${inst} (${mosType.toUpperCase()}): D/S not resolved — defaulting to positional assignment. Use force SOURCE or bulk connection to assign.`);
       }
 
       // Floating gate
       const gNet = terms.get("G")?.netId;
       if (gNet != null && gNet >= 2000) {
-        w.push(`[INFO] ${inst} (${mosType.toUpperCase()}): gate is floating (no connection)`);
+        report("mos-floating-gate", `[INFO] ${inst} (${mosType.toUpperCase()}): gate is floating (no connection)`);
       }
 
       continue;
@@ -358,6 +361,7 @@ export interface DieWideAnalogResult {
   netIdMap: Map<string, number>;
   /** Warnings (unconnected terminals, auto-connected bulk, etc.) */
   warnings: string[];
+  ercFindings: ErcReportedFinding[];
   /** Net IDs that correspond to die-level IO pins (from ann.pins) */
   ioNetIds: Set<number>;
 }
@@ -369,6 +373,13 @@ export interface DieWideAnalogResult {
 // annotation (cellType layers, cells, nets, pins, umPerPx) changes.
 let _fullResultKey: string | null = null;
 let _fullResult: DieWideAnalogResult | null = null;
+
+const clipperWarning: ExtractionWarning = {
+  ruleId: "integrity.clipper-unavailable",
+  text: "Clipper2 is not loaded — polysilicon gate net grouping uses shapeId-only " +
+    "fallback. Connected poly shapes may not share a gate net. " +
+    "Reload the page if Clipper was expected to be available."
+};
 
 function _computeResultKey(
   ann: DieAnnotations,
@@ -401,6 +412,7 @@ function _computeResultKey(
     pc: ann.pins?.length ?? 0,
     u: umPerPx,
     s: spiceKey,
+    clipper: isClipperLoaded(),
     // The active project owns the name store; two projects with identical
     // annotations (e.g. copies) must never share a cached named result.
     proj: getActiveProjectDieId(),
@@ -438,15 +450,7 @@ export function collectDieWideAnalogDevices(
     instancesByCt.set(cell.cellTypeId, list);
   }
 
-  const warnings: string[] = [];
-
-  if (!isClipperLoaded()) {
-    warnings.push(
-      "Clipper2 is not loaded — polysilicon gate net grouping uses shapeId-only " +
-      "fallback. Connected poly shapes may not share a gate net. " +
-      "Reload the page if Clipper was expected to be available."
-    );
-  }
+  const warnings: ExtractionWarning[] = isClipperLoaded() ? [] : [{ ...clipperWarning }];
 
   const netIdMap = new Map<string, number>();
   const nextNetId = { v: 100 };
@@ -480,7 +484,7 @@ interface CellTypeProcessingShared {
   netIdMap: Map<string, number>;
   nextNetId: { v: number };
   cellNetCache: Map<string, number>;
-  warnings: string[];
+  warnings: ExtractionWarning[];
   perCtDevices: Map<string, { cellType: CellType; devices: AnalogDevice[] }>;
   bottomMetalLayer: string;
 }
@@ -594,8 +598,12 @@ function _processOneCellType(
               }
             }
           }
+          warnings.push({
+            ruleId: "analog.mos-auto-bulk",
+            instanceName: instName,
+            text: `[INFO] ${instName} (${mosType.toUpperCase()}): bulk not connected — auto-connected to global ${supplyName}`
+          });
           if (foundNetId != null) {
-            warnings.push(`[INFO] ${instName} (${mosType.toUpperCase()}): bulk not connected — auto-connected to global ${supplyName}`);
             return {...t, netId: foundNetId};
           }
           let freshId = netIdMap.get(`_global_${supplyName}`);
@@ -603,7 +611,6 @@ function _processOneCellType(
             freshId = nextNetId.v++;
             netIdMap.set(`_global_${supplyName}`, freshId);
           }
-          warnings.push(`[INFO] ${instName} (${mosType.toUpperCase()}): bulk not connected — auto-connected to global ${supplyName}`);
           return {...t, netId: freshId};
         }
         if (t.netId < 0) {
@@ -659,7 +666,7 @@ function _finishDieWidePipeline(
   netIdMap: Map<string, number>,
   nextNetId: { v: number },
   nets: AnnotationNet[],
-  warnings: string[],
+  warnings: ExtractionWarning[],
   spiceConfig?: SpiceConfig,
 ): DieWideAnalogResult {
   const namedNets = new Map<number, string>();
@@ -688,19 +695,30 @@ function _finishDieWidePipeline(
   propagateMultiFingerDS(allDevices);
   for (const d of allDevices) (d as any)._origName = d.instanceName;
   assignStableInstanceNames(allDevices);
+  const byProvisionalName = new Map<string, AnalogDevice>();
   for (const d of allDevices) {
     const old = (d as any)._origName as string | undefined;
     const cur = d.instanceName;
+    if (old) byProvisionalName.set(old, d);
     if (old && cur && old !== cur) {
       const re = new RegExp(`(^|\\[WARN\\] |\\[INFO\\] )${old}(?= )`);
       for (let i = 0; i < warnings.length; i++) {
-        warnings[i] = warnings[i].replace(re, `$1${cur}`);
+        warnings[i].text = warnings[i].text.replace(re, `$1${cur}`);
       }
     }
   }
   const devWarn = detectDeviceWarnings(allDevices, namedNets, spiceConfig);
   warnings.push(...devWarn);
-  return { devices: allDevices, namedNets, netIdMap, warnings, ioNetIds };
+  const ercFindings = warnings.map((warning): ErcReportedFinding => {
+    const device = warning.device ?? (warning.instanceName ? byProvisionalName.get(warning.instanceName) : undefined);
+    return {
+      ruleId: warning.ruleId,
+      label: device?.instanceName ?? device?.id ?? warning.instanceName ?? "Extraction",
+      detail: warning.text.replace(/^\[(?:WARN|INFO)\]\s+.*?(?=\s+\()/, "").trim(),
+      target: device ? ercDeviceTarget(device) : undefined
+    };
+  });
+  return { devices: allDevices, namedNets, netIdMap, warnings: warnings.map((w) => w.text), ercFindings, ioNetIds };
 }
 
 export async function collectDieWideChunked(
@@ -728,15 +746,7 @@ export async function collectDieWideChunked(
     instancesByCt.set(cell.cellTypeId, list);
   }
 
-  const warnings: string[] = [];
-
-  if (!isClipperLoaded()) {
-    warnings.push(
-      "Clipper2 is not loaded — polysilicon gate net grouping uses shapeId-only " +
-      "fallback. Connected poly shapes may not share a gate net. " +
-      "Reload the page if Clipper was expected to be available."
-    );
-  }
+  const warnings: ExtractionWarning[] = isClipperLoaded() ? [] : [{ ...clipperWarning }];
 
   const netIdMap = new Map<string, number>();
   const nextNetId = { v: 100 };

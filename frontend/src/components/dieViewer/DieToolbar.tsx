@@ -622,22 +622,20 @@ function CellOptions() {
   );
 }
 
-export function IssuesChip({
-  errors = 0,
-  warnings = 0,
-  onClick,
+export function ErcChip({
+  counts, open, onClick
 }: {
-  errors?: number;
-  warnings?: number;
-  onClick?: () => void;
+  counts: { error: number; warning: number; info: number };
+  open: boolean;
+  onClick: () => void;
 }) {
-  const tone = errors > 0 ? "err" : warnings > 0 ? "warn" : "";
-  return onClick ? (
+  const tone = counts.error > 0 ? "err" : counts.warning > 0 ? "warn" : "";
+  return (
     <button
+      type="button"
       className={"chip" + (tone ? ` ${tone}` : "")}
-      title={`${errors} error${errors === 1 ? "" : "s"}, ${warnings} warning${
-        warnings === 1 ? "" : "s"
-      }`}
+      title={`Electrical Rule Check: ${counts.error} errors, ${counts.warning} warnings, ${counts.info} informational`}
+      aria-pressed={open}
       onClick={onClick}
       style={{
         cursor: "pointer", border: 0, fontSize: "inherit", fontFamily: "inherit",
@@ -645,18 +643,7 @@ export function IssuesChip({
         color: "inherit", padding: "0 6px", borderRadius: 3, height: 22,
       }}
     >
-      {Ic.mlExclude}
-      {errors} / {warnings}
+      ERC · {counts.error + counts.warning + counts.info}
     </button>
-  ) : (
-    <span
-      className={"chip" + (tone ? ` ${tone}` : "")}
-      title={`${errors} error${errors === 1 ? "" : "s"}, ${warnings} warning${
-        warnings === 1 ? "" : "s"
-      }`}
-    >
-      {Ic.mlExclude}
-      {errors} / {warnings}
-    </span>
   );
 }

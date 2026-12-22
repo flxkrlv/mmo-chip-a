@@ -122,7 +122,7 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { key: "H", label: "Toggle hierarchy" },
       { key: "R", label: "Resistor format toggle" },
       { key: "M", label: "Device matching toggle" },
-      { key: "Alt+1–4", label: "View: Code / Graph / Schematic / LVS" },
+      { key: "Alt+1–4", label: "View: Code / Graph / Schematic / N2N" },
     ],
   },
   {

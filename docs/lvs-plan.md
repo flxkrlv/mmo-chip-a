@@ -1,23 +1,40 @@
-# LVS — Layout vs Schematic comparison
+# N2N — Netlist-to-Netlist Comparison
+
+Open **N2N** under Netlist tools or press `Alt+4`. Compare any two
+netlists: two extractions, an extraction and reference SPICE, or two
+revisions of the same circuit. Netlist A defaults to the extracted project
+netlist; **Edit Netlist A** replaces it, and **Use extracted netlist**
+restores it. Paste the second netlist in B.
+
+Classical LVS includes extracting connectivity from physical layout for
+comparison with a schematic. N2N accepts two netlists directly and
+compares them using the selected engine. The `vyges-lvs` tool name,
+event IDs and raw output keep their original names.
+
+For existing integrations, `?view=lvs` remains accepted alongside
+`?view=n2n`. The HTTP route `POST /api/dies/:dieId/lvs/compare` and MCP
+`run_lvs` still take `layoutNetlist` and `schematicNetlist` for Netlist A
+and B; response structure and names are unchanged. Existing browser keys
+under `lvs.*` continue to load the pasted netlist, engine and results.
 
 **Branch:** `analog-re-wip`
 **Engine:** `vyges-lvs` v0.1.18 (Rust, Apache 2.0)
 
-## Current status (Jul 2026)
+## Existing implementation
 
 | Feature | Status |
 |---------|--------|
 | vyges-lvs integrated | ✅ installed via prebuilt binary or `cargo install` |
 | Backend endpoint `POST /lvs/compare` | ✅ normalizes, spawns vyges-lvs, returns JSON + text report + structured events |
-| Frontend tab "LVS" in Analog Netlist page | ✅ Alt+4, click-to-switch |
-| Layout netlist auto-filled from extraction | ✅ |
-| Schematic netlist paste area | ✅ |
+| N2N in Analog Netlist tools | ✅ Alt+4, click-to-switch |
+| Netlist A auto-filled from extraction and replaceable | ✅ |
+| Netlist B paste area | ✅ |
 | Compare button + loading state | ✅ |
 | MATCH/MISMATCH verdict badge | ✅ |
-| Device-diff table (buildDiffs Phase 1+2a) | ✅ L-only / S-only / Type Mismatch / Connection Mismatch |
+| Device-diff table (buildDiffs Phase 1+2a) | ✅ A-only / B-only / Type Mismatch / Connection Mismatch |
 | Report inline (left column) | ✅ no accordion |
 | **vyges-events panel (right column)** | ✅ structured events from stderr (severity + code + message) |
-| Engine selector (vyges-lvs / name-based / both) | ✅ |
+| Engine selector (vyges-lvs / name-based) | ✅ |
 | Cascade noise warning | ✅ |
 | vyges-lvs auto-detect (PATH, ~/.cargo/bin) | ✅ |
 | Error handling (ENOENT, timeout, SPICE parse error) | ✅ |
@@ -99,7 +116,6 @@ Takes raw vyges-lvs JSON + original netlist lines:
 |--------|-------------|-------------|
 | `vyges-lvs` | Graph-isomorphism (1-WL) | Default, general case |
 | `name-based` | Net-signature matching | Device names must match. Catches R811 |
-| `both` | Run both, compare verdicts | Cross-validation |
 
 **Key difference:** name-based engine uses net mapping (layout_net → schematic_net) through signature analysis. This gives it an advantage for renamed terminals (Q10→Q100) and parallel resistors (R811). However, it does NOT work when device names differ.
 
@@ -139,7 +155,7 @@ Structured JSON events emitted on stderr alongside the JSON/text report.
 | `LVS-DEVCOUNT` | warn | Device-kind count diff | `kind:X` |
 | `LVS-PORT` | warn | Port only in one side | `port:name` |
 
-Events are parsed in `backend/src/api/lvs.ts` and displayed in the right column of the LVS panel.
+Events are parsed in `backend/src/api/lvs.ts` and displayed in the right column of the N2N panel.
 
 ### Name-based engine
 

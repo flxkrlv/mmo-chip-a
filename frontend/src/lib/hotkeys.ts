@@ -137,7 +137,7 @@ export type AnalogNetlistAction =
   | "viewCode"        // Alt+1 — Code view
   | "viewGraph"       // Alt+2 — Graph view
   | "viewSchematic"   // Alt+3 — Schematic view
-  | "viewLvs"         // Alt+4 — LVS compare view
+  | "viewLvs"         // Alt+4 — N2N comparison view
   | "viewRnl";        // Alt+5 — RNL drawing view
 
 export const ANALOG_NETLIST_HOTKEYS: Record<string, AnalogNetlistAction> = {

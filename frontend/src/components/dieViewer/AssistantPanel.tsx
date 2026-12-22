@@ -516,7 +516,7 @@ export function AssistantPanel({ dieId, annotations, devices, netNames, warnings
         </label>
         <label style={{ display: "flex", gap: 6, alignItems: "center", color: "var(--ink2)", fontSize: 10 }}>
           <input type="checkbox" checked={lvsEnabled} onChange={(event) => setLvsEnabled(event.target.checked)} />
-          <span>Let the model verify hypotheses via LVS reference library (mmochip_lvs_check)</span>
+          <span>Let the model compare hypotheses with reference netlists (mmochip_lvs_check)</span>
         </label>
         <label style={{ display: "flex", gap: 6, alignItems: "center", color: "var(--ink2)", fontSize: 10 }}>
           <input type="checkbox" checked={visionEnabled} onChange={(event) => setVisionEnabled(event.target.checked)} />
@@ -539,7 +539,7 @@ export function AssistantPanel({ dieId, annotations, devices, netNames, warnings
           </select>
         </label>
         <label style={{ display: "grid", gap: 3 }}>
-          <span style={{ color: "var(--ink3)", fontSize: 10 }}>LVS reference library (for "Check by LVS" and the model tool)</span>
+          <span style={{ color: "var(--ink3)", fontSize: 10 }}>N2N reference library (for "Compare with reference" and the model tool)</span>
           <select value={activeLib} onChange={(event) => setActiveLib(event.target.value)} style={{ font: "inherit", background: "var(--l1)", color: "#fff", border: "1px solid var(--l2)", borderRadius: 4, padding: "4px 6px" }}>
             {libraries.length === 0 && <option value={activeLib}>{activeLib} (not imported yet)</option>}
             {libraries.map((lib) => <option key={lib.libId} value={lib.libId}>{lib.libId} · {lib.cellCount} cells</option>)}
@@ -866,7 +866,7 @@ function FindingCard({ finding, active, discussOpen, onToggleDiscuss, onActivate
         <button className="btn ghost" type="button" onClick={(event) => { event.stopPropagation(); onSchematicPopup(finding); }}>Schematic (Pop-up)</button>
         <button className="btn ghost" type="button" onClick={(event) => { event.stopPropagation(); onOpen("schematic"); }}>Schematic (Link)</button>
       </div>
-      <button className="btn ghost" type="button" onClick={(event) => { event.stopPropagation(); onCheckLvs(); }}>Check by LVS</button>
+      <button className="btn ghost" type="button" onClick={(event) => { event.stopPropagation(); onCheckLvs(); }}>Compare with reference</button>
       <button className="btn ghost" type="button" onClick={(event) => { event.stopPropagation(); onToggleDiscuss(); }}>{discussOpen ? "Hide discussion" : "Discuss"}</button>
     </article>
   );
@@ -1268,7 +1268,7 @@ function DiscussPopup({
               )
             ) : message.lvsResults?.length ? (
               <div style={{ display: "grid", gap: 5, border: "1px solid var(--l2)", borderRadius: 5, padding: "6px 8px", background: "var(--l1)" }}>
-                <div style={{ fontSize: 9, color: "var(--ink2)", textTransform: "uppercase", letterSpacing: 0.4 }}>LVS reference check</div>
+                 <div style={{ fontSize: 9, color: "var(--ink2)", textTransform: "uppercase", letterSpacing: 0.4 }}>N2N reference check</div>
                 {message.lvsResults.map((res, i) => (
                   <div key={i} style={{ display: "grid", gap: 5 }}>
                     <div style={{ fontSize: 9, color: "var(--ink3)" }}>
@@ -1511,7 +1511,7 @@ function LvsResultPopup({ libraries, activeLib, onActiveLibChange, groups, onRun
     >
       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
         <div style={{ minWidth: 0 }}>
-          <div style={{ color: "var(--ink3)", fontSize: 9, textTransform: "uppercase", letterSpacing: 0.4 }}>LVS reference check</div>
+           <div style={{ color: "var(--ink3)", fontSize: 9, textTransform: "uppercase", letterSpacing: 0.4 }}>N2N reference check</div>
           <div style={{ fontSize: 11, fontWeight: 600 }}>Reference library comparison</div>
         </div>
         <button className="btn ghost" type="button" style={{ marginLeft: "auto", fontSize: 9, padding: "2px 6px" }} onClick={onClose}>Close</button>
@@ -1561,7 +1561,7 @@ function LvsResultPopup({ libraries, activeLib, onActiveLibChange, groups, onRun
         </label>
 
         <button className="btn" type="button" onClick={() => onRun({ libraryId: selectedLib, topologies, budget })} disabled={checking}>
-          {checking ? "Checking…" : "Run LVS check"}
+           {checking ? "Checking…" : "Run N2N check"}
         </button>
       </div>
 

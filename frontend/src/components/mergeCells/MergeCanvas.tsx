@@ -28,10 +28,14 @@ import {
   segmentScales,
   type WarpAxis
 } from "../../lib/cellWarp";
-import { applyOrientation } from "../../lib/geometry";
+import { applyOrientation, type Point } from "../../lib/geometry";
 import { withAlpha } from "../../lib/color";
 import { useOverlayLayers } from "../../state/overlayLayers";
 import { createProgressiveImageCache } from "../../lib/progressiveImage";
+import type { LiveValue } from "../../lib/liveValue";
+import type {
+  MergePhotoFrame, MergePhotoSource, MergePreviewSide, MergePreviewSnapshot
+} from "../preview/mergePreviewFrame";
 
 export interface CellView {
   cell: Cell | null;
@@ -48,6 +52,8 @@ export interface CellView {
   /** Set for a whole-type candidate: drawn lined up in `cellType`'s box (the
    *  specimen's) instead of as an instance. */
   align?: TypeAlignView;
+  /** Original photo backing a template/reference without a local instance. */
+  photoSource?: MergePhotoSource;
 }
 
 /** A whole cell type shown lined up in another type's box (merging two
@@ -110,6 +116,10 @@ interface Props {
   warpEdit?: boolean;
   /** Commit a new candidate stretch (undefined = none). One call per gesture. */
   onWarp?: (warp: CellWarp | undefined) => void;
+  preview?: {
+    snapshot: LiveValue<MergePreviewSnapshot | null>;
+    pointer: LiveValue<Point | null>;
+  };
   /** Floating UI rendered over the canvas (e.g. the multi-overlay list). */
   children?: React.ReactNode;
 }
@@ -186,7 +196,7 @@ function contentExtent(
 }
 
 export const MergeCanvas = forwardRef<MergeCanvasHandle, Props>(function MergeCanvas(
-  { mode, opacity, showAnno, showMlVias, specimen, candidate, die, multi, onAlign, onAlignCanonical, onScaleCandidate, warpEdit = false, onWarp, children },
+  { mode, opacity, showAnno, showMlVias, specimen, candidate, die, multi, onAlign, onAlignCanonical, onScaleCandidate, warpEdit = false, onWarp, preview, children },
   ref
 ) {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -486,6 +496,27 @@ export const MergeCanvas = forwardRef<MergeCanvasHandle, Props>(function MergeCa
 
     const sp = boxOf(specimen);
     const cd = boxOf(candidate);
+    const previewFrames: Partial<Record<MergePreviewSide, MergePhotoFrame>> | undefined = preview ? {} : undefined;
+    const recordPhoto = (view: CellView, box: { w: number; h: number }, origin: Point, scale = 1) => {
+      if (!previewFrames) return;
+      const align = view.align;
+      const member = align?.member;
+      const photo: MergePhotoSource | undefined = member
+        ? { source: member.cell, cell: member.cell, ratio: member.scale }
+        : view.cell
+          ? { source: view.cell, cell: view.cell, ratio: 1 }
+          : view.photoSource;
+      if (!photo) return;
+      const side = view === specimen ? "specimen" : "candidate";
+      previewFrames[side] = {
+        ...photo,
+        origin,
+        box,
+        sourceBox: align ? { w: align.cellType.cropRect.width, h: align.cellType.cropRect.height } : box,
+        warp: align || !view.cell ? undefined : warpOf(view.cell),
+        align: align ? { orientation: align.orient, dx: align.dx, dy: align.dy, scale } : undefined
+      };
+    };
 
     const mkBounds = (zoom: number): TileBounds => ({
       size: 0,
@@ -586,6 +617,7 @@ export const MergeCanvas = forwardRef<MergeCanvasHandle, Props>(function MergeCa
       composite: GlobalCompositeOperation = "source-over"
     ) => {
       if (view.align) {
+        recordPhoto(view, box, { x: originX + live.dx, y: originY + live.dy }, live.scale);
         drawAligned(view, view.align, box, originX, originY, alpha, live, zoom, composite);
         return;
       }
@@ -597,6 +629,7 @@ export const MergeCanvas = forwardRef<MergeCanvasHandle, Props>(function MergeCa
       // commit → load → swap cycle.
       const effDx = live.dx + pendingOffset.dx;
       const effDy = live.dy + pendingOffset.dy;
+      recordPhoto(view, box, { x: originX + effDx, y: originY + effDy });
       // Local frame = the cell type's frame (box at 0,0): the die crop is
       // un-oriented into it, so every instance shows upright like its type.
       ctx.save();
@@ -786,6 +819,23 @@ export const MergeCanvas = forwardRef<MergeCanvasHandle, Props>(function MergeCa
     }
 
     // ── Stretch lines + handles (candidate frame, on top) ─────────────
+    if (preview && previewFrames) {
+      const extent = contentExtent(mode, sp, cd);
+      if (!previewFrames.specimen && specimen && sp) {
+        recordPhoto(specimen, sp, { x: (extent.w - sp.w) / 2, y: (extent.h - sp.h) / 2 });
+      }
+      if (!previewFrames.candidate && candidate && cd) {
+        recordPhoto(candidate, cd, { x: (extent.w - cd.w) / 2, y: (extent.h - cd.h) / 2 });
+      }
+      preview.snapshot.set({
+        origin: { x: v.ox, y: v.oy },
+        center: { x: v.ox + cw / (mode === "sxs" ? 4 : 2) / v.zoom, y: v.oy + ch / 2 / v.zoom },
+        zoom: v.zoom,
+        halfWidth: mode === "sxs" ? cw / 2 : null,
+        frames: previewFrames
+      });
+    }
+
     const frame = warpFrame();
     if (warpOn && frame && candidate?.cell) {
       setWorld(v, 0);
@@ -911,6 +961,10 @@ export const MergeCanvas = forwardRef<MergeCanvasHandle, Props>(function MergeCa
     };
   };
   const onPointerMove = (e: React.PointerEvent) => {
+    if (preview) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      preview.pointer.set({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+    }
     const g = warpRef.current;
     if (g) {
       if (g.kind === "knot") {
@@ -1117,6 +1171,7 @@ export const MergeCanvas = forwardRef<MergeCanvasHandle, Props>(function MergeCa
         }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
+        onPointerLeave={preview ? () => preview.pointer.set(null) : undefined}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
         onDoubleClick={(e) => {

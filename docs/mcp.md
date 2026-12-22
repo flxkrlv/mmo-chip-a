@@ -81,7 +81,7 @@ restart the MCP client so it re-reads the environment:
 | `export_netlist` | Re-run extraction on current annotations; CDL/Spectre/HSPICE text + counts/warnings. |
 | `run_ngspice` | Run a deck or `subcircuit` + `directives`; measurements/variables/notes. `publish` stores the run for SPICE. |
 | `simulate_block` | Extract a floorplan/cell/net selection as `.SUBCKT` with rigid ports, auto-`X1`, run the testbench and publish the handoff. |
-| `run_lvs` | `vyges-lvs` or name-based layout-vs-schematic comparison. |
+| `run_lvs` | N2N comparison of two netlists using `vyges-lvs` or the name-based engine. Compatibility arguments `layoutNetlist` and `schematicNetlist` carry inputs A and B. |
 | `export_project` | Portable ZIP (`light`/`full`) written to a local temp path. |
 | `ml_job` | `status` / `start` / `stop` the ML via sweep. |
 | `cell_detection` | `status` / `start` / `stop` / `list` cell-placement proposals. |
@@ -141,5 +141,5 @@ node --import tsx --test backend/src/mcp/mcp.test.ts
 
 The MCP implementation lives in `backend/src/api/mcp.ts` (transport, approval, GUI routes),
 `backend/src/mcp/mcpTools.ts` (read/markup tools), `mcpWires.ts`, `mcpFullEdit.ts`,
-`mcpExtended.ts` (netlist/SPICE/LVS/ML/export), `mcpBlock.ts` (rigid block partition),
+`mcpExtended.ts` (netlist/SPICE/N2N/ML/export), `mcpBlock.ts` (rigid block partition),
 `mcpAccess.ts` (per-die approval), `mcpState.ts` (write gates and undo history).

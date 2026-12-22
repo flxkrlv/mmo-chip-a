@@ -552,8 +552,8 @@ const simulateBlock: ToolDef = {
 
 const runLvs: ToolDef = {
   name: "run_lvs",
-  title: "Run LVS comparison",
-  description: "Compare layout and schematic netlists with vyges-lvs (default) or the name-based engine.",
+  title: "Run N2N (Netlist-to-Netlist) comparison",
+  description: "Compare two netlists of any origin with vyges-lvs (default) or the name-based engine. The compatibility arguments layoutNetlist and schematicNetlist carry netlists A and B.",
   inputSchema: {
     type: "object",
     properties: {

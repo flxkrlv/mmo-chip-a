@@ -9,7 +9,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { NetGraphView } from "../components/netlist/NetGraphView";
 import { SchematicViewPanel } from "../components/netlist/SchematicViewPanel";
 import { RnlSchematicPanel } from "../components/netlist/RnlSchematicPanel";
-import LVSComparePanel from "../components/netlist/LVSComparePanel";
+import N2NComparePanel from "../components/netlist/LVSComparePanel";
 import {
   exportRnl,
   readRnl,
@@ -96,7 +96,9 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
     ? requestedAssistantView
     : null;
   const requestedTool = searchParams.get("view");
-  const linkedToolView = requestedTool === "lvs" || requestedTool === "rnl" ? requestedTool : null;
+  const linkedToolView = requestedTool === "lvs" || requestedTool === "n2n"
+    ? "lvs"
+    : requestedTool === "rnl" ? "rnl" : null;
   const die = useDie(dieId).data;
   const annotationsQ = useAnnotations(dieId);
   useAnnotationsWebSocket(dieId);
@@ -788,7 +790,7 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
             }
           }}>
           <option value="" disabled>Tools</option>
-          <option value="lvs">LVS compare</option>
+          <option value="lvs">N2N — Netlist-to-Netlist</option>
           <option value="rnl">RNL</option>
           <option value="placement" disabled={!annotations}>Download placement CSV</option>
         </select>
@@ -923,7 +925,7 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
               }
             />
           ) : rightView === "lvs" ? (
-            <LVSComparePanel
+            <N2NComparePanel
               dieId={dieId}
               layoutNetlist={netlist.data?.source ?? null}
               dialect={dialect}

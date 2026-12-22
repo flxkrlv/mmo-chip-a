@@ -1,5 +1,8 @@
 # LVS Patterns — Calibre Reference
 
+These are classical Calibre LVS references. The MMO-CHIP-A tool for comparing
+two netlists is [N2N](lvs-plan.md).
+
 ## Источник
 
 Правила из `docs/lvs_rules_examples/bjt40_rules_v1.rul` (BJT40, 200 Ω/sq p-base)

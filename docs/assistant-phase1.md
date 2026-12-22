@@ -65,7 +65,7 @@ again, and any stray `questions` on the second pass are ignored (no loop).
 The per-finding discussion offers the model structured tools (delivered as OpenAI function calls). Tools are always offered: `mmochip_card_update` is always available so the model can reliably propose card changes; `mmochip_lvs_check` and `mmochip_vision` are enabled by the UI checkboxes.
 
 - **`mmochip_card_update`** — the reliable way to change a finding card. Its arguments carry the final `{ reply, cardUpdate }`, so the UI never has to parse prose: when the model says it is updating the card it MUST include this tool call (or a well-formed `cardUpdate` field in the JSON reply). The backend treats it as terminal — no further LLM call is needed.
-- **`mmochip_lvs_check`** — verifies a candidate subcircuit against the reference netlist library (`topologies`, `budget`, `tolerance` parameters).
+- **`mmochip_lvs_check`** — compares a candidate subcircuit with the N2N reference netlist library (`topologies`, `budget`, `tolerance` parameters). The compatibility tool name is unchanged.
 - **`mmochip_vision`** — renders device crops from the die image. The available overlay layers are listed BOTH in the user data (`AVAILABLE OVERLAY LAYERS`) and in the tool schema, with the layer-naming convention explained (metal layers `me1`/`metal 1`…, diffusion/poly layers `diffusion`/`si`/`poly`, developed diffusion `hf`/`sirtl`…). If the model requests a layer that is not resolvable, the frontend falls back to the topmost visible layer and the tool result tells the model explicitly which layer was actually shown.
 
 ## Server configuration

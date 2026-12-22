@@ -3,16 +3,19 @@ import type { AnalogDevice, DieAnnotations } from "shared";
 import { collectDieWideChunked } from "../api/dieWideAnalog";
 import { applyAnalogOverrides } from "../api/analogNetlist";
 import { CellTypeDeviceCache } from "../lib/extraction/deviceCache";
+import { loadClipper } from "../lib/extraction/clipper";
 import { useExtractionProgress } from "../state/extractionProgress";
 import { useRegistryVersion } from "../state/deviceRegistry";
 import { useAnalogNamesVersion } from "../state/analogDeviceNames";
 import { useSession, DEFAULT_METAL_STACK } from "../state/session";
+import type { ErcReportedFinding } from "../lib/erc/types";
 
 interface DieExtractionResult {
   devices: AnalogDevice[];
   netNames: Map<number, string>;
   unconnectedCount: number;
   warnings: string[];
+  ercFindings: ErcReportedFinding[];
   netIdMap: Map<string, number>;
 }
 
@@ -21,6 +24,7 @@ const emptyResult: DieExtractionResult = {
   netNames: new Map(),
   unconnectedCount: 0,
   warnings: [],
+  ercFindings: [],
   netIdMap: new Map(),
 };
 
@@ -52,16 +56,20 @@ export function useDieExtraction(
     const startTime = performance.now();
 
     const metalStack = useSession.getState().metalStack ?? DEFAULT_METAL_STACK;
-    collectDieWideChunked(
-      annotations,
-      umPerPx,
-      undefined,
-      cacheRef.current!,
-      { signal: ctrl.signal, chunkSize: 10 },
-      metalStack.metals[0]?.layer,
+    // Don't report or cache a transient fallback while the geometry engine
+    // is still loading. A real load failure still uses the existing fallback.
+    loadClipper().catch(() => null).then(() =>
+      ctrl.signal.aborted ? null : collectDieWideChunked(
+        annotations,
+        umPerPx,
+        undefined,
+        cacheRef.current!,
+        { signal: ctrl.signal, chunkSize: 10 },
+        metalStack.metals[0]?.layer,
+      )
     )
       .then((r) => {
-        if (thisRun !== runIdRef.current) return;
+        if (!r || ctrl.signal.aborted || thisRun !== runIdRef.current) return;
         const elapsed = performance.now() - startTime;
         applyAnalogOverrides(r.devices);
         const unconnectedCount = r.devices.reduce(
@@ -73,6 +81,7 @@ export function useDieExtraction(
           netNames: r.namedNets,
           unconnectedCount,
           warnings: r.warnings,
+          ercFindings: r.ercFindings,
           netIdMap: r.netIdMap,
         });
         setLastExtraction(Math.round(elapsed), ctCount, elapsed < 5);

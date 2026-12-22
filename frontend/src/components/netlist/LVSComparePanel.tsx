@@ -140,7 +140,7 @@ function generateReportText(data: LvsResultData, devices: DeviceDiff[]): string 
   const { json, matched, report } = data;
   const lines: string[] = [];
 
-  lines.push(`LVS Report`);
+  lines.push(`N2N Report`);
   lines.push(`Status: ${matched ? "MATCH" : "MISMATCH"}`);
   const totalDev = Math.max(json.a_devices, json.b_devices);
   const devs = devices.length;
@@ -151,15 +151,15 @@ function generateReportText(data: LvsResultData, devices: DeviceDiff[]): string 
   const stTypeM = devices.filter(d => d.category === "type-mismatch").length;
   const stParamC = devices.filter(d => d.category === "mismatch" && !terminalsDiffer(d.layoutLine, d.schematicLine)).length;
   const stConnM = devices.filter(d => d.category === "mismatch" && terminalsDiffer(d.layoutLine, d.schematicLine)).length;
-  if (stLOnly) parts.push(`L-only:${stLOnly}`);
-  if (stSOnly) parts.push(`S-only:${stSOnly}`);
+  if (stLOnly) parts.push(`A-only:${stLOnly}`);
+  if (stSOnly) parts.push(`B-only:${stSOnly}`);
   if (stTypeM) parts.push(`Type:${stTypeM}`);
   if (stParamC) parts.push(`Param:${stParamC}`);
   if (stConnM) parts.push(`Conn:${stConnM}`);
   if (parts.length) lines.push(`  diffs — ${parts.join(" ")}`);
   lines.push(`Iterations: ${json.iterations}`);
-  if (json.only_in_a_ports.length) lines.push(`Extra L ports: ${json.only_in_a_ports.join(", ")}`);
-  if (json.only_in_b_ports.length) lines.push(`Extra S ports: ${json.only_in_b_ports.join(", ")}`);
+  if (json.only_in_a_ports.length) lines.push(`Extra A ports: ${json.only_in_a_ports.join(", ")}`);
+  if (json.only_in_b_ports.length) lines.push(`Extra B ports: ${json.only_in_b_ports.join(", ")}`);
   lines.push("");
 
   // Device diffs
@@ -172,12 +172,12 @@ function generateReportText(data: LvsResultData, devices: DeviceDiff[]): string 
     lines.push("── Device Diffs ──");
     lines.push("");
     if (lOnly.length) {
-      lines.push(`Only in Layout (${lOnly.length}):`);
+      lines.push(`Only in Netlist A (${lOnly.length}):`);
       for (const d of lOnly) lines.push(`  ${d.name}  ${d.layoutLine}`);
       lines.push("");
     }
     if (sOnly.length) {
-      lines.push(`Only in Schematic (${sOnly.length}):`);
+      lines.push(`Only in Netlist B (${sOnly.length}):`);
       for (const d of sOnly) lines.push(`  ${d.name}  ${d.schematicLine}`);
       lines.push("");
     }
@@ -185,8 +185,8 @@ function generateReportText(data: LvsResultData, devices: DeviceDiff[]): string 
       lines.push(`Device Type Mismatch (${typeMism.length}) — different model type:`);
       for (const d of typeMism) {
         lines.push(`  ${d.name}`);
-        lines.push(`    L: ${d.layoutLine}`);
-        lines.push(`    S: ${d.schematicLine}`);
+        lines.push(`    A: ${d.layoutLine}`);
+        lines.push(`    B: ${d.schematicLine}`);
       }
       lines.push("");
     }
@@ -197,8 +197,8 @@ function generateReportText(data: LvsResultData, devices: DeviceDiff[]): string 
         lines.push(`Param Changed (${paramOnly.length}) — same topology, different W/L/R/m:`);
         for (const d of paramOnly) {
           lines.push(`  ${d.name}`);
-          lines.push(`    L: ${d.layoutLine}`);
-          lines.push(`    S: ${d.schematicLine}`);
+          lines.push(`    A: ${d.layoutLine}`);
+          lines.push(`    B: ${d.schematicLine}`);
         }
         lines.push("");
       }
@@ -206,8 +206,8 @@ function generateReportText(data: LvsResultData, devices: DeviceDiff[]): string 
         lines.push(`Connection Mismatch (${connMism.length}) — different terminal connections:`);
         for (const d of connMism) {
           lines.push(`  ${d.name}`);
-          lines.push(`    L: ${d.layoutLine}`);
-          lines.push(`    S: ${d.schematicLine}`);
+          lines.push(`    A: ${d.layoutLine}`);
+          lines.push(`    B: ${d.schematicLine}`);
         }
         lines.push("");
       }
@@ -217,7 +217,7 @@ function generateReportText(data: LvsResultData, devices: DeviceDiff[]): string 
   // Net count comparison
   if (json.a_nets !== json.b_nets) {
     lines.push(`── Net Counts ──`);
-    lines.push(`  Layout: ${json.a_nets}  Schematic: ${json.b_nets}`);
+    lines.push(`  A: ${json.a_nets}  B: ${json.b_nets}`);
     lines.push("");
   }
 
@@ -225,7 +225,7 @@ function generateReportText(data: LvsResultData, devices: DeviceDiff[]): string 
   if (json.property_diffs.length) {
     lines.push("── Property Diffs ──");
     for (const d of json.property_diffs) {
-      lines.push(`  ${d.kind} ${d.param}  L:${d.a_device}=${fmtVal(d.a_value)}  S:${d.b_device}=${fmtVal(d.b_value)}`);
+      lines.push(`  ${d.kind} ${d.param}  A:${d.a_device}=${fmtVal(d.a_value)}  B:${d.b_device}=${fmtVal(d.b_value)}`);
     }
     lines.push("");
   }
@@ -415,10 +415,11 @@ const ENGINE_LABELS: Record<string, string> = {
   "name-based": "name-based",
 };
 
-export default function LVSComparePanel({ dieId, layoutNetlist, dialect, moduleName, deviceToHighlight }: Props) {
+export default function N2NComparePanel({ dieId, layoutNetlist, dialect, moduleName, deviceToHighlight }: Props) {
   const [schematicNetlist, setSchematicNetlist] = useState<string>(() => readLS(LS_SCHEMATIC) ?? "");
   const [layoutNetlistOverride, setLayoutNetlistOverride] = useState<string | null>(null);
-  const [layoutLocked, setLayoutLocked] = useState(true);
+  const layoutLocked = layoutNetlistOverride === null;
+  const [editingB, setEditingB] = useState(false);
   const [results, setResults] = useState<ResultsCache>(loadResultsCache);
   const [running, setRunning] = useState(false);
   const [runError, setRunError] = useState<{ error: string; detail?: string } | null>(null);
@@ -515,7 +516,7 @@ export default function LVSComparePanel({ dieId, layoutNetlist, dialect, moduleN
   }, []);
 
   const handleCompare = useCallback(async () => {
-    if (!schematicNetlist.trim() || !displayLayout) return;
+    if (!schematicNetlist.trim() || !displayLayout?.trim()) return;
     setRunning(true);
     setRunError(null);
     try {
@@ -608,7 +609,7 @@ export default function LVSComparePanel({ dieId, layoutNetlist, dialect, moduleN
     });
   }, [deviceToHighlight, engine, layoutLocked, displayLayout]);
 
-  const canCompare = schematicNetlist.trim().length > 0 && !!displayLayout && !running;
+  const canCompare = schematicNetlist.trim().length > 0 && !!displayLayout?.trim() && !running;
 
   // ── Render sections ────────────────────────────────────────
 
@@ -691,7 +692,7 @@ export default function LVSComparePanel({ dieId, layoutNetlist, dialect, moduleN
             const devClasses = json.unbalanced.filter(c => c.what === "device").length;
             return (
               <span style={{ fontSize: 10, color: "var(--ink)", display: "flex", gap: 12, fontWeight: 500, flexWrap: "wrap" }}>
-                <span>Devices: <b>{json.a_devices}</b> / <b>{json.b_devices}</b> L/S</span>
+                 <span>Devices: <b>{json.a_devices}</b> / <b>{json.b_devices}</b> A/B</span>
                 {devClasses > 0 && <span style={{ color: "#fd0" }}>{devClasses} unbalanced classes</span>}
                 <span style={{ color: "var(--ink3)" }}>Nets {json.a_nets}/{json.b_nets}{netD > 0 ? ` (Δ${netD})` : ""} | {json.iterations} iters</span>
               </span>
@@ -707,7 +708,7 @@ export default function LVSComparePanel({ dieId, layoutNetlist, dialect, moduleN
             <span style={{ fontSize: 10, color: "var(--ink)", display: "flex", gap: 12, fontWeight: 500, flexWrap: "wrap" }}>
               <span>Devices: <b>{totalDev}</b> — <span style={{ color: devDiffs ? "#fd0" : "var(--okFg, #4f4)" }}>{devDiffs} diff{devDiffs !== 1 ? "s" : ""}</span></span>
               {devDiffs > 0 && <span style={{ color: "var(--ink3)" }}>
-                L-only:{lOnly} S-only:{sOnly} Type:{typeM} Param:{paramC} Conn:{connM}
+                A-only:{lOnly} B-only:{sOnly} Type:{typeM} Param:{paramC} Conn:{connM}
               </span>}
               <span style={{ color: "var(--ink3)" }}>Nets {json.a_nets}/{json.b_nets}{netD > 0 ? ` (Δ${netD})` : ""} | {json.iterations} iters</span>
             </span>
@@ -789,33 +790,13 @@ export default function LVSComparePanel({ dieId, layoutNetlist, dialect, moduleN
         )}
         <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
           <div style={{ fontSize: 9, fontWeight: 600, color: "var(--ink2)", marginBottom: 2, display: "flex", alignItems: "center", gap: 4 }}>
-            Layout Netlist ({displayLayout?.split("\n").length ?? 0} lines)
+            Netlist A ({displayLayout?.split("\n").length ?? 0} lines)
             {dialectBadge(layoutDialect)}
-            <span
-              onClick={() => {
-                if (layoutLocked) {
-                  setLayoutNetlistOverride(displayLayout);
-                  setLayoutLocked(false);
-                } else {
-                  setLayoutNetlistOverride(null);
-                  setLayoutLocked(true);
-                }
-              }}
-              style={{
-                cursor: "pointer", fontSize: 10, opacity: 0.6, marginLeft: "auto",
-                userSelect: "none", padding: "1px 4px", borderRadius: 2,
-                background: layoutLocked ? "transparent" : "var(--l1)",
-              }}
-              title={layoutLocked ? "Unlock to edit (debug)" : "Lock (revert to original)"}
-            >
-              {layoutLocked ? "🔒" : "🔓"}
-            </span>
+            <button type="button" className="btn ghost" style={{ marginLeft: "auto" }}
+              onClick={() => setLayoutNetlistOverride(layoutLocked ? displayLayout ?? "" : null)}>
+              {layoutLocked ? "Edit Netlist A" : "Use extracted netlist"}
+            </button>
           </div>
-          {!layoutLocked && (
-            <div style={{ fontSize: 9, color: "#fd0", marginBottom: 4, lineHeight: 1.4, display: "flex", alignItems: "center", gap: 4 }}>
-              ⚠ Layout was modified — debug use only
-            </div>
-          )}
           {layoutLocked ? (
             <div ref={layoutScrollRef} style={{
               ...textareaBase, flex: 1, overflow: "auto", cursor: "default", padding: "4px 0",
@@ -834,12 +815,13 @@ export default function LVSComparePanel({ dieId, layoutNetlist, dialect, moduleN
             </div>
           ) : (
             <textarea
-              readOnly={false}
+              aria-label="Netlist A"
+              placeholder="Paste any SPICE netlist…"
               value={displayLayout ?? ""}
               onChange={(e) => setLayoutNetlistOverride(e.target.value)}
               style={{
                 ...textareaBase, flex: 1, resize: "none",
-                cursor: "text", border: "1px solid #fd0",
+                cursor: "text",
               }}
               spellCheck={false}
             />
@@ -847,10 +829,15 @@ export default function LVSComparePanel({ dieId, layoutNetlist, dialect, moduleN
         </div>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
           <div style={{ fontSize: 9, fontWeight: 600, color: "var(--ink2)", marginBottom: 2, display: "flex", alignItems: "center", gap: 4 }}>
-            Schematic Netlist
+            Netlist B
             {dialectBadge(schematicDialect)}
+            {engine === "name-based" && deviceToHighlight && (
+              <button type="button" className="btn ghost" style={{ marginLeft: "auto" }} onClick={() => setEditingB((value) => !value)}>
+                {editingB ? "Show highlighted device" : "Edit Netlist B"}
+              </button>
+            )}
           </div>
-          {engine === "name-based" && deviceToHighlight ? (
+          {engine === "name-based" && deviceToHighlight && !editingB ? (
             <div style={{
               ...textareaBase, flex: 1, overflow: "auto", cursor: "default", padding: "4px 0",
               whiteSpace: "pre-wrap", wordBreak: "break-all",
@@ -868,7 +855,8 @@ export default function LVSComparePanel({ dieId, layoutNetlist, dialect, moduleN
             </div>
           ) : (
             <textarea
-              placeholder="Ctrl+V reference SPICE netlist..."
+              aria-label="Netlist B"
+              placeholder="Paste any SPICE netlist…"
               value={schematicNetlist}
               onChange={(e) => setSchematicNetlist(e.target.value)}
               style={{ ...textareaBase, flex: 1, resize: "none" }}
@@ -901,10 +889,10 @@ export default function LVSComparePanel({ dieId, layoutNetlist, dialect, moduleN
             <tr style={{ color: "var(--ink3)", textAlign: "left" }}>
               <th style={{ padding: "2px 6px" }}>Kind</th>
               <th style={{ padding: "2px 6px" }}>Param</th>
-              <th style={{ padding: "2px 6px" }}>Layout</th>
-              <th style={{ padding: "2px 6px", textAlign: "right" }}>L Val</th>
-              <th style={{ padding: "2px 6px" }}>Schematic</th>
-              <th style={{ padding: "2px 6px", textAlign: "right" }}>S Val</th>
+              <th style={{ padding: "2px 6px" }}>Netlist A</th>
+              <th style={{ padding: "2px 6px", textAlign: "right" }}>A Value</th>
+              <th style={{ padding: "2px 6px" }}>Netlist B</th>
+              <th style={{ padding: "2px 6px", textAlign: "right" }}>B Value</th>
               <th style={{ padding: "2px 6px", textAlign: "right" }}>Δ</th>
             </tr>
           </thead>
@@ -1012,7 +1000,7 @@ export default function LVSComparePanel({ dieId, layoutNetlist, dialect, moduleN
               fontSize: 9, fontFamily: "var(--mono)", padding: "1px 6px", borderRadius: 3,
               background: "var(--errBg)", color: "#f55",
             }}>
-              L-only: {p}
+              A-only: {p}
             </span>
           ))}
           {only_in_b_ports.map((p) => (
@@ -1020,7 +1008,7 @@ export default function LVSComparePanel({ dieId, layoutNetlist, dialect, moduleN
               fontSize: 9, fontFamily: "var(--mono)", padding: "1px 6px", borderRadius: 3,
               background: "var(--accentBg)", color: "#48f",
             }}>
-              S-only: {p}
+              B-only: {p}
             </span>
           ))}
         </div>
@@ -1049,14 +1037,14 @@ export default function LVSComparePanel({ dieId, layoutNetlist, dialect, moduleN
             <div key={i} style={{ ...panelBase, borderLeft: `3px solid ${color}` }}>
               <div style={{ fontWeight: 600, color: "var(--ink0)", display: "flex", alignItems: "center", gap: 4 }}>
                 {d.name}
-                {d.collapsedLayout && <span style={{ fontSize: 8, fontWeight: 700, padding: "1px 4px", borderRadius: 2, background: "#f55", color: "#fff" }}>L×{d.collapsedLayout}</span>}
-                {d.collapsedSchematic && <span style={{ fontSize: 8, fontWeight: 700, padding: "1px 4px", borderRadius: 2, background: "#48f", color: "#fff" }}>S×{d.collapsedSchematic}</span>}
+                {d.collapsedLayout && <span style={{ fontSize: 8, fontWeight: 700, padding: "1px 4px", borderRadius: 2, background: "#f55", color: "#fff" }}>A×{d.collapsedLayout}</span>}
+                {d.collapsedSchematic && <span style={{ fontSize: 8, fontWeight: 700, padding: "1px 4px", borderRadius: 2, background: "#48f", color: "#fff" }}>B×{d.collapsedSchematic}</span>}
               </div>
               <table style={{ width: "100%", fontSize: 11, borderCollapse: "collapse", marginTop: 2 }}>
                 <tbody>
-                  <tr><td style={{ color: "#f55", paddingRight: 8, verticalAlign: "top", whiteSpace: "nowrap", width: 16 }}>L</td>
+                   <tr><td style={{ color: "#f55", paddingRight: 8, verticalAlign: "top", whiteSpace: "nowrap", width: 16 }}>A</td>
                     <td style={{ color: "var(--ink2)", wordBreak: "break-all" }}>{d.layoutLine || "—"}</td></tr>
-                  <tr><td style={{ color: "#48f", paddingRight: 8, verticalAlign: "top", whiteSpace: "nowrap", width: 16 }}>S</td>
+                   <tr><td style={{ color: "#48f", paddingRight: 8, verticalAlign: "top", whiteSpace: "nowrap", width: 16 }}>B</td>
                     <td style={{ color: "var(--ink2)", wordBreak: "break-all" }}>{d.schematicLine || "—"}</td></tr>
                 </tbody>
               </table>
@@ -1083,8 +1071,8 @@ export default function LVSComparePanel({ dieId, layoutNetlist, dialect, moduleN
             ⚠ {state.data.json.iterations} refinement iterations (high) — 1-WL may struggle on this graph. Cross-check with name-based engine.
           </div>
         )}
-        {catBlock("Only in Layout", lOnly, "#f55")}
-        {catBlock("Only in Schematic", sOnly, "#48f")}
+        {catBlock("Only in Netlist A", lOnly, "#f55")}
+        {catBlock("Only in Netlist B", sOnly, "#48f")}
         {catBlock("Device Type Mismatch", typeMism, "#f0f", "different model type (e.g. npn vs pnp)")}
         {catBlock("Param Changed", paramOnly, "#fd0", "same topology, different W/L/R/m")}
         {catBlock("Connection Mismatch", connMism, "#f80", "different terminal connections")}
@@ -1248,8 +1236,8 @@ export default function LVSComparePanel({ dieId, layoutNetlist, dialect, moduleN
 
       return (
         <div style={{ display: "grid", gridTemplateColumns: cmpFullWidth ? "1fr 1fr" : `${colW}px ${colW}px`, columnGap: 8 }}>
-          {side("Layout", "#f55", layoutSel, layoutNets, pickLayout, stepLayout)}
-          {side("Schematic", "#48f", schematicSel, schematicNets, pickSchematic, stepSchematic)}
+          {side("Netlist A", "#f55", layoutSel, layoutNets, pickLayout, stepLayout)}
+          {side("Netlist B", "#48f", schematicSel, schematicNets, pickSchematic, stepSchematic)}
           {deviceKeys.map((k, i) => {
             const l = lByKey.get(k);
             const s = sByKey.get(k);
@@ -1266,8 +1254,8 @@ export default function LVSComparePanel({ dieId, layoutNetlist, dialect, moduleN
     };
 
     const subTabs: { id: NetsSubTab; label: string }[] = [
-      { id: "layout", label: `Layout (${layoutNets.length})` },
-      { id: "schematic", label: `Schematic (${schematicNets.length})` },
+      { id: "layout", label: `A (${layoutNets.length})` },
+      { id: "schematic", label: `B (${schematicNets.length})` },
       { id: "compare", label: "Compare" },
     ];
 
@@ -1379,7 +1367,7 @@ export default function LVSComparePanel({ dieId, layoutNetlist, dialect, moduleN
           {classes.map((c, i) => (
             <div key={i} style={{ ...panelBase, borderLeft: `3px solid ${color}`, marginTop: i > 0 ? 1 : 0 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 10, fontWeight: 600, color: "var(--ink3)", marginBottom: 2 }}>
-                L {c.a_count} : S {c.b_count}
+                A {c.a_count} : B {c.b_count}
                 {c.a_count !== c.b_count && <span style={{ fontSize: 9, fontWeight: 700, color, padding: "0 4px", borderRadius: 2, background: color + "22" }}>Δ{c.a_count - c.b_count}</span>}
               </div>
               <table style={{ width: "100%", fontSize: 11, borderCollapse: "collapse" }}>
@@ -1407,7 +1395,7 @@ export default function LVSComparePanel({ dieId, layoutNetlist, dialect, moduleN
     const highIters = state.data.json.iterations > 4;
     return (
       <div style={{ flex: "0 0 auto", margin: "0 10px 8px" }}>
-        <div style={{ ...sectionTitle, fontSize: 12 }}>Unbalanced Devices ({unbalanced.length} classes, L {state.data.json.a_devices} : S {state.data.json.b_devices})</div>
+        <div style={{ ...sectionTitle, fontSize: 12 }}>Unbalanced Devices ({unbalanced.length} classes, A {state.data.json.a_devices} : B {state.data.json.b_devices})</div>
         {highIters && (
           <div style={{ fontSize: 9, color: "#fd0", marginBottom: 6, lineHeight: 1.4 }}>
             ⚠ {state.data.json.iterations} refinement iterations (high) — 1-WL may struggle on this graph.
@@ -1416,10 +1404,10 @@ export default function LVSComparePanel({ dieId, layoutNetlist, dialect, moduleN
         <div style={{ fontSize: 9, color: "var(--ink3)", marginBottom: 6, lineHeight: 1.4 }}>
           vyges-lvs is name-independent — unbalanced classes are color groups, not device-by-device matches.
           Devices that share the same connection signature end up in the same class.
-          L-only / S-only mean no counterpart existed with matching connectivity.
+          A-only / B-only mean no counterpart existed with matching connectivity.
         </div>
-        {renderClass("Only in Layout", lOnly, "#f55")}
-        {renderClass("Only in Schematic", sOnly, "#48f")}
+        {renderClass("Only in Netlist A", lOnly, "#f55")}
+        {renderClass("Only in Netlist B", sOnly, "#48f")}
         {renderClass("Mismatch (same count)", sameCount, "#f80")}
         {renderClass("Count Mismatch", diffCount, "#fd0")}
       </div>
@@ -1429,13 +1417,21 @@ export default function LVSComparePanel({ dieId, layoutNetlist, dialect, moduleN
   const renderReportInline = () => {
     if (state.phase !== "done" || !state.data.report) return null;
     const engName = ENGINE_LABELS[state.data.engine] ?? state.data.engine;
+    const report = state.data.engine === "name-based"
+      ? state.data.report
+          .replace(/^(\s*)NAME-BASED LVS REPORT$/m, "$1NAME-BASED N2N REPORT")
+          .replace(/^([ \t]*)Layout([ \t]+)Source$/m, "$1     A$2     B")
+          .replace(/^([ \t]*)(L|S)(?=[: -])/gm, (_line, indent: string, side: string) => `${indent}${side === "L" ? "A" : "B"}`)
+          .replace(/^([ \t]*(?:Devices:|Nets:)[ \t]+)L (\d+)([ \t]+)S (?=\d)/gm, "$1A $2$3B ")
+          .replace(/^([ \t]*A \d+ connections[ \t]+)S (?=\d)/gm, "$1B ")
+      : state.data.report;
 
     return (
       <div style={{ margin: "0 0 8px", display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: 0 }}>
         <div style={sectionTitle}>{engName} report</div>
         <textarea
           readOnly
-          value={state.data.report}
+          value={report}
           style={{ ...textareaBase, flex: 1, cursor: "default", whiteSpace: "pre", fontFamily: "var(--mono)", fontSize: 11 }}
           spellCheck={false}
         />
@@ -1506,7 +1502,7 @@ export default function LVSComparePanel({ dieId, layoutNetlist, dialect, moduleN
   // ── Render ────────────────────────────────────────────────
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: 0, background: "var(--card)" }}>
+    <div aria-label="N2N — Netlist-to-Netlist Comparison" style={{ display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: 0, background: "var(--card)" }}>
       {renderSummary()}
 
       <div ref={splitRef} style={{ flex: "1 1 auto", minHeight: 0, display: "flex", flexDirection: "column" }}>
@@ -1556,7 +1552,7 @@ export default function LVSComparePanel({ dieId, layoutNetlist, dialect, moduleN
 
         {state.phase === "idle" && !running && (
           <div className="m" style={{ padding: 20, fontSize: 11, color: "var(--ink3)", textAlign: "center" }}>
-            Paste a reference netlist above and press Compare.
+            Enter two netlists and press Compare. Netlist A starts with the extracted netlist.
           </div>
         )}
         </div>

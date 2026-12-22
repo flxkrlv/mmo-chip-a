@@ -32,6 +32,27 @@ const MAX_TILES = 384;
 const MAX_REGIONS = 256;
 /** Coarser levels (already cached) drawn under the target while it loads. */
 const STANDIN_LEVELS = 3;
+const MAX_PREVIEW_REQUESTS = 2;
+const previewWaiters = new Set<() => void>();
+let previewRequests = 0;
+
+export interface RegionPyramid {
+  key: string;
+  levels: DieMetadata["levels"];
+  tileSize: number;
+  tileFormat: DieMetadata["tileFormat"];
+  tileUrl: (z: number, x: number, y: number) => string;
+}
+
+export function diePyramid(die: DieMetadata): RegionPyramid {
+  return {
+    key: `die:${die.id}`,
+    levels: die.levels,
+    tileSize: die.tileSize,
+    tileFormat: die.tileFormat,
+    tileUrl: (z, x, y) => `/api/dies/${encodeURIComponent(die.id)}/tiles/${z}/${x}/${y}`
+  };
+}
 
 interface TileEntry {
   /** HTMLImageElement (jpg/png tiles) or ImageBitmap/canvas (qoi tiles). */
@@ -51,7 +72,7 @@ let useCounter = 0;
 
 /** Coarsest level whose pixels are no bigger than a display pixel, given
  *  `pxPerDiePx` display pixels per die pixel (the die viewer's rule). */
-export function levelForScale(die: DieMetadata, pxPerDiePx: number): number {
+export function levelForScale(die: Pick<DieMetadata, "levels">, pxPerDiePx: number): number {
   const maxScale = 1 / Math.max(pxPerDiePx, 1e-6);
   for (let z = 0; z < die.levels.length; z++) {
     if (die.levels[z].scale <= maxScale) return z;
@@ -71,8 +92,25 @@ export function dieRegion(
   pxPerDiePx: number,
   onLoad: () => void
 ): DieRegion | null {
-  const z = levelForScale(die, pxPerDiePx);
-  const level = die.levels[z];
+  return imageRegion(diePyramid(die), want, pxPerDiePx, onLoad);
+}
+
+/** Reuse the same tile cache for other photo pyramids. A preview owns one
+ * scratch canvas and never adds every transient pan position to the LRU. */
+export function imageRegion(
+  source: RegionPyramid,
+  want: Rect,
+  pxPerDiePx: number,
+  onLoad: () => void,
+  previewCanvas?: HTMLCanvasElement
+): DieRegion | null {
+  let z = levelForScale(source, pxPerDiePx);
+  if (previewCanvas) {
+    // At very low zoom even the desired level can cover many screen pixels
+    // when the stored pyramid starts finer than the preview's backing store.
+    while (z > 0 && Math.max(want.width, want.height) / source.levels[z].scale > 1024) z--;
+  }
+  const level = source.levels[z];
   if (!level) return null;
   const s = level.scale;
   // Level-pixel rect covering `want`, clamped to the level.
@@ -84,7 +122,8 @@ export function dieRegion(
   const w = lx1 - lx0;
   const h = ly1 - ly0;
 
-  const key = `${die.id}|${z}|${lx0},${ly0},${w}x${h}`;
+  if (previewCanvas && (w > 1024 || h > 1024)) return null;
+  const key = `${source.key}|${z}|${lx0},${ly0},${w}x${h}`;
   const cached = regions.get(key);
   if (cached?.complete) {
     regions.delete(key); // refresh LRU position
@@ -92,28 +131,28 @@ export function dieRegion(
     return cached;
   }
 
-  const canvas = cached?.canvas ?? document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
+  const canvas = previewCanvas ?? cached?.canvas ?? document.createElement("canvas");
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   ctx.clearRect(0, 0, w, h);
 
   let complete = true;
   for (let lz = Math.max(0, z - STANDIN_LEVELS); lz <= z; lz++) {
-    const lv = die.levels[lz];
+    const lv = source.levels[lz];
     // Target-level pixels per pixel of this level.
     const f = lv.scale / s;
-    const span = die.tileSize * lv.scale; // die px per tile
+    const span = source.tileSize * lv.scale; // source px per tile
     const tx0 = Math.max(0, Math.floor((lx0 * s) / span));
     const ty0 = Math.max(0, Math.floor((ly0 * s) / span));
     const tx1 = Math.min(lv.columns - 1, Math.floor((lx1 * s - 1e-6) / span));
     const ty1 = Math.min(lv.rows - 1, Math.floor((ly1 * s - 1e-6) / span));
     for (let ty = ty0; ty <= ty1; ty++) {
       for (let tx = tx0; tx <= tx1; tx++) {
-        const url = `/api/dies/${die.id}/tiles/${lz}/${tx}/${ty}`;
+        const url = source.tileUrl(lv.z, tx, ty);
         const entry = lz === z
-          ? requestTile(url, onLoad, die.tileFormat === "qoi")
+          ? requestTile(url, onLoad, source.tileFormat === "qoi", !!previewCanvas)
           : tiles.get(url);
         if (!entry || !entry.settled) {
           if (lz === z) complete = false;
@@ -123,8 +162,8 @@ export function dieRegion(
         if (entry.failed || !entry.image) continue;
         ctx.drawImage(
           entry.image,
-          tx * die.tileSize * f - lx0,
-          ty * die.tileSize * f - ly0,
+          tx * source.tileSize * f - lx0,
+          ty * source.tileSize * f - ly0,
           entry.width * f,
           entry.height * f
         );
@@ -137,15 +176,28 @@ export function dieRegion(
     rect: { x: lx0 * s, y: ly0 * s, width: w * s, height: h * s },
     complete
   };
-  regions.delete(key);
-  regions.set(key, region);
+  if (!previewCanvas) {
+    regions.delete(key);
+    regions.set(key, region);
+  }
   evict();
   return region;
 }
 
-function requestTile(url: string, onLoad: () => void, qoi: boolean): TileEntry {
+/** Discard callbacks from a previous viewport or an unmounted preview. */
+export function forgetRegionListener(onLoad: () => void): void {
+  previewWaiters.delete(onLoad);
+  for (const tile of tiles.values()) tile.waiters.delete(onLoad);
+}
+
+function requestTile(url: string, onLoad: () => void, qoi: boolean, preview: boolean): TileEntry | undefined {
   let entry = tiles.get(url);
   if (!entry) {
+    if (preview && previewRequests >= MAX_PREVIEW_REQUESTS) {
+      previewWaiters.add(onLoad);
+      return;
+    }
+    if (preview) previewRequests++;
     const created: TileEntry = {
       image: null,
       width: 0,
@@ -160,6 +212,11 @@ function requestTile(url: string, onLoad: () => void, qoi: boolean): TileEntry {
       created.failed = failed;
       const waiters = [...created.waiters];
       created.waiters.clear();
+      if (preview) {
+        previewRequests--;
+        for (const waiter of previewWaiters) waiters.push(waiter);
+        previewWaiters.clear();
+      }
       for (const w of waiters) w();
     };
     if (qoi) {
@@ -176,6 +233,7 @@ function requestTile(url: string, onLoad: () => void, qoi: boolean): TileEntry {
     } else {
       const image = new Image();
       image.decoding = "async";
+      if (preview) image.fetchPriority = "low";
       created.image = image;
       image.addEventListener("load", () => {
         created.width = image.naturalWidth;
