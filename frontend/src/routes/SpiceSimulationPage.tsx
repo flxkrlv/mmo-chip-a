@@ -38,6 +38,8 @@ import { useSession } from "../state/session";
 import { usePreferences } from "../state/preferences";
 import { DEFAULT_CAP_DENSITY } from "../lib/export/capacitorDefaults";
 import { useAnalogNetlist, loadSpiceConfig } from "../api/analogNetlist";
+import { isAltGraph, isImeComposing } from "../lib/keyboard";
+import { eventKey } from "../lib/hotkeys";
 import type { SpiceConfig, SpiceDialect } from "shared";
 
 const DEFAULT_MODEL_FILE = `* ── Custom Models ──
@@ -338,8 +340,10 @@ function SpiceSimulator({ dieId }: { dieId: string }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); runSimulation(); }
-      if ((e.metaKey || e.ctrlKey) && e.key === ",") { e.preventDefault(); setSettingsOpen((v) => !v); }
+      if (isImeComposing(e) || isAltGraph(e)) return;
+      const ctrl = e.metaKey || e.ctrlKey;
+      if (ctrl && !e.altKey && eventKey(e) === "Enter") { e.preventDefault(); runSimulation(); }
+      if (ctrl && !e.altKey && eventKey(e) === ",") { e.preventDefault(); setSettingsOpen((v) => !v); }
     };
     const onToggleSettings = () => setSettingsOpen((v) => !v);
     window.addEventListener("keydown", onKey);

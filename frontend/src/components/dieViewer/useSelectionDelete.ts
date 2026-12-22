@@ -5,7 +5,7 @@ import {
   type ActionDispatcher,
   type AnnotationAction
 } from "../../api/actions";
-import { isTypingTarget } from "../../lib/keyboard";
+import { shouldIgnoreShortcut } from "../../lib/keyboard";
 import {
   deleteSelection,
   parseNetPartId,
@@ -173,7 +173,7 @@ export function useSelectionDelete(opts: {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Delete" && e.key !== "Backspace") return;
-      if (isTypingTarget(e.target)) return;
+      if (shouldIgnoreShortcut(e)) return;
       if (useDieViewerStore.getState().selectedIds.size === 0) return;
       e.preventDefault();
       deleteSelectionNow();

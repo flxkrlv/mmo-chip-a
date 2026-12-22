@@ -22,8 +22,8 @@ import { PinListPanel } from "../components/ic-package/PinListPanel";
 import { DieTransformPanel } from "../components/ic-package/DieTransformPanel";
 import { IcPackageCanvas } from "../components/ic-package/IcPackageCanvas";
 import { ShortcutsPanel } from "../components/dieViewer/ShortcutsPanel";
-import { PIN_PLANNER_HOTKEYS } from "../lib/hotkeys";
-import { isTypingTarget } from "../lib/keyboard";
+import { shouldIgnoreShortcut } from "../lib/keyboard";
+import { PIN_PLANNER_HOTKEYS, eventKey, isHelpShortcut } from "../lib/hotkeys";
 import { useToast } from "../components/Toast";
 
 export function IcPackagePage() {
@@ -244,19 +244,15 @@ function IcPackageView({ dieId }: { dieId: string }) {
   //   S pan · T text (name) · W bond · Ctrl+/ or ? → help panel
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (isTypingTarget(e.target)) return;
+      if (shouldIgnoreShortcut(e)) return;
       const meta = e.metaKey || e.ctrlKey;
-      if (meta && e.key === "/") {
+      if (isHelpShortcut(e)) {
         e.preventDefault();
         setShortcutsOpen((v) => !v);
         return;
       }
-      if (e.key === "?" && !meta && !e.altKey) {
-        setShortcutsOpen((v) => !v);
-        return;
-      }
       if (meta || e.altKey) return;
-      const nextTool = PIN_PLANNER_HOTKEYS[e.key.toLowerCase()];
+      const nextTool = PIN_PLANNER_HOTKEYS[eventKey(e)];
       if (nextTool) setTool(nextTool);
     };
     const onToggle = () => setShortcutsOpen((v) => !v);

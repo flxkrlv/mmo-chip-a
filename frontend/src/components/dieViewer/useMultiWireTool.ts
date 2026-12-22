@@ -4,7 +4,7 @@ import type { ActionDispatcher, AnnotationAction } from "../../api/actions";
 import { distancePointToSegment, type Point } from "../../lib/geometry";
 import { constrainPoint } from "../../lib/angleConstraint";
 import { currentAngleMode } from "../../state/angleMode";
-import { isTypingTarget } from "../../lib/keyboard";
+import { shouldIgnoreShortcut } from "../../lib/keyboard";
 import type { DrawAnchor } from "../../lib/netGraph";
 import { useDieViewerStore, type ToolKind } from "../../state/dieViewer";
 import { useSession, DEFAULT_METAL_STACK } from "../../state/session";
@@ -565,7 +565,7 @@ export function useMultiWireTool(opts: {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (useDieViewerStore.getState().activeTool !== "multiWire") return;
-      if (isTypingTarget(e.target)) return;
+      if (shouldIgnoreShortcut(e)) return;
       if (e.key === "Enter") {
         e.preventDefault();
         if (draftRef.current.phase === 1) enterPhase2();

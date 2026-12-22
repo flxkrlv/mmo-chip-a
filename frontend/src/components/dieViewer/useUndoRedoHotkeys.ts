@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import type { ActionDispatcher } from "../../api/actions";
-import { isTypingTarget } from "../../lib/keyboard";
+import { eventKey } from "../../lib/hotkeys";
+import { shouldIgnoreShortcut } from "../../lib/keyboard";
 import { useDieViewerStore } from "../../state/dieViewer";
 
 /**
@@ -14,9 +15,9 @@ import { useDieViewerStore } from "../../state/dieViewer";
 export function useUndoRedoHotkeys(dispatcher: ActionDispatcher): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey)) return;
-      if (e.key !== "z" && e.key !== "Z") return;
-      if (isTypingTarget(e.target)) return; // let inputs do native text undo
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      if (eventKey(e) !== "z") return;
+      if (shouldIgnoreShortcut(e)) return; // native text undo in inputs, dialogs stay local
       e.preventDefault();
       const override = useDieViewerStore.getState().undoOverride;
       if (override) {

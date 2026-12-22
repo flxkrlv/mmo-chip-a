@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Point } from "../../lib/geometry";
-import { isTypingTarget } from "../../lib/keyboard";
+import { shouldIgnoreShortcut } from "../../lib/keyboard";
 import { useDieViewerStore, type ToolKind } from "../../state/dieViewer";
 import { uuid } from "../../lib/uuid";
 import type { ActionDispatcher } from "../../api/actions";
@@ -101,7 +101,7 @@ export function useTraceRegionPolyTool(opts: {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (useDieViewerStore.getState().activeTool !== "traceRegionPoly") return;
-      if (isTypingTarget(e.target)) return;
+      if (shouldIgnoreShortcut(e)) return;
       if (e.key === "Enter") {
         e.preventDefault();
         commit();

@@ -13,7 +13,7 @@ import {
 } from "shared/analogLib";
 import type { ActionDispatcher, AnnotationAction } from "../../api/actions";
 import { pointInRect, type Point } from "../../lib/geometry";
-import { isTypingTarget } from "../../lib/keyboard";
+import { shouldIgnoreShortcut } from "../../lib/keyboard";
 import { createLiveValue, type LiveValue } from "../../lib/liveValue";
 import { cellInstanceScale } from "../../lib/cellFootprint";
 import { orientOnDie, type DieOrientOp, type Orient } from "../../lib/mergeCells";
@@ -426,7 +426,7 @@ export function useAnalogCellTool({
   useEffect(() => {
     if (activeTool !== "analogCell") return;
     const onKey = (e: KeyboardEvent) => {
-      if (isTypingTarget(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (shouldIgnoreShortcut(e) || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "Enter" && draftLive.get()) {
         e.preventDefault();
         void accept();

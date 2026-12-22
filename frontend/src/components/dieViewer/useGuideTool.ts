@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Guide } from "shared";
 import type { ActionDispatcher } from "../../api/actions";
 import type { Point } from "../../lib/geometry";
-import { isTypingTarget } from "../../lib/keyboard";
+import { shouldIgnoreShortcut } from "../../lib/keyboard";
 import { useDieViewerStore, type ToolKind } from "../../state/dieViewer";
 import { uuid } from "../../lib/uuid";
 
@@ -102,7 +102,7 @@ export function useGuideTool(opts: {
     const onKey = (e: KeyboardEvent) => {
       const t = useDieViewerStore.getState().activeTool;
       if (t !== "cellGuideLine" && t !== "cellGuideSeg") return;
-      if (isTypingTarget(e.target)) return;
+      if (shouldIgnoreShortcut(e)) return;
       if (e.key === "Escape") {
         e.preventDefault();
         cancel();

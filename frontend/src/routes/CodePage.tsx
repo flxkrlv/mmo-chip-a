@@ -14,7 +14,8 @@ import { useAnnotationsWebSocket } from "../api/annotationsWebSocket";
 import { useSession } from "../state/session";
 import { useDieCode } from "../api/codeGen";
 import { Ic } from "../icons";
-import { isTypingTarget } from "../lib/keyboard";
+import { isAltGraph, isImeComposing } from "../lib/keyboard";
+import { eventKey } from "../lib/hotkeys";
 
 /**
  * Code phase entry. Resolves the active die (URL → session) and hands off to
@@ -94,8 +95,9 @@ function Code({ dieId }: { dieId: string }) {
   // ── Global Cmd/Ctrl+F → focus search ─────────────────────────────
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (isImeComposing(e) || isAltGraph(e)) return;
       const meta = e.metaKey || e.ctrlKey;
-      if (meta && e.key.toLowerCase() === "f") {
+      if (meta && !e.altKey && !e.shiftKey && eventKey(e) === "f") {
         e.preventDefault();
         searchRef.current?.focus();
         searchRef.current?.select();
@@ -542,7 +544,4 @@ function sanitizeModuleName(name: string): string {
   return /^[0-9]/.test(s) ? `_${s}` : s;
 }
 
-// `isTypingTarget` is imported for parity with sibling pages; the page-level
-// hotkey here (⌘F) is fine inside text inputs, so we don't gate on it. Keep
-// the import in case future shortcuts (Esc to close panels, etc.) need it.
-void isTypingTarget;
+// The page-level Ctrl/Cmd+F hotkey also works from text inputs, so it is

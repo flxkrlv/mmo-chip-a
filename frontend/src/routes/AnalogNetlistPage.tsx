@@ -42,8 +42,8 @@ import {
 import { renameDeviceInstance, validateDeviceName } from "../api/dieWideAnalog";
 import { setActiveProject, flushProjectDeviceNames } from "../state/analogDeviceNames";
 import { loadClipper } from "../lib/extraction";
-import { ANALOG_NETLIST_HOTKEYS, ANALOG_NETLIST_ALT_HOTKEYS } from "../lib/hotkeys";
-import { isTypingTarget } from "../lib/keyboard";
+import { ANALOG_NETLIST_HOTKEYS, ANALOG_NETLIST_ALT_HOTKEYS, eventKey } from "../lib/hotkeys";
+import { isAltGraph, isImeComposing, shouldIgnoreShortcut } from "../lib/keyboard";
 
 import { Ic } from "../icons";
 import { exportLayout, renderLayoutCsv } from "../lib/export/layoutExport";
@@ -266,7 +266,13 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
       else dialog?.showModal();
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "," && (event.ctrlKey || event.metaKey)) {
+      if (isImeComposing(event) || isAltGraph(event)) return;
+      if (
+        eventKey(event) === "," &&
+        (event.ctrlKey || event.metaKey) &&
+        !event.altKey &&
+        !event.shiftKey
+      ) {
         event.preventDefault();
         toggleSettings();
       }
@@ -482,12 +488,13 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
   //   Alt+3   — Schematic view
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (shouldIgnoreShortcut(e)) return;
       if (e.metaKey || e.ctrlKey) return;
-      if (isTypingTarget(e.target)) return;
+      const key = eventKey(e);
 
       // Alt+1/2/3 view switch
       if (e.altKey) {
-        const altAction = ANALOG_NETLIST_ALT_HOTKEYS[e.key];
+        const altAction = ANALOG_NETLIST_ALT_HOTKEYS[key];
         if (altAction) {
           e.preventDefault();
           const views: Record<string, RightView> = {
@@ -500,9 +507,10 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
           setRightView(views[altAction] ?? "schematic");
           return;
         }
+        return; // unbound Alt combos belong to the browser
       }
 
-      const action = ANALOG_NETLIST_HOTKEYS[e.key];
+      const action = ANALOG_NETLIST_HOTKEYS[key];
       switch (action) {
         case "toggleGraph":
           e.preventDefault();

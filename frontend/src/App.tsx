@@ -9,7 +9,8 @@ import { AnalogNetlistPage } from "./routes/AnalogNetlistPage";
 import { IcPackagePage } from "./routes/IcPackagePage";
 import { SpiceSimulationPage } from "./routes/SpiceSimulationPage";
 import { LoginPage } from "./routes/LoginPage";
-import { NAV_HOTKEYS } from "./lib/hotkeys";
+import { eventKey, NAV_HOTKEYS } from "./lib/hotkeys";
+import { shouldIgnoreShortcut } from "./lib/keyboard";
 import { useAuth } from "./state/auth";
 import { useSession } from "./state/session";
 import { verify, checkAuthStatus } from "./api/auth";
@@ -47,17 +48,13 @@ function NavigationHotkeys() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // Ignore if user is typing in an input
-      const tag = (e.target as Element)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      // Ignore typing, IME composition, AltGr and open dialogs.
+      if (shouldIgnoreShortcut(e)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
       // Navigation: Shift+1..5 (bare digits reserved for metal layer switching)
       if (e.shiftKey) {
-        const DIGIT_IDX: Record<string, number> = {
-          Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5,
-        };
-        const idx = DIGIT_IDX[e.code];
+        const idx = NAV_HOTKEYS[eventKey(e)];
         if (idx != null) {
           e.preventDefault();
           navigate(tabTarget(idx, dieIdRef.current));

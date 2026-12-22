@@ -15,6 +15,8 @@
 
 import { useEffect } from "react";
 import { useOverlayLayers } from "../state/overlayLayers";
+import { eventKey } from "./hotkeys";
+import { shouldIgnoreShortcut } from "./keyboard";
 
 export function useOverlayHotkeys(
   onToggleBaseImage?: () => void,
@@ -26,21 +28,21 @@ export function useOverlayHotkeys(
   useEffect(() => {
     let spaceHeld = false;
     const onKeyDown = (e: KeyboardEvent) => {
-      // Don't fire when the user is typing in an input.
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      // Don't fire when the user is typing, composing or a dialog is open.
+      if (shouldIgnoreShortcut(e)) return;
       if (e.code === "Space") {
         spaceHeld = true;
         return;
       }
 
+      const key = eventKey(e);
       const layers = useOverlayLayers.getState().layers;
       const ctrl = e.ctrlKey || e.metaKey;
       const shift = e.shiftKey;
       const space = spaceHeld;
 
       // Space+B → toggle base image
-      if (space && !ctrl && !shift && !e.altKey && e.key.toLowerCase() === "b") {
+      if (space && !ctrl && !shift && !e.altKey && key === "b") {
         e.preventDefault();
         if (onToggleBaseImage) onToggleBaseImage();
         else useOverlayLayers.getState().toggleBaseImage();
@@ -50,7 +52,7 @@ export function useOverlayHotkeys(
       // Space+C / N / H / M → toggle cell / net / floorplan / comment visibility.
       if (space && !ctrl && !shift && !e.altKey && toggleKindVisibility) {
         const kind = ({ c: "cell", n: "net", h: "floorplan", m: "comment" } as const)[
-          e.key.toLowerCase() as "c" | "n" | "h" | "m"
+          key as "c" | "n" | "h" | "m"
         ];
         if (kind) {
           e.preventDefault();
@@ -61,12 +63,11 @@ export function useOverlayHotkeys(
 
       // Space+1..8 → show only layer N, hide all others; repeat when it is the
       // only visible layer to hide it.
-      if (space && !ctrl && !shift && !e.altKey && e.code >= "Digit1" && e.code <= "Digit8") {
+      if (space && !ctrl && !shift && !e.altKey && key >= "1" && key <= "8") {
         e.preventDefault();
-        const digits = ["Digit1","Digit2","Digit3","Digit4","Digit5","Digit6","Digit7","Digit8"];
-        const idx = digits.indexOf(e.code);
+        const idx = Number(key) - 1;
         const { layers } = useOverlayLayers.getState();
-        if (idx >= layers.length) return;
+        if (idx < 0 || idx >= layers.length) return;
         const targetAlreadySolo = !layers[idx].hidden &&
           layers.every((layer, layerIdx) => layerIdx === idx || layer.hidden);
         for (let i = 0; i < layers.length; i++) {
@@ -79,7 +80,7 @@ export function useOverlayHotkeys(
       }
 
       // ] → show only the next overlay (N+1), hide all others
-      if (e.key === "]" && !ctrl && !space && !shift && !e.altKey) {
+      if (key === "]" && !ctrl && !space && !shift && !e.altKey) {
         e.preventDefault();
         const { layers } = useOverlayLayers.getState();
         if (layers.length === 0) return;
@@ -98,7 +99,7 @@ export function useOverlayHotkeys(
       }
 
       // [ → show only the previous overlay (N-1), hide all others
-      if (e.key === "[" && !ctrl && !space && !shift && !e.altKey) {
+      if (key === "[" && !ctrl && !space && !shift && !e.altKey) {
         e.preventDefault();
         const { layers } = useOverlayLayers.getState();
         if (layers.length === 0) return;

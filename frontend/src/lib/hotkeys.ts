@@ -6,6 +6,98 @@
  * for undo/redo).
  */
 
+import { isAltGraph, type ShortcutEventLike } from "./keyboard";
+
+// ── Layout-independent key ────────────────────────────────────
+
+/**
+ * Physical-key lookup: with a Russian (or any non-Latin) layout `e.key` is
+ * "я"/"с"/"в", so Ctrl+Z / Ctrl+C / tool letters silently stop working.
+ * `e.code` stays `KeyZ`/`KeyC`/`Slash`/… on every layout, so normalise
+ * letters, digits and punctuation through it and fall back to `e.key` when
+ * `code` is absent. The returned key is the unshifted base form; callers
+ * inspect ctrlKey/metaKey/shiftKey/altKey for the actual chord.
+ */
+export interface KeyEventLike {
+  code?: string;
+  key?: string;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+  shiftKey?: boolean;
+  altKey?: boolean;
+}
+
+const CODE_TO_KEY: Record<string, string> = (() => {
+  const map: Record<string, string> = {};
+  for (const letter of "abcdefghijklmnopqrstuvwxyz") {
+    map[`Key${letter.toUpperCase()}`] = letter;
+  }
+  for (let digit = 0; digit <= 9; digit += 1) {
+    map[`Digit${digit}`] = String(digit);
+    map[`Numpad${digit}`] = String(digit);
+  }
+  Object.assign(map, {
+    Slash: "/",
+    Comma: ",",
+    Period: ".",
+    Minus: "-",
+    Equal: "=",
+    BracketLeft: "[",
+    BracketRight: "]",
+    Backquote: "`",
+    Semicolon: ";",
+    Quote: "'",
+    Backslash: "\\",
+    NumpadAdd: "=",
+    NumpadSubtract: "-",
+    NumpadDecimal: ".",
+    NumpadDivide: "/",
+  });
+  return map;
+})();
+
+const SHIFTED_TO_BASE: Record<string, string> = {
+  "?": "/",
+  "+": "=",
+  "{": "[",
+  "}": "]",
+  "_": "-",
+  ":": ";",
+  '"': "'",
+  "~": "`",
+  "<": ",",
+  ">": ".",
+  "|": "\\",
+  "!": "1",
+  "@": "2",
+  "#": "3",
+  "$": "4",
+  "%": "5",
+  "^": "6",
+  "&": "7",
+  "*": "8",
+  "(": "9",
+  ")": "0",
+};
+
+export function eventKey(event: KeyEventLike): string {
+  const fromCode = event.code ? CODE_TO_KEY[event.code] : undefined;
+  if (fromCode) return fromCode;
+  const raw = event.key ?? "";
+  if (raw.length === 1) {
+    const lower = raw.toLowerCase();
+    return SHIFTED_TO_BASE[lower] ?? lower;
+  }
+  return raw;
+}
+
+/** Ctrl+/ (no Shift) or bare ? toggles the shortcuts help panel. */
+export function isHelpShortcut(event: KeyEventLike): boolean {
+  if (eventKey(event) !== "/" || event.altKey) return false;
+  const ctrl = !!(event.metaKey || event.ctrlKey);
+  return ctrl ? !event.shiftKey : !!event.shiftKey;
+}
+
 // ── Die Viewer hotkeys ────────────────────────────────────────
 
 export type DieViewerToolId =
@@ -188,6 +280,20 @@ export const DIE_VIEWER_MOD_HOTKEYS: Record<string, {
   "k": { ctrl: false, shift: true, action: "deleteAllRulers" },
   "K": { ctrl: false, shift: true, action: "deleteAllRulers" },
 };
+
+/** Resolve a physical key + modifier chord against DIE_VIEWER_MOD_HOTKEYS. */
+export function resolveDieViewerModHotkey(
+  event: KeyEventLike & Pick<ShortcutEventLike, "getModifierState">,
+): DieViewerModAction | undefined {
+  if (isAltGraph(event) || event.altKey) return undefined;
+  const key = eventKey(event);
+  const def =
+    DIE_VIEWER_MOD_HOTKEYS[key] ?? DIE_VIEWER_MOD_HOTKEYS[key.toUpperCase()];
+  if (!def) return undefined;
+  const ctrl = !!(event.metaKey || event.ctrlKey);
+  if (def.ctrl !== ctrl || def.shift !== !!event.shiftKey) return undefined;
+  return def.action;
+}
 
 // ── Tooltip helpers ─────────────────────────────────────────────
 

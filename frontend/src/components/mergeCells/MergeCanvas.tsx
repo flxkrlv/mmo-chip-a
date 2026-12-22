@@ -18,6 +18,7 @@ import type { TileBounds } from "../../renderer/types";
 import { orientOf, type Orient } from "../../lib/mergeCells";
 import { cellFootprint } from "../../lib/cellDetection";
 import { dieToTypeMatrix } from "../../lib/cellFootprint";
+import { shouldIgnoreShortcut } from "../../lib/keyboard";
 import { drawCellCrop, drawWarped } from "../../lib/cellCrop";
 import {
   addWarpLine,
@@ -460,16 +461,19 @@ export const MergeCanvas = forwardRef<MergeCanvasHandle, Props>(function MergeCa
   // ── Keyboard (space = pan modifier) ─────────────────────────────────
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.code === "Space") spaceRef.current = true;
+      if (e.code === "Space" && !shouldIgnoreShortcut(e)) spaceRef.current = true;
     };
     const up = (e: KeyboardEvent) => {
       if (e.code === "Space") spaceRef.current = false;
     };
+    const onBlur = () => { spaceRef.current = false; };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
+    window.addEventListener("blur", onBlur);
     return () => {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", onBlur);
     };
   }, []);
 

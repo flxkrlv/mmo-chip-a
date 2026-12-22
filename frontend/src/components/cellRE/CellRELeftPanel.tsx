@@ -3,6 +3,7 @@ import type { Cell, CellType, DieAnnotations, LayerType } from "shared";
 import { TreeRow, TreeSep } from "../tree/TreeRow";
 import { OtherDieBadge } from "../cellLibrary/OtherDieBadge";
 import type { ForeignType, RemoteInstance } from "../../lib/cellLibrary";
+import { shouldIgnoreShortcut } from "../../lib/keyboard";
 import { Ic } from "../../icons";
 import {
   selectReLayerSelectable,
@@ -177,9 +178,7 @@ export function CellRELeftPanel({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // Only steer if the focus is on this tree (or no actionable focus).
-      const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable))
-        return;
+      if (shouldIgnoreShortcut(e)) return;
       // The tree-aware arrow handling only kicks in while the tree itself
       // (or a child) is focused; otherwise the canvas / page owns the keys.
       if (!treeRef.current || !treeRef.current.contains(document.activeElement)) return;

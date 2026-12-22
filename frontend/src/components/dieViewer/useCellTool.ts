@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import type { Cell, CellType, DieAnnotations } from "shared";
 import type { ActionDispatcher } from "../../api/actions";
 import { normalizeRect, type Rect } from "../../lib/geometry";
-import { isTypingTarget } from "../../lib/keyboard";
+import { shouldIgnoreShortcut } from "../../lib/keyboard";
 import type { LiveValue } from "../../lib/liveValue";
 import type { AnnotationHit } from "../../renderer/layers/AnnotationLayer";
 import { useDieViewerStore, type ToolKind } from "../../state/dieViewer";
@@ -122,7 +122,7 @@ export function useCellTool(opts: {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (useDieViewerStore.getState().activeTool !== "addCell") return;
-      if (isTypingTarget(e.target)) return;
+      if (shouldIgnoreShortcut(e)) return;
       if (e.key === "Enter") {
         if (!cellRectLive.get()) return;
         e.preventDefault();

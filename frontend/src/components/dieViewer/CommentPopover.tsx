@@ -2,6 +2,8 @@ import { useCallback, useState, type KeyboardEvent } from "react";
 import { MCP_AUTHOR_ID, type CommentAnnotation, type CommentImage, type CommentReply } from "shared";
 import { Ic } from "../../icons";
 import { useAuth } from "../../state/auth";
+import { eventKey } from "../../lib/hotkeys";
+import { isImeComposing } from "../../lib/keyboard";
 
 interface Props {
   /** Die the comment belongs to (attached image URLs). */
@@ -126,7 +128,8 @@ export function CommentPopover({ dieId, comment, onClose, onCreate, onReply, onE
   // Inputs keep native text undo; once empty (e.g. right after sending a
   // reply) ⌘Z / ⌘⇧Z go to the die's undo stack instead.
   const undoKeys = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (!(e.metaKey || e.ctrlKey) || (e.key !== "z" && e.key !== "Z")) return;
+    if (isImeComposing(e) || e.altKey) return;
+    if (!(e.metaKey || e.ctrlKey) || eventKey(e) !== "z") return;
     if (e.currentTarget.value !== "") return;
     e.preventDefault();
     e.stopPropagation();

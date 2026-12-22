@@ -37,8 +37,8 @@ import { useSession } from "../state/session";
 import { useCellREStore, TOOL_LAYERS } from "../state/cellRE";
 import { usePreferences } from "../state/preferences";
 import { fitRectViewport } from "../renderer/TiledCanvas";
-import { isTypingTarget } from "../lib/keyboard";
-import { CELL_RE_HOTKEYS } from "../lib/hotkeys";
+import { shouldIgnoreShortcut } from "../lib/keyboard";
+import { CELL_RE_HOTKEYS, eventKey, isHelpShortcut } from "../lib/hotkeys";
 import { ShortcutsPanel } from "../components/dieViewer/ShortcutsPanel";
 import { useOverlayHotkeys } from "../lib/useOverlayHotkeys";
 import { topVisibleOverlaySourceId, useOverlayLayers } from "../state/overlayLayers";
@@ -716,33 +716,34 @@ function RE({ dieId }: { dieId: string }) {
   //   ⌘C / ⌘V — copy / paste selected shapes (cross-cell-type supported)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (isTypingTarget(e.target)) return;
+      if (shouldIgnoreShortcut(e)) return;
+      const key = eventKey(e);
       const meta = e.metaKey || e.ctrlKey;
-      if (meta && e.key.toLowerCase() === "z") {
+      if (meta && !e.altKey && key === "z") {
         e.preventDefault();
         if (e.shiftKey) void dispatcher.redo();
         else void dispatcher.undo();
         return;
       }
-      if (meta && e.key.toLowerCase() === "c") {
+      if (meta && !e.altKey && key === "c") {
         e.preventDefault();
         doCopy();
         return;
       }
-      if (meta && e.key.toLowerCase() === "v") {
+      if (meta && !e.altKey && key === "v") {
         e.preventDefault();
         doPaste();
         return;
       }
-      if (meta || e.altKey) return;
       // Ctrl+/ or ? → keyboard shortcuts help
-      if ((meta && e.key === "/") || (e.key === "?" && !meta && !e.altKey)) {
+      if (isHelpShortcut(e)) {
         e.preventDefault();
         setShortcutsOpen((v) => !v);
         return;
       }
+      if (meta || e.altKey) return;
       // Tool hotkeys from central registry.
-      const reToolId = CELL_RE_HOTKEYS[e.key.toLowerCase()];
+      const reToolId = CELL_RE_HOTKEYS[key];
       if (reToolId) {
         setActiveTool(reToolId);
         return;

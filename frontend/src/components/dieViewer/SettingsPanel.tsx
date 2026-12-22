@@ -143,6 +143,9 @@ export function SettingsPanel({
     >
       <div
         className="dark"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Project Settings"
         style={{
           background: "var(--card)",
           border: "1px solid var(--l2)",

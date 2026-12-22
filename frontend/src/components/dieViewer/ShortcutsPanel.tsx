@@ -190,6 +190,9 @@ export function ShortcutsPanel({ open, onClose }: Props) {
     >
       <div
         className="dark"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Keyboard Shortcuts"
         style={{
           background: "var(--card)",
           border: "1px solid var(--l2)",

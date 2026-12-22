@@ -2,7 +2,7 @@
 
 - **Дата:** 2026-12-22
 - **Статус:** Gate 0 утверждён с уточнениями; Gate 0.1 и Gate 1 разрешены к выполнению. Gate 2–5 остаются в roadmap и не разрешены к реализации.
-- **Текущий этап:** Gate 0.1 завершён; начинается Gate 1 (F030 → F033 → F018 → F051).
+- **Текущий этап:** Gate 0.1 завершён; выполнен F030; продолжается Gate 1 (F033 → F018 → F051). Gate 2–5 ожидают отдельного утверждения.
 - **Ветка:** `integration/analog-re-wip` (отведена от базовой ревизии, коммитов сверх базы нет)
 - **Базовый HEAD:** `9e4b07613a2e5278dc0e942b197a0cf33937f02c`
 - **Версия проекта:** `2.0.0`
@@ -196,7 +196,7 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 | F027 | Локальный лаунчер `start-local.mjs`/`start-app.bat` | ADAPT | Отложено: не входит в утверждённые гейты | Deferred | — | — | Не переносить; bat с захардкоженным Node непригоден |
 | F028 | Документация `docs/local-run.ru.md` | ADAPT | Отложено: не входит в утверждённые гейты | Deferred | — | — | Не переносить |
 | F029 | Lazy routes + vendor chunks | ADOPT | PASS: ручной перенос в текущие `App.tsx`/`vite.config.ts` | Pending | — | production build, проверка lazy chunks и существующих маршрутов | Сохранить все текущие страницы и маршруты; без Stitch/Admin |
-| F030 | Layout-independent hotkeys (`eventKey`) | ADOPT / ADAPT | PASS: аддитивная утилита; обновить все вызовы `e.key` в Die Viewer, Cell RE, Merge Cells, Schematic Editor и других редакторах | Approved | — | unit физических клавиш US/RU/DE, модификаторов, input/textarea/contenteditable, IME, диалогов; smoke редакторов | Не создавать параллельный менеджер; специальные клавиши и ввод текста не ломать; браузерные сочетания не перехватывать |
+| F030 | Layout-independent hotkeys (`eventKey`) | ADOPT / ADAPT | PASS: аддитивная утилита; обновлены все вызовы `e.key` в Die Viewer, Cell RE, Merge Cells, Schematic/Netlist views и других редакторах | Done | коммит F030 в текущей ветке | unit физических клавиш US/RU/DE, модификаторов, input/textarea/contenteditable, IME, диалогов; frontend 569 тестов и production build зелёные | Не создавать параллельный менеджер; специальные клавиши и ввод текста не сломаны; браузерные сочетания не перехватываются |
 | F031 | Темы (6), CSS-токены, шрифты JetBrains Mono | ADAPT | Частично PASS: только минимальный light/dark на текущих CAD-токенах; 6 тем и шрифты отклонены | Pending | — | unit выбора темы и миграции prefs, визуальная проверка контраста в light/dark | Без новых палитр, типографики, шрифтов и AI-стиля |
 | F032 | Расширение `preferences.ts` (~30 ключей) | ADAPT (частично) | PASS выборочно: ключи добавляются группами под активные пакеты с сохранением текущих дефолтов и миграций | Approved | — | тесты загрузки старых prefs, сериализации и отсутствия новых ключей | Не переносить полный набор ключей; не менять текущие дефолты |
 | F033 | Grid snap, калибровка масштаба, GridOverlay | ADAPT | PASS: использовать `umPerPx` и координаты изображения; без F034; независимые Show Grid / Snap to Grid / Grid Step | Approved | — | `gridSnap.test.ts`; scale tests; произвольный дробный шаг, pan/zoom, отрицательные координаты, без изменения существующих координат | Не вводить `WORK_AREA_ORIGIN=20000`/`40000`; не менять координаты аннотаций и электрическую связность |

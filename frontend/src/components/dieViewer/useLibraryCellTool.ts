@@ -6,7 +6,7 @@ import type { ActionDispatcher } from "../../api/actions";
 import { applyDieUpdate, updateDie, useDie } from "../../api/dies";
 import { placeableTypes, type CellLibraryView, type ForeignType } from "../../lib/cellLibrary";
 import { pointInRect, type Point } from "../../lib/geometry";
-import { isTypingTarget } from "../../lib/keyboard";
+import { shouldIgnoreShortcut } from "../../lib/keyboard";
 import {
   placementCell,
   placementFootprint,
@@ -211,7 +211,7 @@ export function useLibraryCellTool({
   useEffect(() => {
     if (activeTool !== "libraryCell") return;
     const onKey = (e: KeyboardEvent) => {
-      if (isTypingTarget(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (shouldIgnoreShortcut(e) || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "Enter" && draftLive.get()) {
         e.preventDefault();
         void accept();

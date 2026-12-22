@@ -45,7 +45,7 @@ import { useSession } from "../state/session";
 import { useMergeStore } from "../state/mergeCells";
 import { usePreferences } from "../state/preferences";
 import { fitRectViewport } from "../renderer/TiledCanvas";
-import { isTypingTarget } from "../lib/keyboard";
+import { shouldIgnoreShortcut } from "../lib/keyboard";
 import { ShortcutsPanel } from "../components/dieViewer/ShortcutsPanel";
 import {
   MergeCanvas,
@@ -87,7 +87,7 @@ import {
   type TypeCandidateSource
 } from "../lib/mergeCells";
 import { alignVias, viasToCanonical } from "../lib/viaAlign";
-import { MERGE_HOTKEYS } from "../lib/hotkeys";
+import { MERGE_HOTKEYS, eventKey, isHelpShortcut } from "../lib/hotkeys";
 import { useOverlayHotkeys } from "../lib/useOverlayHotkeys";
 import { topVisibleOverlaySourceId, useOverlayLayers } from "../state/overlayLayers";
 import { OverlayLayerSelector } from "../components/OverlayLayerSelector";
@@ -1010,8 +1010,8 @@ function Merge({ dieId }: { dieId: string }) {
   // ── Keyboard: ⌘Z / ⌘⇧Z undo-redo ───────────────────────────────────
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
-        if (isTypingTarget(e.target)) return; // native text undo in inputs
+      if (shouldIgnoreShortcut(e)) return;
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && eventKey(e) === "z") {
         e.preventDefault();
         if (e.shiftKey) void dispatcher.redo();
         else void dispatcher.undo();
@@ -1036,29 +1036,27 @@ function Merge({ dieId }: { dieId: string }) {
       if (c) setCandidate(c.cell.id);
     };
     const onKey = (e: KeyboardEvent) => {
-      // Ctrl+/ or ? → keyboard shortcuts help (before ctrl guard)
-      if ((e.metaKey || e.ctrlKey) && e.key === "/") {
+      if (shouldIgnoreShortcut(e)) return;
+      const key = eventKey(e);
+      const meta = e.metaKey || e.ctrlKey;
+      // Ctrl+/ or ? → keyboard shortcuts help
+      if (isHelpShortcut(e)) {
         e.preventDefault();
         setShortcutsOpen((v) => !v);
         return;
       }
-      if (e.metaKey || e.ctrlKey) return;
-      if (isTypingTarget(e.target)) return;
+      if (meta) return;
       // Merge mode shortcuts (Alt+1..Alt+6)
-      if (e.altKey && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
-        const mode = MERGE_HOTKEYS[`Alt+${e.key}`];
+      if (e.altKey && !e.shiftKey) {
+        const mode = MERGE_HOTKEYS[`Alt+${key}`];
         if (mode) {
           e.preventDefault();
           setMode(mode);
           return;
         }
       }
-      if (e.key === "?") {
-        e.preventDefault();
-        setShortcutsOpen((v) => !v);
-        return;
-      }
-      switch (e.key) {
+      if (e.altKey) return;
+      switch (key) {
         case "ArrowLeft":
         case "ArrowUp":
           e.preventDefault();
@@ -1070,40 +1068,31 @@ function Merge({ dieId }: { dieId: string }) {
           stepCandidate(1);
           break;
         case "f":
-        case "F":
           onFlipH();
           break;
         case "g":
-        case "G":
           onFlipV();
           break;
         case "h":
-        case "H":
           onRotateCw();
           break;
         case "j":
-        case "J":
           if (canAutoAlign) doAutoAlign();
           break;
         case "y":
-        case "Y":
           doMerge();
           break;
         case "n":
-        case "N":
           if (candidateProposal) doDismiss(candidateProposal);
           break;
         // Die scale against the other die's pixels (Shift: coarser).
         case "[":
-        case "{":
           if (scaleOther) stepScale(false, e.shiftKey);
           break;
         case "]":
-        case "}":
           if (scaleOther) stepScale(true, e.shiftKey);
           break;
         case "s":
-        case "S":
           setWarpEdit((v) => !v);
           break;
       }

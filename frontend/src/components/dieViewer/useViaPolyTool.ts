@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ActionDispatcher } from "../../api/actions";
 import type { Point } from "../../lib/geometry";
-import { isTypingTarget } from "../../lib/keyboard";
+import { shouldIgnoreShortcut } from "../../lib/keyboard";
 import { useDieViewerStore, type ToolKind } from "../../state/dieViewer";
 import { uuid } from "../../lib/uuid";
 
@@ -99,7 +99,7 @@ export function useViaPolyTool(opts: {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (useDieViewerStore.getState().activeTool !== "viaPoly") return;
-      if (isTypingTarget(e.target)) return;
+      if (shouldIgnoreShortcut(e)) return;
       if (e.key === "Enter") {
         e.preventDefault();
         commit();

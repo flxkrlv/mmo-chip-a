@@ -17,7 +17,7 @@ import { apiPut } from "../../api/client";
 import { makeRect } from "../../lib/cellLayers";
 import { normalizeRect, type Rect } from "../../lib/geometry";
 import type { LiveValue } from "../../lib/liveValue";
-import { isTypingTarget } from "../../lib/keyboard";
+import { shouldIgnoreShortcut } from "../../lib/keyboard";
 import { useDieViewerStore, type ToolKind } from "../../state/dieViewer";
 
 export interface AnalogDrawTool {
@@ -89,7 +89,7 @@ export function useAnalogDrawTool(opts: {
     const onKey = (e: KeyboardEvent) => {
       const tool = useDieViewerStore.getState().activeTool;
       if (!ANALOG_TOOLS.includes(tool)) return;
-      if (isTypingTarget(e.target)) return;
+      if (shouldIgnoreShortcut(e)) return;
       if (e.key === "Enter") {
         if (!draftRect.get()) return;
         e.preventDefault();

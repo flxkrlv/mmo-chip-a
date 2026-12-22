@@ -20,6 +20,7 @@ import type {
   AnalogDevice,
 } from "shared";
 import type { AnnotationAction } from "../../api/actions";
+import { shouldIgnoreShortcut } from "../../lib/keyboard";
 import {
   buildRemoveShapesAction,
   buildReplaceShapesAction,
@@ -492,16 +493,19 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
   // ── Keyboard (space pan; Esc / Enter / Delete) ─────────────────────
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.code === "Space") spaceRef.current = true;
+      if (e.code === "Space" && !shouldIgnoreShortcut(e)) spaceRef.current = true;
     };
     const up = (e: KeyboardEvent) => {
       if (e.code === "Space") spaceRef.current = false;
     };
+    const onBlur = () => { spaceRef.current = false; };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
+    window.addEventListener("blur", onBlur);
     return () => {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", onBlur);
     };
   }, []);
 
@@ -1157,14 +1161,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
   // ── Local keyboard (Esc / Enter / Delete / ⌘C ⌘V) ──────────────────
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // Bail on inputs / contenteditable.
-      const el = e.target as HTMLElement | null;
-      if (
-        el &&
-        (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)
-      ) {
-        return;
-      }
+      if (shouldIgnoreShortcut(e)) return;
       const { activeTool, polyDraft, polylineDraft } = propsRef.current;
       if (e.key === "Escape") {
         // Cancel order: rect-draft > polygon-draft > clear selection > leave

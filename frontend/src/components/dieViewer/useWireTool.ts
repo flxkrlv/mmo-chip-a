@@ -11,7 +11,7 @@ import {
   netNodeWorldRadius,
   viaSnapTolerance
 } from "../../renderer/annotations/style";
-import { isTypingTarget } from "../../lib/keyboard";
+import { shouldIgnoreShortcut } from "../../lib/keyboard";
 import type { LiveValue } from "../../lib/liveValue";
 import {
   commitDraft,
@@ -1003,7 +1003,7 @@ export function useWireTool(opts: {
   // `useSelectionDelete`.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (isTypingTarget(e.target)) return;
+      if (shouldIgnoreShortcut(e)) return;
 
       if (e.key === "Escape") {
         if (draftRef.current) {

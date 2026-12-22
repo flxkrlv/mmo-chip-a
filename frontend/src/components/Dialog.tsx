@@ -83,6 +83,7 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
+      if (e.nativeEvent.isComposing || e.key === "Process") return;
       if (e.key === "Enter") {
         e.preventDefault();
         handleConfirm();
@@ -110,6 +111,8 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
           >
             <div
               className="popover dialog-box"
+              role="dialog"
+              aria-modal="true"
               onPointerDown={(e) => e.stopPropagation()}
             >
               {request.title && (

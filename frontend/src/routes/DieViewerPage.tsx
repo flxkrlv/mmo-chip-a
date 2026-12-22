@@ -35,7 +35,7 @@ import {
 } from "../renderer/layers/MLViasLayer";
 import { VectorizeLayer } from "../renderer/layers/VectorizeLayer";
 import { OverlayImageLayer, type OverlayViewportStats } from "../renderer/layers/OverlayImageLayer";
-import { DIE_VIEWER_HOTKEYS, DIE_VIEWER_MOD_HOTKEYS, GLOBAL_HOTKEYS, METAL_HOTKEYS, VIA_HOTKEYS } from "../lib/hotkeys";
+import { DIE_VIEWER_HOTKEYS, GLOBAL_HOTKEYS, METAL_HOTKEYS, VIA_HOTKEYS, eventKey, isHelpShortcut, resolveDieViewerModHotkey } from "../lib/hotkeys";
 import { useToast } from "../components/Toast";
 import { useDialog } from "../components/Dialog";
 
@@ -176,7 +176,7 @@ import {
 import { netNodeWorldRadius, viaSnapTolerance } from "../renderer/annotations/style";
 import type { Layer, Viewport } from "../renderer/types";
 import { formatPercent } from "../lib/format";
-import { isTypingTarget } from "../lib/keyboard";
+import { shouldIgnoreShortcut } from "../lib/keyboard";
 import {
   maxScreenshotScale,
   nativeScreenshotScale,
@@ -547,12 +547,13 @@ function DieViewer({ dieId }: { dieId: string }) {
   // Esc abandons it (nothing is saved).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.key !== "Escape" && e.key !== "Enter") || isTypingTarget(e.target)) return;
+      const key = eventKey(e);
+      if ((key !== "Escape" && key !== "Enter") || shouldIgnoreShortcut(e)) return;
       if (useDieViewerStore.getState().activeTool !== "floorplan") return;
       const fp = useFloorplanStore.getState();
       if (fp.draft?.kind !== "poly" || !fp.draft.active) return;
       e.preventDefault();
-      if (e.key === "Escape") fp.setDraft(null);
+      if (key === "Escape") fp.setDraft(null);
       else finishFloorplanPolyRef.current();
     };
     window.addEventListener("keydown", onKey);
@@ -569,7 +570,7 @@ function DieViewer({ dieId }: { dieId: string }) {
       setSpacePan(on);
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || e.repeat || isTypingTarget(e.target)) return;
+      if (e.code !== "Space" || e.repeat || shouldIgnoreShortcut(e)) return;
       e.preventDefault();
       setPan(true);
     };
@@ -626,33 +627,35 @@ function DieViewer({ dieId }: { dieId: string }) {
   dispatcherRef.current = dispatcher;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.repeat || isTypingTarget(e.target)) return;
+      if (e.repeat || shouldIgnoreShortcut(e)) return;
+      const key = eventKey(e);
+      const ctrl = e.metaKey || e.ctrlKey;
 
       // Ctrl+F → open outline tree search
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key === "f") {
+      if (ctrl && !e.shiftKey && !e.altKey && key === "f") {
         e.preventDefault();
         outlineSearchRef.current?.();
         return;
       }
 
       // Ctrl+/ or ? → keyboard shortcuts help
-      if (((e.metaKey || e.ctrlKey) && e.key === "/") || (e.key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey)) {
+      if (isHelpShortcut(e)) {
         e.preventDefault();
         setShortcutsOpen((v) => !v);
         return;
       }
 
       // Ctrl+, → project settings
-      if ((e.metaKey || e.ctrlKey) && e.key === ",") {
+      if (ctrl && !e.shiftKey && !e.altKey && key === ",") {
         e.preventDefault();
         setSettingsOpen((v) => !v);
         return;
       }
 
-      // ── Modifier-action hotkeys (lookup in central registry) ────
-      const modDef = DIE_VIEWER_MOD_HOTKEYS[e.key];
-      if (modDef && modDef.ctrl === (e.metaKey || e.ctrlKey) && modDef.shift === e.shiftKey) {
-        switch (modDef.action) {
+      // Modifier-action hotkeys (lookup in central registry).
+      const modAction = resolveDieViewerModHotkey(e);
+      if (modAction) {
+        switch (modAction) {
           case "copyCell": {
             const ann = annotationsRef.current;
             if (!ann) return;
@@ -721,12 +724,12 @@ function DieViewer({ dieId }: { dieId: string }) {
             let via: { id: string } | undefined;
             let nextMetalId: string | undefined;
             if (curIdx >= metalCount) {
-              if (modDef.action !== "viaUp") return;
+              if (modAction !== "viaUp") return;
               const metal1 = metalStack.metals[0];
               via = metalStack.vias.find(v => v.from === metalStack.metals[curIdx].id && v.to === metal1?.id);
               nextMetalId = metal1?.id;
             } else {
-              const nextIdx = modDef.action === "viaUp" ? curIdx + 1 : curIdx - 1;
+              const nextIdx = modAction === "viaUp" ? curIdx + 1 : curIdx - 1;
               if (nextIdx < 0 || nextIdx >= metalCount) return;
               via = metalStack.vias[nextIdx < curIdx ? nextIdx : curIdx];
               nextMetalId = metalStack.metals[nextIdx].id;
@@ -752,13 +755,13 @@ function DieViewer({ dieId }: { dieId: string }) {
       }
 
       // Ctrl+Shift+S → screenshot (PNG at the chosen resolution, with overlays)
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "s") {
+      if (ctrl && e.shiftKey && !e.altKey && key === "s") {
         e.preventDefault();
         void takeScreenshot();
         return;
       }
 
-      if (e.metaKey || e.ctrlKey) return; // other ctrl combos → handled by undo/redo
+      if (ctrl) return; // other ctrl combos → handled by undo/redo
 
       // Space+digit belongs to the shared overlay shortcuts, not the metal
       // selector. The Space-pan ref is also the authoritative held-key state.
@@ -768,7 +771,7 @@ function DieViewer({ dieId }: { dieId: string }) {
 
       // Metal layer hotkeys: bare digits 1..N (metals only — the silicon
       // layers that follow them in the stack are picked from the toolbar / W).
-      const metalIdx = !e.shiftKey && !e.altKey ? METAL_HOTKEYS[e.key] : undefined;
+      const metalIdx = !e.shiftKey && !e.altKey ? METAL_HOTKEYS[key] : undefined;
       if (metalIdx != null && metalIdx < metalStack.metals.filter(m => m.z >= 1).length) {
         e.preventDefault();
         useDieViewerStore.getState().setActiveMetalId(metalStack.metals[metalIdx].id);
@@ -777,17 +780,18 @@ function DieViewer({ dieId }: { dieId: string }) {
       }
 
       // Via hotkeys: Alt+1..N
-      if (e.altKey && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
-        const viaIdx = VIA_HOTKEYS[e.key];
+      if (e.altKey && !e.shiftKey && !ctrl) {
+        const viaIdx = VIA_HOTKEYS[key];
         if (viaIdx != null && viaIdx < metalStack.vias.length) {
           e.preventDefault();
           useDieViewerStore.getState().setActiveViaId(metalStack.vias[viaIdx].id);
           return;
         }
       }
+      if (e.altKey) return; // unbound Alt combos belong to the browser
 
       // "I" — the analog library in the right panel.
-      if (!e.shiftKey && !e.altKey && e.key.toLowerCase() === "i") {
+      if (!e.shiftKey && key === "i") {
         e.preventDefault();
         const prefs = usePreferences.getState();
         prefs.setInspectorTab(prefs.inspectorTab === "lib" ? "inspector" : "lib");
@@ -796,7 +800,7 @@ function DieViewer({ dieId }: { dieId: string }) {
       }
 
       // Tool switch hotkeys.
-      const toolId = DIE_VIEWER_HOTKEYS[e.key];
+      const toolId = DIE_VIEWER_HOTKEYS[key];
       if (toolId && toolId !== "pan") {
         e.preventDefault();
         if (toolId === "wire") {
@@ -826,7 +830,7 @@ function DieViewer({ dieId }: { dieId: string }) {
       }
 
       // Global actions (zoom, fit).
-      const globalAction = GLOBAL_HOTKEYS[e.key];
+      const globalAction = GLOBAL_HOTKEYS[key];
       if (globalAction === "zoomIn") { e.preventDefault(); zoomInRef.current(); return; }
       if (globalAction === "zoomOut") { e.preventDefault(); zoomOutRef.current(); return; }
       if (globalAction === "fitToScreen") { e.preventDefault(); fitToScreenRef.current(); return; }
@@ -2428,7 +2432,8 @@ function DieViewer({ dieId }: { dieId: string }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.key !== "Delete" && e.key !== "Backspace") || isTypingTarget(e.target)) return;
+      const key = eventKey(e);
+      if ((key !== "Delete" && key !== "Backspace") || shouldIgnoreShortcut(e)) return;
       if (selectedRulerIds.size === 0) return;
       e.preventDefault();
       deleteSelectedRulers();
