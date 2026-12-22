@@ -13,6 +13,7 @@ import type { CellDetectionResult, DieAnnotations, MLPrediction } from "shared";
 // cleanup) on Windows.
 sharp.cache({ memory: 256, files: 0, items: 200 });
 import { createApp } from "../app.js";
+import { createMLPredictor } from "../ml/predict.js";
 import { ensureDataStore } from "../store.js";
 
 const tempRoots: string[] = [];
@@ -128,9 +129,15 @@ test("cell-detection job proposes placements from cached vias; dismiss/clear end
   // Stray noise.
   vias.push({ x: 450, y: 200, score: 0.5 }, { x: 470, y: 30, score: 0.5 });
 
-  // Fake a completed via sweep at "nohash" (sidecar down → persisted job →
-  // null hash). Every native tile gets a file so coverage is complete.
-  const cacheDir = path.join(dataRoot, "predictions", dieId, "nohash");
+  // Fake a completed via sweep at the current decode-versioned cache dir
+  // (sidecar down → persisted job → null hash). Every native tile gets a
+  // file so coverage is complete.
+  const predictor = createMLPredictor({
+    dataRoot,
+    mlSidecarUrl: "http://127.0.0.1:1",
+    mlPredictPad: 8
+  });
+  const cacheDir = predictor.cacheDirFor(dieId, null);
   await fs.mkdir(cacheDir, { recursive: true });
   for (let ty = 0; ty < level.rows; ty++) {
     for (let tx = 0; tx < level.columns; tx++) {

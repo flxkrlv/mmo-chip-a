@@ -169,7 +169,14 @@ test("analyses a supplied circuit snapshot without changing annotations", async 
   assert.equal(analysed.status, 200);
   assert.equal(analysed.body.ok, true);
   assert.equal(analysed.body.data.readOnly, true);
-  assert.ok(analysed.body.data.findings.some((finding: { kind: string }) => finding.kind === "current_mirror"));
+  // Assistant analysis is LLM-only now: without a configured model no
+  // hard-coded topology findings are invented.
+  assert.deepEqual(analysed.body.data.findings, []);
+  assert.ok(
+    analysed.body.data.diagnostics.some((item: string) =>
+      item.includes("No hard-coded functional-block findings")
+    )
+  );
   const after = await request(app).get(`/api/dies/${job.dieId}/annotations`);
   assert.equal(after.body.rev, before.body.rev);
 });

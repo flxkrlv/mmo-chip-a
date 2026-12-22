@@ -1,0 +1,611 @@
+# План избирательной интеграции contrib-кода MMO-CHIP-A (Gate 0)
+
+- **Дата:** 2026-12-22
+- **Статус:** Gate 0 утверждён с уточнениями; Gate 0.1 и Gate 1 разрешены к выполнению. Gate 2–5 остаются в roadmap и не разрешены к реализации.
+- **Текущий этап:** Gate 0.1 завершён; начинается Gate 1 (F030 → F033 → F018 → F051).
+- **Ветка:** `integration/analog-re-wip` (отведена от базовой ревизии, коммитов сверх базы нет)
+- **Базовый HEAD:** `9e4b07613a2e5278dc0e942b197a0cf33937f02c`
+- **Версия проекта:** `2.0.0`
+- **Исходный материал:** `F:\MMOCHIP\boron\mca\mmo-chip-a-analog-re-wip` (только чтение, не изменялся)
+- **Аудит:** `CONTRIBUTOR_CODE_AUDIT.md` (F001–F061; GDSII исключён)
+- **Изменения кода в Gate 0:** не выполнялись
+
+---
+
+## 1. Цель и границы
+
+Цель Gate 0 — зафиксировать исходное состояние, проверить совместимость функций дорожной карты с текущей архитектурой MMO-CHIP-A и подготовить исполнимый план избирательной интеграции. Перенос кода, коммиты и push в Gate 0 не выполняются.
+
+Принципы интеграции:
+
+- Только избирательный перенос по функциональным пакетам. Полный merge, копирование ветки или массовый перенос файлов контрибьютора запрещены.
+- Текущая архитектура MMO-CHIP-A является определяющей: модель данных DIE, базовая картинка + overlay-слои, формат хранения проекта, система координат, определения и экземпляры ячеек, Cell RE, AnalogLib, модель аннотаций, электрическая связность, извлечение netlist, ERC, N2N, GDSII Export и интеграция с NetlistDraw сохраняются.
+- Не переносится визуальный дизайн контрибьютора: палитры, типографика, layout и AI-стилистика. Новые элементы встраиваются в компактный инженерный CAD-интерфейс.
+- Отдельная интеграционная ветка; незакоммиченные пользовательские файлы не затрагиваются; commit и push — только с разрешения пользователя.
+- Атрибуция и лицензии сохраняются. GDSII-реализация контрибьютора не переносится: в текущем репозитории GDSII Export уже есть.
+- Каждый функциональный пакет оформляется отдельным логически завершённым коммитом. Существующие тесты не ослабляются.
+- Если для функции требуется изменение формата проекта, модели данных, извлечения, связности или существенная переработка архитектуры — работа останавливается и запрашивается согласование.
+
+---
+
+## 2. Исходное состояние (Baseline)
+
+### 2.1. Репозиторий и ветка
+
+| Параметр | Значение |
+|---|---|
+| Рабочий каталог | `F:\MMOCHIP\boron\mmo-chip-a` |
+| Базовая ветка | `analog-re-wip` |
+| Базовая ревизия | `9e4b07613a2e5278dc0e942b197a0cf33937f02c` |
+| Интеграционная ветка | `integration/analog-re-wip` |
+| HEAD интеграционной ветки | `9e4b07613a2e5278dc0e942b197a0cf33937f02c` |
+| Коммиты сверх базы | нет |
+| Версия root `package.json` | `2.0.0` |
+| Незакоммиченные файлы до Gate 0 | `CONTRIBUTOR_CODE_AUDIT.md` (untracked), `session-723cae9a-7eac-4c72-a3e4-de078878525f.md` (untracked) |
+| Новый файл Gate 0 | `CONTRIBUTOR_INTEGRATION_PLAN.md` |
+
+Каталог контрибьютора не содержит `.git`. Точная ревизия контрибьютора недоступна; по совпадению содержимого аудит оценивает базу как `73dcc62`. Это ограничение зафиксировано в разделе 10 аудита и не влияет на пофайловый перенос.
+
+### 2.2. Окружение и особенность `JWT_SECRET`
+
+В окружении оболочки присутствует переменная `JWT_SECRET`, из-за которой 30 backend-тестов падают на проверке авторизации. Для дочерних процессов перед тестами и сборкой переменная очищается:
+
+```powershell
+Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
+```
+
+Все приведённые ниже результаты получены с очищенным `JWT_SECRET`.
+
+### 2.3. Результаты baseline-проверок
+
+| Проверка | Команда | Результат |
+|---|---|---|
+| Frontend-тесты | `npm test -w frontend` | 65 файлов, 557 тестов — все прошли |
+| Backend-тесты | `npm test -w backend` | 170 тестов: 166 прошли, 3 упали, 1 пропущен |
+| Production build | `npm run build` | Успешно: backend `tsc` чисто; frontend `tsc --noEmit && vite build` чисто |
+
+Артефакты baseline:
+
+- `C:\Users\comes\AppData\Local\Temp\opencode\mmo-audit\baseline-test.log` — корневой прогон с ambient `JWT_SECRET` (30 падений backend);
+- `...\baseline-backend-nojwt.log` — backend без `JWT_SECRET`;
+- `...\baseline-frontend.log` — frontend;
+- `...\baseline-build.log` — production build;
+- `...\app-test-single.log` — отдельный разбор падений `app.test.ts`.
+
+### 2.4. Предсуществующие падения backend-тестов
+
+Эти падения существуют в baseline и не связаны с интеграцией. Они не должны маскироваться и не должны ослабляться:
+
+1. `backend/src/api/cellDetection.test.ts:182` — расхождение пути кеша: `predictions/<dieId>/nohash` против ожидаемого `v3-nohash`.
+2. `backend/src/app.test.ts:172` — проверка `current_mirror` в сценарии только с LLM, без соответствующего изменения данных.
+3. `backend/src/app.test.ts:249` — нестабильное падение (`flaky`) при overlay prebuild / `ENOENT` во время очистки временного каталога.
+
+Правило приёмки для каждого последующего пакета: отсутствие **новых** падений относительно baseline; три известных падения перечисляются отдельно в отчёте прогона. Вопрос о их исправлении вынесен в открытые вопросы (раздел 8).
+
+### 2.5. Предсуществующие предупреждения build
+
+- Динамический и статический импорт `overlayImages` в frontend-сборке.
+- Крупный chunk около `4 216.58 kB`.
+
+Оба предупреждения присутствуют в baseline и не являются ошибками сборки.
+
+### 2.6. Gate 0.1 — стабилизация baseline
+
+Утверждён отдельный подготовительный пакет до начала Gate 1:
+
+- устранить три предсуществующих падения backend после установления реальных причин; assertions не ослаблять, продуктовая семантика не меняется ради зелёного прогона, при существенной переработке — остановиться и запросить согласование;
+- перенести генератор регрессионных фикстур и воспроизводимый round-trip тест в тестовую директорию проекта; бинарные данные в репозиторий не добавлять; тест не должен зависеть от абсолютных путей и временной директории;
+- зафиксировать новый baseline и сделать отдельный коммит.
+
+Первичная диагностика:
+
+1. `cellDetection.test.ts` записывает фикстуру в устаревший путь `predictions/<dieId>/nohash`, тогда как реализация намеренно использует версионированный кеш `v3-nohash` (комментарий в `predict.ts` объясняет смену версии декодера). Это устаревшая фикстура теста, а не дефект продукта; исправить путь через `cacheDirFor`/актуальный формат без изменения логики кеша.
+2. `app.test.ts` ожидает жёстко закодированный `current_mirror` от ассистента, хотя текущая семантика — LLM-only: при отсутствии LLM findings пусты, а диагностика явно сообщает об отсутствии hard-coded findings. Это устаревшее ожидание старой реализации; обновить проверку контракта read-only/без изменений ревизии и отсутствия hard-coded findings.
+3. `app.test.ts:249` — гонка в `measureTreeBytes`: между `readdir` и `stat` временный `.tmp`-файл overlay-тайла переименовывается/удаляется, `stat` бросает `ENOENT`, endpoint `tile-info` отвечает 500, и тест падает на `sources`. Это реальный дефект устойчивости измерения хранилища к параллельной записи; исправить обработку исчезнувших файлов, не ослабляя проверки теста.
+
+---
+
+## 3. Compatibility Gate: методика и итог
+
+### 3.1. Что проверялось
+
+Для каждой функции дорожной карты выполнена статическая проверка:
+
+- наличие соответствующих файлов, экспортов и маршрутов в текущем репозитории и у контрибьютора;
+- совместимость с текущей моделью `DieAnnotations`, `DieRecord`, форматом `data/dies/<id>`, координатами изображения и `umPerPx`;
+- совместимость с WS-слоем, `store.ts`, `api/annotations.ts`, `api/overlayImages.ts`, `api/tiles.ts`, `api/dieImport/importer.ts`, `api/projectIO.ts`;
+- наличие/отсутствие зависимостей от отклонённых решений: нового layout `data/projects`, image-only DIE, фиксированной области `40000×40000`, auth/admin/profile, тем и шрифтов;
+- влияние на GDSII Export, ERC, N2N, NetlistDraw, Cell RE, AnalogLib, API, CLI и MCP.
+
+### 3.2. Ключевые результаты Compatibility Gate
+
+| Область | Результат проверки |
+|---|---|
+| F030 `eventKey` | В текущем коде нет `eventKey`; обработчики используют `e.key`. Добавление `eventKey` совместимо и не меняет формат данных. Требуется обновление всех горячих клавиш Die Viewer и overlay. |
+| F033 grid snap | В текущем коде отсутствуют `gridSnap.ts`, `scale.ts`, `GridOverlay.tsx`. Текущий `umPerPx` и калибровка уже есть. Совместимо при использовании `umPerPx` и координат изображения; константы `WORK_AREA_ORIGIN=20000` и `40000` из F034 не переносятся. |
+| F018 WS clientId | В текущем `ws.ts` и `annotationsWebSocket.ts` нет `clientId`, подавления echo и debounce. Расширение протокола обратно совместимо: клиенты без `clientId` получают рассылку как раньше. |
+| F051 presence/remote cursors | Текущая версия уже имеет presence: `OnlineUsersPanel.tsx`, `state/onlineUsers.ts`, серверный presence в WS. У контрибьютора есть presence с дедупликацией, но **нет реализации удалённых курсоров**. Часть presence — `ALREADY EXISTS`; удалённые курсоры требуют `REIMPLEMENT` поверх текущего WS. Профиль, аватар, admin и directory из F051 отклонены. |
+| F002 BMP | В текущем backend нет `image/bmp.ts`; декодер изолирован и совместим. Нужны лимиты пикселей/размера до декодирования и подключение к импорту DIE/overlay. |
+| F016 hardening | `api/overlayImages.ts` в текущей ветке изменялся под multi-layer preview, поэтому перенос только ручной по хункам. `api/tiles.ts` и `importer.ts` совместимы. Зависимостей от нового layout нет. |
+| F024 импорт/хранилища | Большая часть F024 завязана на отклонённые F014/F015/F001/F007. Извлекаются только самостоятельные безопасные исправления: zero-byte tiles, Unicode-slugify, путь checkpoint sidecar, цвета линеек в MCP, актуализация документации MCP. `managedProjectDir`, дисковый merge, архивирование в Image Library и фоновая миграция не переносятся. |
+| F045 виджеты | `NumberField`, `NumericInput`, `numericWheel`, `AppTooltip` в текущем коде отсутствуют; компоненты автономны и совместимы с текущими CSS-токенами. |
+| F058 малые UX-правки | Набор частично зависит от отклонённых F015/F031/F032 и от продуктового решения по viewport. Переносится только совместимое подмножество; `hasBaseImage`, темы и fit-to-screen по умолчанию не переносятся без отдельного решения. |
+| F038 draft UX | Целевые файлы и хуки в текущем коде есть в упрощённом виде; изменения точечные, схема аннотаций не меняется. |
+| F035–F037 RE-инструменты | Алгоритмы `analogConductors`, `analogShapeActions`, `analogShapeIds` отсутствуют и совместимы с текущей моделью `analogLayers`. Альтернативная модель рисования слоёв, фиксированная область 40000 и GDS-хунки отклоняются. Переносятся только совместимые геометрические/связностные/редакторные помощники. |
+| F040 net labels | `labelSlots.ts` отсутствует. `nets.ts`, `style.ts`, `dieAnnotations.ts` требуют ручного отделения GDS-хунков текущего GDSII. Совместимо с текущими предпочтениями при добавлении ключей через F032. |
+| F039 notes/pencil | В текущем коде уже есть `CommentAnnotation` и comments overlay. У контрибьютора заметки хранятся как обычные `CommentAnnotation` с текстовыми префиксами `noteText:` и `notePencil:`. Изменения схемы `DieAnnotations`, backend и формата проекта не требуются. |
+| F025 тесты | Тесты алгоритмов и API переносятся вместе с пакетами; список тестов backend расширяется, а не заменяется. Обновлённые тесты контрибьютора под image-only/layout не переносятся. |
+| F057 performance mode | Текущие `TiledRenderer`, `TiledCanvas`, `useCanvasGestures` совместимы; добавляется только `performanceMode`/`imageSmoothing` и оптимизации. Темы и шрифты не требуются. |
+| F019 ETag/notify | В текущем `api/annotations.ts` нет ETag и уведомлений при записи `analogLayers`. Ревизия `annotations.rev` уже есть. Требуется проверить все пути записи и связать с F018. |
+| F017 compression | В текущем `app.ts` сжатия нет. Синхронная реализация контрибьютора не переносится; требуется асинхронная переработка с корректными `Vary`, `Content-Length`, `ETag` и q-значениями. |
+| F029 lazy routes | Текущие `App.tsx` и `vite.config.ts` содержат собственные маршруты и настройки; перенос ручной, с сохранением всех текущих страниц, включая GDSII/ERC/N2N/NetlistDraw. |
+| F031 темы | Текущая тема фиксированная тёмная. Шесть тем, палитры и JetBrains Mono отклоняются. В Gate 4 допускается только минимальное переключение light/dark на существующих CAD-токенах. |
+| F044 Stitch/Paint | В текущем коде отсутствуют; Stitch контрибьютора опирается на создание image-only DIE (F015 отклонён) и не имеет тестов. В Gate 5 допускается только исследование и проектирование, без переноса кода и без изменения DIE. |
+| F032 preferences | Текущий `preferences.ts` уже содержит собственные ключи и миграции. Переносятся только ключи, необходимые активным пакетам, группами вместе с потребителями; полный набор из ~30 ключей не переносится. |
+| GDSII Export | Текущая реализация GDSII Export является основной и сохраняется. Альтернативный GDSII-экспорт контрибьютора не переносится. |
+
+### 3.3. Сводка по категориям
+
+| Категория | Количество | ID |
+|---|---:|---|
+| Gate 0.1 (утверждён) | 2 | три baseline-падения backend; F025 частично (генератор фикстур) |
+| Gate 1 (утверждён) | 4 | F018, F030, F033, F051 |
+| Gate 2 | 12 | F002, F016, F024, F025, F035, F036, F037, F038, F039, F040, F045, F058 |
+| Gate 3 | 4 | F017, F019, F029, F057 |
+| Gate 4 | 1 | F031 (минимальный light/dark) |
+| Gate 5 | 1 | F044 (только исследование/дизайн) |
+| Сквозная поддержка | 1 | F032 (выборочные ключи) |
+| Отложено (Deferred) | 23 | F001, F003, F009–F013, F020–F023, F026–F028, F041–F043, F046–F049, F052, F053 |
+| Отклонено (Rejected) | 15 | F004–F008, F014, F015, F034, F050, F054–F056, F059–F061 |
+| Уже существует | 1 | GDSII Export |
+
+Статусы в таблице: `Pending` — ожидает выполнения; `Approved` — пакет утверждён к реализации; `In Progress` — выполняется; `Deferred` — отложено на неопределённый срок; `Rejected` — отклонено; `Already Exists` — уже реализовано в текущем репозитории. Gate 0.1 и пакеты Gate 1 утверждены; Gate 2–5 остаются `Pending` до отдельного утверждения.
+
+---
+
+## 4. Сводная таблица решений
+
+| ID | Функция | Решение | Compatibility Gate | Статус | Commit | Тесты | Ограничения |
+|---|---|---|---|---|---|---|---|
+| F001 | Image Library: backend-хранилище и API | ADAPT | Отложено: нет в утверждённых гейтах; зависит от пересмотра auth/GC | Deferred | — | — | Не переносить до отдельного решения; не менять layout и auth |
+| F002 | BMP-декодер `bmpToPng`/`isBmp` | EXTRACT | PASS: изолированный helper; нужны лимиты и интеграция в импорт/overlay | Pending | — | unit BMP 8/24/32-bit, top-down, palette, BI_BITFIELDS, обрезанный файл, огромные размеры; интеграционные тесты импорта DIE и overlay | Без RLE/16-bit; лимит пикселей до декодирования; без image-only |
+| F003 | Composite preview DIE (512 px кеш) | ADAPT | Отложено: бэклог Image Library/preview | Deferred | — | — | Не переносить в текущих гейтах |
+| F004 | Пароли проектов и unlock-токены | REJECT | Отклонено: неполная модель доступа, не входит в утверждённую область | Rejected | — | — | Не переносить |
+| F005 | Удаление проекта/фото в backup | REJECT | Отклонено: зависит от auth/ACL и backup-политики | Rejected | — | — | Не переносить |
+| F006 | Администрирование пользователей и роли | REJECT | Отклонено: вне утверждённой области | Rejected | — | — | Не переносить; дефолтный админ недопустим |
+| F007 | Профиль: displayName, avatar, directory | REJECT | Отклонено: вне утверждённой области | Rejected | — | — | Не переносить |
+| F008 | JWT TTL 30 дней | REJECT | Отклонено: не менять срок жизни JWT | Rejected | — | — | Оставить текущую политику |
+| F009 | Синхронизация global settings | ADAPT | Отложено: бэклог подсистемы настроек; меняет модель хранения | Deferred | — | — | Требует отдельного решения по tiers и правам |
+| F010 | Синхронизация project settings (grid/colors) | ADAPT | Отложено: добавляет `settings.json`, меняет формат проекта | Deferred | — | — | Запрещено без согласования формата проекта |
+| F011 | User prefs и user-project settings/viewport | ADAPT | Отложено: серверные per-user файлы; меняет поведение viewport | Deferred | — | — | Отдельное решение по хранению и viewport |
+| F012 | Персистентность overlay settings + WS-событие | ADAPT | Отложено: бэклог настроек; пересекается с ядром overlay | Deferred | — | — | Не переносить без согласования хранения |
+| F013 | Классификация tiers и импорт/экспорт настроек | ADOPT | Отложено: зависит от F009–F012 и финального списка ключей | Deferred | — | — | Не переносить до решения по tiers |
+| F014 | Layout `data/projects` + `migrateManagedLayout` | REJECT | Отклонено: ломает текущий формат хранения, есть `fs.rm` | Rejected | — | — | Сохранить `data/dies/<id>` |
+| F015 | Image-only DIE и миграция base image | REJECT | Отклонено: несовместимо с текущей моделью base image + overlays | Rejected | — | — | Не менять `DieRecord`, `DieSummary`, `DieUpdateRequest` |
+| F016 | Hardening overlay upload/crop/tiles | ADAPT | PASS с ручным переносом: `overlayImages.ts` изменён в текущей ветке; без layout/image-only | Pending | — | `overlayImages.test.ts` и `tiles.test.ts` под текущий API: tmp/EXDEV, zero-byte, длинные id, очистка stale `.tmp` | Только текущие пути `data/dies`; fallback для пустого DIE не переносить |
+| F017 | Brotli/gzip сжатие JSON/статики | REIMPLEMENT | PASS идеи; синхронную реализацию не брать | Pending | — | тесты gzip/br, порог 1024, `Vary`, `Content-Length`, q=0, HEAD, без двойного сжатия; замер задержки | Асинхронно; без блокировки event loop; согласовать с ETag F019 |
+| F018 | WS `clientId` echo suppression + debounce | ADAPT | PASS: расширение протокола обратно совместимо; обязательна авторитетная ревизия, reconnect и очистка | Approved | — | unit WS-фильтрации по `clientId`, отсутствие/длина >128; авторитетная ревизия после мутации, reconnect/скрытая вкладка; frontend debounce 150 мс | Старые клиенты без `clientId` получают рассылку как раньше; `clientId` не является авторизацией |
+| F019 | ETag/304 для annotations и realtime notify analogExport | ADOPT | PASS: ETag из существующей `rev`; уведомления добавить в WS; зависит от F018 | Pending | — | GET/PUT ETag, If-None-Match 304 без тела, смена rev, WS при записи analogLayers | Проверить все write-пути, rev должен расти; ETag согласовать с F017 |
+| F020 | Очередь фоновых загрузок overlay | ADAPT | Отложено: не входит в утверждённые гейты | Deferred | — | — | Не переносить |
+| F021 | ML-каналы `g-rb`/`model` + color model | ADAPT | Отложено: бэклог ML; затрагивает Python sidecar | Deferred | — | — | Не переносить |
+| F022 | ML offset, overlay<die, live downscale, cache delete | ADAPT | Отложено: бэклог ML; требуется ревизия координат | Deferred | — | — | Не переносить |
+| F023 | Отмена decode и устойчивость ML sidecar | ADAPT | Отложено: бэклог ML; кодировка Python-файлов | Deferred | — | — | Не переносить |
+| F024 | Адаптация импорта/хранилищ/данных DIE | ADAPT | Частично PASS: только независимые фиксы (Unicode slugify, checkpoint path, MCP ruler colors/docs); layout/image-only/ImageLibrary части отклонены | Pending | — | тесты Unicode-имён, zero-byte tile при импорте, путей checkpoint, MCP рендера | Не менять layout; не добавлять Image Library; не переносить `updateUser` и миграции |
+| F025 | Тесты и test-скрипт | ADAPT | PASS: тесты переносятся с пакетами; текущий список тестов не заменять; генератор фикстур и round-trip тест — в Gate 0.1 | In Progress | Gate 0.1: fixture round-trip добавлен | регистрация новых backend-тестов, все frontend-тесты, воспроизводимый fixture round-trip без абсолютных путей | Не переносить обновлённые тесты под image-only/layout; тесты baseline не ослаблять |
+| F026 | Desktop: переиспользование запущенного sidecar | ADOPT | Отложено: не входит в утверждённые гейты | Deferred | — | — | Не переносить |
+| F027 | Локальный лаунчер `start-local.mjs`/`start-app.bat` | ADAPT | Отложено: не входит в утверждённые гейты | Deferred | — | — | Не переносить; bat с захардкоженным Node непригоден |
+| F028 | Документация `docs/local-run.ru.md` | ADAPT | Отложено: не входит в утверждённые гейты | Deferred | — | — | Не переносить |
+| F029 | Lazy routes + vendor chunks | ADOPT | PASS: ручной перенос в текущие `App.tsx`/`vite.config.ts` | Pending | — | production build, проверка lazy chunks и существующих маршрутов | Сохранить все текущие страницы и маршруты; без Stitch/Admin |
+| F030 | Layout-independent hotkeys (`eventKey`) | ADOPT / ADAPT | PASS: аддитивная утилита; обновить все вызовы `e.key` в Die Viewer, Cell RE, Merge Cells, Schematic Editor и других редакторах | Approved | — | unit физических клавиш US/RU/DE, модификаторов, input/textarea/contenteditable, IME, диалогов; smoke редакторов | Не создавать параллельный менеджер; специальные клавиши и ввод текста не ломать; браузерные сочетания не перехватывать |
+| F031 | Темы (6), CSS-токены, шрифты JetBrains Mono | ADAPT | Частично PASS: только минимальный light/dark на текущих CAD-токенах; 6 тем и шрифты отклонены | Pending | — | unit выбора темы и миграции prefs, визуальная проверка контраста в light/dark | Без новых палитр, типографики, шрифтов и AI-стиля |
+| F032 | Расширение `preferences.ts` (~30 ключей) | ADAPT (частично) | PASS выборочно: ключи добавляются группами под активные пакеты с сохранением текущих дефолтов и миграций | Approved | — | тесты загрузки старых prefs, сериализации и отсутствия новых ключей | Не переносить полный набор ключей; не менять текущие дефолты |
+| F033 | Grid snap, калибровка масштаба, GridOverlay | ADAPT | PASS: использовать `umPerPx` и координаты изображения; без F034; независимые Show Grid / Snap to Grid / Grid Step | Approved | — | `gridSnap.test.ts`; scale tests; произвольный дробный шаг, pan/zoom, отрицательные координаты, без изменения существующих координат | Не вводить `WORK_AREA_ORIGIN=20000`/`40000`; не менять координаты аннотаций и электрическую связность |
+| F034 | Фиксированная рабочая область 40000×40000 и оси | REJECT | Отклонено: меняет систему координат и совместимость с ML/GDS/аннотациями | Rejected | — | — | Не переносить |
+| F035 | RE conductors (связность металлов/сетей) | ADAPT | PASS для алгоритма; только совместимая геометрия по текущим `analogLayers` | Pending | — | `analogConductors.test.ts`, тесты слияния сетей и допусков, нагрузочный тест | Без O(n²) без ограничений; без новой модели слоёв и F034 |
+| F036 | RE shape actions: move/paste/orient/copy | ADAPT | PASS для `analogShapeActions`/`analogShapeIds`; только текущая модель фигур и undo | Pending | — | `analogShapeActions.test.ts`, тесты paste/orient/ids, undo/redo | Без альтернативной layer-drawing модели; при необходимости менять схему — остановка |
+| F037 | Улучшения analog draw/wire tools | ADAPT | Частично PASS: ортогональные привязки, проводники, выбор слоёв; без F034 и GDS-хуков | Pending | — | тесты построения сегментов, snap/merge, ручной smoke инструментов | Не ломать текущие wire/analog-инструменты и GDS/ERC/N2N |
+| F038 | Draft readout, ruler colors, polygon/draft UX | ADOPT | PASS: точечные изменения совместимы с текущими файлами | Pending | — | unit для чистых расчётов readout; ручной UX-чеклист draft/ruler/delete/Esc | Зависит от F030 и ключа `rulerColor` из F032 |
+| F039 | Текстовые и карандашные заметки | ADAPT (частично) / DEFER | Карандашные заметки и сериализация структур в `noteText:`/`notePencil:` отклонены; исследовать/расширять только обычные комментарии | Deferred | — | обычные комментарии и их round-trip | Не использовать префиксы как контейнер; не добавлять новую подсистему; не экспортировать комментарии в GDSII |
+| F040 | Net label collision manager и рендер сетей | ADOPT | PASS с ручным отделением GDS-хуков в `dieAnnotations.ts` | Pending | — | unit `labelSlots.ts` на коллизии/шаг/края; тесты рендер-хелперов; smoke на сетях | Не менять GDSII-текст; metal6–12 только если уже поддержаны моделью |
+| F041 | Порядок слоёв и конвейер аннотаций | ADOPT | Отложено: не входит в утверждённые гейты; затрагивает z-order | Deferred | — | — | Не переносить |
+| F042 | Overlay transform/crop + tile retry/backoff | ADAPT | Отложено: бэклог; высокий риск регрессии multi-layer preview | Deferred | — | — | Не переносить |
+| F043 | Image Paint Dialog | ADAPT | Отложено: бэклог; зависит от Stitch/UI-контейнера | Deferred | — | — | Не переносить |
+| F044 | Photo Stitch Editor + StitchPage | DEFER | Частично PASS только для исследования: код зависит от F015, тестов нет | Pending | — | — | Gate 5 — только research/design; код и маршруты не переносить |
+| F045 | Общие numeric/tooltip-виджеты | ADOPT | PASS: автономные компоненты, встраиваются в текущие CSS-токены | Pending | — | unit парсинга/commit/step/wheel/ARIA; ручной smoke в подключённых полях | Без визуального редизайна; подключать выборочно |
+| F046 | SettingsPanel: темы, фон, сетка, net labels, импорт | ADAPT | Отложено: зависит от F009–F013, F031, F032 | Deferred | — | — | Не переносить панель целиком |
+| F047 | OutlineTree: поиск, группы, RE-слои, удаление | ADAPT | Отложено: бэклог; монолитный компонент, зависит от многих фич | Deferred | — | — | Не переносить |
+| F048 | DieToolbar: RE-инструменты, TRACE, grid, note | ADAPT | Отложено: бэклог; пересекается с текущими GDS/ERC/N2N | Deferred | — | — | Не переносить целиком |
+| F049 | InspectorPanel: группы, аналоговые редакторы, ML | ADAPT | Отложено: бэклог; пересекается с текущими панелями | Deferred | — | — | Не переносить целиком |
+| F050 | DieViewerPage как интеграционный хаб | REJECT | Отклонено: рефакторинг/перенос страницы целиком несовместим с текущей архитектурой | Rejected | — | — | Не переносить; подключать фичи точечно |
+| F051 | TopBar: профиль/аватар/admin/presence | ADAPT / REIMPLEMENT | Только presence и эфемерные удалённые курсоры поверх текущего WS; профиль/admin/directory отклонены; remote cursors у контрибьютора отсутствуют | Approved | — | WS broadcast курсоров по dieId с echo suppression, throttle/TTL, отключение курсоров, проверка доступа; unit и smoke двух клиентов | Без профиля/аватаров/admin/directory; курсоры не меняют документ, rev, undo и проект |
+| F052 | LibraryPage: Image Library UI и scope загрузки | ADAPT | Отложено: бэклог Image Library | Deferred | — | — | Не переносить |
+| F053 | ThumbCard: preview/progress/presence/actions | ADAPT | Отложено: бэклог Image Library | Deferred | — | — | Не переносить |
+| F054 | AdminPage UI | REJECT | Отклонено: админ-UI вне утверждённой области | Rejected | — | — | Не переносить |
+| F055 | LoginPage: редизайн и русские строки | REJECT | Отклонено: редизайн и русификация не входят в задачу | Rejected | — | — | Не переносить |
+| F056 | NewYearEgg | REJECT | Отклонено: не относится к продукту | Rejected | — | — | Не переносить |
+| F057 | Performance mode и оптимизации рендера/жестов | ADOPT | PASS: `TiledRenderer`/`TiledCanvas`/`useCanvasGestures` совместимы; pref добавляется выборочно | Pending | — | unit rAF-коалесценции/resize cleanup; smoke drag/wheel; замер FPS/памяти | Без тем и шрифтов; DPR=1 только в performance mode |
+| F058 | Малые UX-исправления (группа) | ADOPT | Частично PASS: только фиксы без F015/F031/F032-зависимостей и без изменения viewport по умолчанию | Pending | — | выборочные unit/UI-smoke для принятых фиксов; регрессия текущих страниц | `hasBaseImage`, темы, токены F031 и fit-to-screen требуют отдельного решения |
+| F059 | Локализация и проблемы кодировки | REJECT | Отклонено: сквозная русификация/редизайн не входят в задачу | Rejected | — | — | Кодировку чинить только в переносимых фрагментах |
+| F060 | Дневники `memory/*.md` в дереве | REJECT | Отклонено: мета-файлы не относятся к продукту | Rejected | — | — | Не переносить |
+| F061 | Расхождение версии `0.1.0` и прочий шум | REJECT | Отклонено: версия проекта остаётся `2.0.0` | Rejected | — | — | Не переносить |
+| GDSII | Альтернативный GDSII Export контрибьютора | ALREADY EXISTS | PASS: текущий GDSII Export сохраняется, contrib-реализация исключена | Already Exists | — | существующие GDSII-тесты и фикстуры | Не переносить GDSII-хунки из общих файлов |
+
+---
+
+## 5. Пакеты работ по гейтам
+
+Общая последовательность: Gate 0.1 → Gate 1 → Gate 2 → Gate 3 → Gate 4 → Gate 5. Gate 0.1 и Gate 1 утверждены; Gate 2–5 начинаются только после отдельного утверждения. Внутри гейта пакеты выполняются в указанном порядке; каждый пакет — отдельный коммит.
+
+### Gate 0.1 — стабилизация baseline (Completed, commit `48c2098`)
+
+#### Пакет 0.1.1 — три предсуществующих падения backend (Completed)
+
+- **Диагностика:** `cellDetection.test.ts` — устаревший путь кеша `nohash` вместо `v3-nohash`; `app.test.ts:172` — устаревшее ожидание hard-coded `current_mirror`, тогда как ассистент намеренно LLM-only; `app.test.ts:249` — реальная гонка `measureTreeBytes` (`readdir` → `stat` по исчезающему `.tmp`), приводящая к 500 от `tile-info`.
+- **Исправление:** тест использует `cacheDirFor`; тест ассистента проверяет актуальный read-only контракт и отсутствие hard-coded findings; `measureTreeBytes` устойчиво пропускает исчезнувшие файлы (ENOENT), не скрывая других ошибок.
+- **Проверка:** целевые тесты, полный backend (170 pass, 1 skipped, 0 fail), frontend (65 файлов, 557 pass), production build; новых падений нет.
+
+#### Пакет 0.1.2 — перенос генератора фикстур и round-trip теста (F025 частично) (Completed)
+
+- **Файлы:** `backend/src/testFixtures/projectRoundTrip.test.ts` (генератор и тест), регистрация в `backend/package.json`; бинарные фикстуры не коммитятся.
+- **Метод:** сценарий `make-fixtures.mjs` перенесён на импорты исходников, временные каталоги `os.tmpdir()` через `mkdtemp`, без абсолютных путей. Генерирует DIE (256×192 base image), annotations v2, сеть, тип/экземпляр ячейки, комментарий, линейку, overlay (128×96) и preferences; экспортирует ZIP, импортирует в чистый dataRoot и проверяет DIE size, base image (preview + tile), overlay, version/rev, nets, cellTypes, cells, comments, rulers, preferences.
+- **Проверка:** тест проходит повторно из `backend`; полный backend 171 тест (170 pass, 0 fail, 1 skipped), frontend 557 pass; production build проходит с известными предупреждениями.
+
+### Gate 1 — базовые UX/WS-улучшения (утверждён)
+
+Состав: F030, F033, F018, F051. Перед каждым пакетом повторно проверять Compatibility Gate по актуальному коду.
+
+#### Пакет 1.1 — F030: layout-independent hotkeys (`eventKey`)
+
+- **Зависимости:** нет.
+- **Файлы:** `frontend/src/lib/hotkeys.ts`; `frontend/src/components/dieViewer/useUndoRedoHotkeys.ts`; `frontend/src/components/dieViewer/ShortcutsPanel.tsx`; `frontend/src/routes/DieViewerPage.tsx`; дополнительно проверенные обработчики `frontend/src/lib/useOverlayHotkeys.ts` и буквенные хоткеи в `frontend/src/routes/AnalogNetlistPage.tsx`, `MergeCellsPage.tsx`, `IcPackagePage.tsx`, `CodePage.tsx` — только в объёме, где используется раскладко-зависимый `e.key`.
+- **Метод:** перенести `CODE_TO_KEY`/`eventKey(event)` из `hotkeys.ts` контрибьютора, сохранив текущие карты хоткеев и их действия. Нормализовать буквенные клавиши по `event.code`, fallback на `event.key`. Специальные клавиши (`Escape`, `Enter`, `Tab`, `Delete`, `Backspace`, `Space`) и проверки `isTypingTarget` оставить на `e.key`/`e.code` там, где это уже корректно. Обновить отображение клавиш в `ShortcutsPanel` без изменения дизайна.
+- **Тесты:** новый unit `frontend/src/lib/hotkeys.test.ts`: `KeyZ`, `KeyC`, `Slash`, `Digit1`, `BracketLeft/Right` на US/RU/DE, модификаторы Ctrl/Meta/Shift/Alt, fallback при отсутствии `code`; smoke-проверка хоткеев в Die Viewer и overlay. `npm test -w frontend`, `npm run build`.
+- **Критерии приёмки:** переключение раскладки не ломает хоткеи; существующие действия и подсказки сохранены; новые тесты зелёные; новых падений backend нет (backend не меняется).
+- **Риски:** конфликт с текущими картами хоткеев; неверная обработка `?`/`/`/`+`/`-` на не-US раскладках. Митигация: покрыть таблицей тестов и сохранить fallback.
+
+#### Пакет 1.2 — F033: grid snap, scale, GridOverlay
+
+- **Зависимости:** F030 (не обязательно, но выполняется после); F032 — только ключи `snapGridUm`, `snapGridOn`, `snapGridVisible`, `snapGridUnit`, `snapGridProfiles`.
+- **Файлы:** новые `frontend/src/lib/gridSnap.ts`, `frontend/src/lib/scale.ts`, `frontend/src/lib/gridSnap.test.ts`, `frontend/src/components/dieViewer/GridOverlay.tsx`; правки `frontend/src/components/dieViewer/DieToolbar.tsx` (минимальный контрол шага/включения/видимости), `frontend/src/components/dieViewer/DieProperties.tsx` (ввод/калибровка `umPerPx`), `frontend/src/components/cellRE/CellRECanvas.tsx` (snap + отрисовка), `frontend/src/state/preferences.ts` (только перечисленные ключи), `frontend/src/components/dieViewer/useWireTool.ts`, `useAnalogDrawTool.ts` (привязка точек).
+- **Метод:** перенести чистые функции `snapGridPx`, `snapWorldPoint`, `nearestGridSize`, `isGridSize` и `scale.ts`, адаптировав к текущему `umPerPx`. Убрать любые импорты `workArea.ts`, `WORK_AREA_SIZE`, `WORK_AREA_ORIGIN`, `gridCenter` и F034-осей. `GridOverlay` рисует сетку в границах видимой области изображения/мира с ограничением числа линий; без фиксированного поля 40000. Добавить ключи prefs с дефолтами, не меняя существующие миграции.
+- **Тесты:** перенести `gridSnap.test.ts`; добавить тесты `scale.ts` (px↔µm, отсутствие калибровки, px-режим), тесты границ/шага; ручная проверка: сетка не ломает zoom/pan, snap в Die Viewer и Cell RE, переключение px/µm, сохранение старых prefs.
+- **Критерии приёмки:** координаты аннотаций и оверлеев не меняются; при отсутствии `umPerPx` доступен px-режим; сборка и тесты зелёные.
+- **Риски:** производительность при мелком шаге и сильном zoom-out; расхождение с координатами overlay-слоёв. Митигация: лимит линий, использовать текущие координаты изображения, визуальные проверки.
+
+#### Пакет 1.3 — F018: WS `clientId`, подавление echo, debounce
+
+- **Зависимости:** нет; F051 использует результат.
+- **Файлы:** `backend/src/ws.ts`; `backend/src/api/annotations.ts`; `frontend/src/api/client.ts`; `frontend/src/api/annotationsWebSocket.ts`; новые/расширенные тесты WS и frontend API.
+- **Метод:** добавить `Subscription.clientId`, чтение `clientId` из query/websocket URL с лимитом 128 символов; фильтровать `annotations`-рассылку по `originClientId`; отсутствие `clientId` — рассылка всем. На клиенте стабильный per-tab `clientId` в `sessionStorage` (ключ `mca-client-id`, 12 случайных байт), передача в WS URL и заголовке `x-client-id` мутаций. В `annotationsWebSocket.ts` — debounce инвалидации 150 мс на `dieId`, пропуск refetch при `document.hidden`, очистка таймеров при закрытии/размонтировании. `analogExport` подключить к `originClientId` в пакете F019, чтобы не дробить изменения файла.
+- **Тесты:** backend unit: подписка с `clientId` не получает собственное событие, подписка без `clientId` получает, чужой `clientId` получает, ограничение длины; тест мутации annotations с заголовком. Frontend unit: генерация/стабильность `clientId`, debounce, hidden tab, cleanup. Smoke двух вкладок.
+- **Критерии приёмки:** обратная совместимость старых клиентов; нет утечек таймеров; существующие WS-сценарии не ломаются.
+- **Риски:** потеря события при разрыве WS; гонки debounce. Митигация: финальный refetch по фокусу/видимости, очистка карты таймеров.
+
+#### Пакет 1.4 — F051: presence и удалённые курсоры (reimplement)
+
+- **Зависимости:** F018 (WS-протокол и `clientId`), существующие `state/onlineUsers.ts` и `OnlineUsersPanel.tsx`.
+- **Файлы:** `backend/src/ws.ts` (presence + ephemeral cursor message); `frontend/src/api/annotationsWebSocket.ts`; `frontend/src/state/onlineUsers.ts`; новый `frontend/src/state/remoteCursors.ts` или аналогичный; новый компонент отрисовки курсоров в Die Viewer; минимальные правки `TopBar.tsx`/`OnlineUsersPanel.tsx` только для присутствия и списка пользователей.
+- **Метод:** изучить/адаптировать дедупликацию presence по `userId` у контрибьютора при необходимости. Компактный индикатор присутствия: имя/идентификатор и индивидуальный цвет. Удалённые курсоры реализовать заново: клиент отправляет throttled-события `cursor:move` (dieId, координаты в системе проекта/изображения, `clientId`, цвет/идентификатор) не чаще ~30–60 мс; сервер валидирует размеры/числа и проверяет принадлежность клиента к DIE средствами текущей модели доступа, рассылает подписчикам того же dieId, исключая `originClientId`; хранит последние позиции с TTL ~5 с и очищает при отключении. Клиент рисует курсоры в canvas-оверлее с учётом zoom/pan и показывает имя рядом. Предусмотреть настройку отключения отображения удалённых курсоров. Позиции не сохраняются в проект, не меняют rev, не попадают в аннотации и undo/redo.
+- **Тесты:** backend unit: broadcast только по dieId, echo suppression, проверка доступа к DIE, лимит частоты/длины, очистка при disconnect/TTL; frontend unit: throttle, отключение, истечение TTL, преобразование координат zoom/pan; smoke двух клиентов на одном DIE, клиенты разных проектов, reconnect/закрытие вкладки.
+- **Критерии приёмки:** presence работает как раньше и не дублирует пользователей; курсоры появляются/исчезают без утечек; профиль/аватар/admin/directory отсутствуют.
+- **Риски:** флуд WS при быстром движении мыши, дрейф координат при overlay-слоях, конфликт с будущими F019/F017. Митигация: throttle, TTL, компактный JSON, координаты в единой системе изображения.
+
+### Gate 2 — функциональные улучшения CAD/RE
+
+Состав: F002, F016, F024, F045, F038, F035, F036, F037, F040, F039, F058, F025.
+
+Порядок: F002 → F016 → F024 → F045 → F038 → F035 → F036 → F037 → F040 → F039 → F058 → F025 (тесты пакетов идут вместе с кодом; F025 — финальная консолидация и регрессия).
+
+#### Пакет 2.1 — F002: BMP-декодер
+
+- **Файлы:** новый `backend/src/image/bmp.ts`; интеграция в `backend/src/dieImport/importer.ts` и `backend/src/api/overlayImages.ts`; новый `backend/src/image/bmp.test.ts`.
+- **Метод:** перенести `isBmp`/`bmpToPng` (24/32-bit BI_RGB, 8-bit palette, BI_BITFIELDS, top-down), добавить проверки перед декодированием: лимит входного размера, лимит пикселей (согласованно с `limitInputPixels`/размером DIE), проверка переполнения `width * height * 3`, запрет RLE/16-bit с понятной ошибкой. Подключить как допустимый вход импорта DIE и overlay upload без изменения форматов хранения и без image-only.
+- **Тесты:** unit 8/24/32-bit, top-down, palette, BI_BITFIELDS, обрезанный заголовок/данные, огромные/переполняющие размеры, не-BMP; интеграционные: импорт BMP как DIE и загрузка BMP overlay, проверка размеров.
+- **Критерии приёмки:** BMP принимается и конвертируется в существующий pipeline; лимиты защищают память; существующие форматы работают без изменений.
+- **Риски:** DoS по памяти на больших BMP, экзотические форматы. Митигация: лимиты до декодирования, явные ошибки.
+
+#### Пакет 2.2 — F016: hardening overlay upload/crop/tiles
+
+- **Зависимости:** F002.
+- **Файлы:** `backend/src/api/overlayImages.ts`, `backend/src/api/tiles.ts`, `backend/src/dieImport/importer.ts`, при необходимости `backend/src/tileScheduler.ts`; новые тесты `backend/src/api/overlayImages.test.ts`, `backend/src/api/tiles.test.ts` (адаптированные под текущий API).
+- **Метод:** ручной перенос по хункам поверх текущего multi-layer preview: временные файлы `${target}.${random}.tmp` + rename; fallback copy+unlink при `EXDEV`; проверка `stat.size > 0` для тайлов и импорта; атомарная запись кропов; сокращение имени кеша overlay с проверкой отсутствия коллизий (лучше стабильный hash, а не только первые 12 символов); очистка stale `.tmp`; BMP в допустимых типах overlay. Fallback `basePath` для отсутствующего `original/` не переносить (image-only отклонён), сохранить текущую логику base image. Не менять пути хранения.
+- **Тесты:** zero-byte tile не считается готовым и пересоздаётся; длинные id/длинные пути; очистка/атомарность tmp; загрузка overlay с BMP; существующие multi-layer preview сценарии; `npm test -w backend` (учесть 3 baseline-падения).
+- **Критерии приёмки:** баги zero-byte/длинных путей закрыты; текущие маршруты overlay и multi-layer preview не сломаны; формат проекта не меняется.
+- **Риски:** конфликт с текущими изменениями `overlayImages.ts`, гонки при одновременной загрузке. Митигация: перенос по хункам, тесты на конкурентную загрузку/повтор.
+
+#### Пакет 2.3 — F024: независимые исправления импорта/хранилища
+
+- **Файлы:** `backend/src/dieImport/importer.ts` и `backend/src/api/projectIO.ts` (Unicode-slugify `\p{L}\p{N}`), `scripts/run_sidecar.js` (путь checkpoint, если он ещё не совпадает с актуальным), `backend/src/mcp/annotatedRender.ts` (цвета линеек `RULER_COLOR`/`RULER_SELECTED`), `docs/mcp.md` (фактическое число Tools, только если расходится); тесты на slugify и MCP-рендер.
+- **Метод:** брать только самостоятельные фиксы, не зависящие от F014/F015/F001/F006/F007. Не переносить: `managedProjectDir`, сканирование `projects/dies`, архивирование в Image Library, `updateUser`, миграции base image, admin bootstrap, изменение layout. Slugify не должен ломать существующие имена папок и создавать коллизии (добавить суффикс при совпадении в пределах проекта).
+- **Тесты:** Unicode-имена (кириллица, диакритика, пробелы, повторяющиеся имена), round-trip экспорт/импорт ZIP с такими именами; проверка цветов линеек в MCP-рендере; сверка числа Tools с реальным MCP-реестром.
+- **Критерии приёмки:** только независимые фиксы; формат проекта и layout не меняются; старые проекты открываются как раньше.
+- **Риски:** изменение имён новых папок, коллизии slugify. Митигация: тесты и детерминированное разрешение коллизий.
+
+#### Пакет 2.4 — F045: numeric/tooltip-виджеты
+
+- **Файлы:** новые `frontend/src/components/NumberField.tsx`, `NumericInput.tsx`, `AppTooltip.tsx`, `frontend/src/lib/numericWheel.ts`; тесты на парсинг/commit/шаг/ARIA; подключение выборочно в поля, которые уже затрагиваются пакетами Gate 2/3, и в `CellRERightPanel.tsx` (ширина резистора), без массового редизайна.
+- **Метод:** перенести компоненты, заменив стили/классы на текущие CAD-токены; не тянуть темы и шрифты F031. `NumberField` — commit по blur/Enter, локальное строковое состояние, `min/max/step/precision`; `numericWheel` — отключать прокрутку страницы при активном поле, учитывать десятичный разделитель; `AppTooltip` — портал и задержка, доступность с клавиатуры.
+- **Тесты:** unit парсинга, commit/cancel, шага колеса, границ, ARIA; ручной smoke фокуса/колеса на canvas-страницах.
+- **Критерии приёмки:** существующие поля не меняют значения скачком; визуально вписываются в компактный UI; сборка зелёная.
+- **Риски:** конфликт wheel с прокруткой/zoom canvas, локализованные числа. Митигация: тесты и явное поведение по фокусу.
+
+#### Пакет 2.5 — F038: draft readout, ruler colors, draft UX
+
+- **Зависимости:** F030 (eventKey), F032-ключ `rulerColor`.
+- **Файлы:** `frontend/src/components/dieViewer/DieViewerUI.tsx` (`DraftReadout`), `RulerOverlay.tsx` (`lightenColor`, `rulerColor`), `PolyDraftOverlay.tsx` (цвет/замкнутость/ширина), `RectDraftOverlay`/соответствующий оверлей, `useSelectionDelete.ts` (удаление analog/note), `useCellTool.ts` (автовыбор после добавления), `useMultiWireTool.ts` (Esc cancel), `useUndoRedoHotkeys.ts` (уже через eventKey).
+- **Метод:** перенести точечные хунки; `DraftReadout` показывает координаты/ширину/длину/угол при рисовании в текущей системе координат; цвета ruler берутся из нового ключа prefs с дефолтом; выделение/удаление расширяется только на уже существующие типы фигур/заметок; не менять схему аннотаций.
+- **Тесты:** юнит-тесты чистых функций readout/цвета, ручной чеклист: рисование poly/rect/line, Esc, Delete, автовыбор ячейки, ruler selected color; регрессия undo/redo.
+- **Критерии приёмки:** новые UX-мелочи работают на текущих инструментах; GDS/ERC/N2N не затронуты.
+- **Риски:** мелкие визуальные регрессии, конфликт `useUndoRedoHotkeys.ts`. Митигация: smoke и точечный diff.
+
+#### Пакет 2.6 — F035: RE conductors (совместимая геометрия и связность)
+
+- **Зависимости:** текущие `analogLayers`/`LayerType` и функции `nets.ts`; без F034.
+- **Файлы:** новый `frontend/src/lib/analogConductors.ts`, `frontend/src/lib/analogConductors.test.ts`; интеграция в `frontend/src/renderer/annotations/nets.ts` (не-GDS часть) и в `useWireTool.ts` на этапе F037; при необходимости `state/dieViewer.ts` только для выбора/слияния сетей.
+- **Метод:** перенести `AnalogConductor`, `buildAnalogConductors`, `findNearestAnalogConductor`, `netTouchesConductor`, `mergeNetsTouchingConductors`, `polygonsTouch`/`segmentsNear`; использовать существующие типы фигур и слоёв текущей модели. Добавить ограничение сложности/пространственный индекс или лимит пар для больших наборов; не менять формат хранения сетей. Слияние сетей выполнять через существующие действия редактирования аннотаций.
+- **Тесты:** перенести `analogConductors.test.ts`; добавить допуски касания/близости, разные слои, пустой набор, большое число сегментов; проверить, что слияние не затрагивает чужие сети/ячейки.
+- **Критерии приёмки:** проводники строятся из текущих `analogLayers`; ложные слияния ограничены допуском; производительность на разумном наборе приемлема; данные не мигрируются.
+- **Риски:** O(n²), ложные слияния из-за bbox. Митигация: пространственная индексация/лимиты, тесты допусков.
+
+#### Пакет 2.7 — F036: RE shape actions и стабильные id
+
+- **Зависимости:** F035 (для операций с conductor/net), текущие `analogLayers` и undo/redo.
+- **Файлы:** новые `frontend/src/lib/analogShapeActions.ts`, `analogShapeIds.ts`, `analogShapeActions.test.ts`; правки `frontend/src/components/dieViewer/shapeEdit.ts` (ручки/перетаскивание/масштабирование в рамках текущих фигур); точечная интеграция в `state/dieViewer.ts` и `InspectorPanel.tsx` только для move/copy/paste/orient/delete и id; без альтернативной модели рисования слоёв.
+- **Метод:** перенести чистые функции `analogShapeItems`, `translateAnalogShapes`, `buildMoveAnalogShapesAction`, `buildPasteAnalogShapesAction`, `buildOrientAnalogShapesAction`, `analogWidthPx`, генерацию/валидацию id. Действия должны использовать существующий механизм undo/redo; если текущие `AnnotationAction` не покрывают аналоговые фигуры — расширить локальный тип действий без изменения `annotations.json`; при необходимости изменить схему — остановиться и запросить согласование. Вставка клонирует с новыми id; поворот/отражение вокруг центра; поддержка текста/путей в пределах текущих фигур.
+- **Тесты:** перенести `analogShapeActions.test.ts`; добавить paste/orient/ids, undo/redo round-trip, коллизии id, фигуры без ширины; smoke drag-ручек.
+- **Критерии приёмки:** move/paste/orient/copy работают и отменяются; id уникальны; схема аннотаций не меняется; текущие GDS/ERC функции не затронуты.
+- **Риски:** конфликт с текущими правками `state/dieViewer.ts`/`InspectorPanel.tsx`, некорректные undo-действия. Митигация: чистые функции + минимальная интеграция, тесты действий.
+
+#### Пакет 2.8 — F037: улучшения analog draw/wire tools (совместимая часть)
+
+- **Зависимости:** F033 (snap), F035 (проводники), F036 (shape actions), F038 (часть UX черновиков).
+- **Файлы:** `frontend/src/components/dieViewer/useAnalogDrawTool.ts`, `useWireTool.ts`, новый/адаптированный `WireLayerSelect.tsx`, точечные правки `DeviceInspector.tsx`/`InspectorPanel.tsx`, `DieToolbar.tsx` (минимальные кнопки инструментов и выбора слоя).
+- **Метод:** переносить по частям: (а) ортогональная/перпендикулярная привязка, `snapWorldPoint`, привязка к проводникам и слияние сетей в `useWireTool`; (б) `WireLayerSelect` со всеми доступными слоями текущей модели; (в) инструменты rect/circle/path/poly/text в `useAnalogDrawTool` только если они выражаются текущими `analogLayers` без новой модели слоёв; (г) свойства в инспекторе в объёме, нужном инструментам. Убрать `WORK_AREA_ORIGIN`/`WORK_AREA_SIZE`, GDS-хуки и зависимости от F015. Сохранить текущие wire/analog-инструменты и их тесты. Если конкретный инструмент требует изменения модели данных — исключить его и зафиксировать в отчёте пакета, не меняя схему.
+- **Тесты:** unit-тесты чистых функций построения сегментов/создания фигур/выбора слоя; smoke: рисование каждого поддержанного инструмента, привязка к сетке/проводнику, слияние сетей, отмена, отсутствие регрессий текущих инструментов.
+- **Критерии приёмки:** поддержанные инструменты работают в текущей координатной системе; новые фигуры сохраняются в существующих `analogLayers`; GDS/ERC/N2N/NetlistDraw не затронуты.
+- **Риски:** сложность слияния hooks и `DieToolbar`; регрессии существующих инструментов. Митигация: дробление на подкоммиты/пакеты, smoke и тесты чистых функций.
+
+#### Пакет 2.9 — F040: labelSlots и рендер сетей
+
+- **Зависимости:** F035/F037 для отрисовки аналоговых фигур/сетей (если требуется), F032-ключи `netLabelColor`, `netLabelStepPx`, `netNodeSizeByDie`.
+- **Файлы:** новый `frontend/src/renderer/annotations/labelSlots.ts` + тест; правки `frontend/src/renderer/annotations/nets.ts`, `style.ts`, `dieAnnotations.ts` — только не-GDS-хунки; `nets.ts`/`style.ts` — рендер подписей/узлов/слоёв; при необходимости `SettingsPanel.tsx`/`InspectorPanel.tsx` — минимальные контролы цвета/шага/размера.
+- **Метод:** перенести алгоритм выбора свободного слота подписи с ограничением числа проверяемых слотов; в `nets.ts` использовать слоты, настраиваемый цвет/шаг, масштаб узлов; в `style.ts` поддержать metal6–12 только если эти слои уже есть в текущих типах (иначе не расширять схему); в `dieAnnotations.ts` аккуратно вставить не-GDS-часть, сохранив текущий GDSII-рендер и его тесты.
+- **Тесты:** unit `labelSlots` (коллизии, шаг, края, ограничение попыток), тесты вспомогательных функций рендера, smoke на сетях с большим числом подписей; существующие GDSII-тесты.
+- **Критерии приёмки:** подписи не накладываются в типовых сценариях; GDS-текст и текущий GDSII Export не изменены; настройки читаются из prefs.
+- **Риски:** конфликт с GDSII-кодом в `dieAnnotations.ts`, O(n²) на подписях. Митигация: ручной merge, лимиты, тесты.
+
+#### Пакет 2.10 — F039: текстовые и карандашные заметки
+
+- **Зависимости:** текущий `CommentAnnotation`/comments overlay; F030/F038 для hotkeys/инструментов; минимальные кнопки в текущем `DieToolbar` без переноса F048.
+- **Файлы:** новые `frontend/src/components/dieViewer/NoteTextOverlay.tsx`, `NotePencilOverlay.tsx` (адаптированные); подключение рендера/инструментов в `DieViewerPage.tsx`/`DieViewerUI.tsx`/`renderer/annotations` и минимальные кнопки `noteText`/`notePencil` в `DieToolbar.tsx`; удаление через `useSelectionDelete.ts`; опционально секции Notes/Pencil в существующем OutlineTree без переноса F047.
+- **Метод:** сохранить конвенцию контрибьютора: заметки — обычные `CommentAnnotation` с текстовым префиксом `noteText:` или `notePencil:` и метаданными в тексте; **не менять** `DieAnnotations`, backend, projectIO, MCP и GDS-код. Добавить лимит длины текста (120 символов, как у контрибьютора) и лимит числа точек карандаша; экранирование/безопасная отрисовка на canvas; редактирование двойным кликом/попапом; заметки не должны попадать в GDSII-экспорт. Проверить, что обычные комментарии, начинающиеся с `noteText:`, не перехватываются ошибочно: парсер должен распознавать только полный формат префикса с метаданными и предусматривать безопасный fallback.
+- **Тесты:** unit encode/decode префиксов, лимиты, round-trip через существующий annotations API и fixture; smoke создания/редактирования/удаления заметок и карандаша, перезагрузка страницы; проверка, что GDSII Export не содержит заметок.
+- **Критерии приёмки:** заметки работают без миграции данных; старые комментарии отображаются как раньше; схема и backend не изменены.
+- **Риски:** коллизии префикса с пользовательским текстом, объём точек в annotations/WS. Митигация: строгий парсер, лимиты, тесты.
+
+#### Пакет 2.11 — F058: выборочные малые UX-исправления
+
+- **Файлы (кандидаты, каждый проходит проверку совместимости):** `frontend/src/components/shell/SubBar.tsx` (flex-wrap), `frontend/src/routes/CodePage.tsx` (ширина поиска), `frontend/src/components/dieViewer/ShortcutsPanel.tsx` (Esc), `frontend/src/routes/AnalogNetlistPage.tsx` (`RIGHT_VIEW_KEY` v2 и default schematic — только если не ломает текущие GDS/ERC/N2N сценарии), при необходимости мелкие токен-совместимые правки `Dialog`/`TreeRow`/`FolderPicker`/`PanelToggle`.
+- **Что исключается:** `MergeCellsPage.hasBaseImage` (F015 отклонён), `data-theme`/темы (F031), `usePersistedViewport` fit-to-screen (продуктовое изменение, вопрос в разделе 8), массовая замена цветов на токены контрибьютора (F031), всё, что требует F032/F009–F012.
+- **Метод:** перед переносом каждого хунка — статическая сверка с текущими файлами; переносить только независимые изменения, сохраняя текущий UI и локализацию (английский). Каждый хунк с риском регрессии либо покрывается smoke-проверкой, либо исключается.
+- **Тесты:** unit/UI-smoke для принятых мелких правок; регрессия текущих страниц; сборка.
+- **Критерии приёмки:** только совместимые правки; поведение viewport и формат данных не меняются без решения; все текущие страницы работают.
+- **Риски:** конфликт с текущими изменениями страниц. Митигация: хунк-за-хуком, ручная проверка.
+
+#### Пакет 2.12 — F025: тесты и регрессионная консолидация
+
+- **Зависимости:** все пакеты Gate 2.
+- **Файлы:** `backend/package.json` (только добавление новых test-файлов в существующий список, не замена), новые/адаптированные тестовые файлы из пакетов, новый регрессионный тест совместимости на базе fixture-генератора; при необходимости `backend/src/contributorCompat.test.ts`.
+- **Метод:** включить в backend test-скрипт новые тесты `image/bmp.test.ts`, `api/overlayImages.test.ts`, `api/tiles.test.ts` и другие добавленные; frontend `vitest` обнаружит новые тесты автоматически; перенести `make-fixtures.mjs` в тест, который генерирует небольшой проект во временном каталоге (без коммита бинарных фикстур), проверяет annotations v2, комментарии, линейки, сети, ячейки, overlay, ZIP export/import round-trip и prefs. Не переносить обновлённые тесты контрибутора под image-only/layout. Зафиксировать baseline-падения отдельно.
+- **Тесты/команды:** `npm test -w frontend`; `npm test -w backend` (с очищенным `JWT_SECRET`); `npm run build`; fixture-регенерация и сверка с `fixture-manifest.json`.
+- **Критерии приёмки:** все новые тесты проходят; отсутствуют новые падения относительно baseline; build чистый; отчёт по тестам приложен.
+- **Риски:** хрупкость списка тестов в `backend/package.json`; флаки. Митигация: минимальные правки списка, изоляция временных каталогов, очистка sharp-кэша/open handles.
+
+### Gate 3 — производительность, кеш, транспорт, загрузка
+
+Состав: F057, F019, F017, F029.
+
+#### Пакет 3.1 — F057: performance mode и оптимизации рендера/жестов
+
+- **Файлы:** `frontend/src/renderer/TiledRenderer.ts`, `TiledCanvas.tsx`, `useCanvasGestures.ts`, `frontend/src/state/preferences.ts` (ключи `performanceMode`, `imageSmoothing`), `AppShell.tsx`/`DieViewerPage.tsx` (применение атрибута/режима), при необходимости минимальный контрол в `SettingsPanel.tsx`; тесты/бенчмарк-замеры.
+- **Метод:** DPR=1 и уменьшенный лимит кэша при `performanceMode`; `TiledCanvas` слушает `resize` окна с корректным cleanup и пересчётом размера; `useCanvasGestures` коалесцирует drag/wheel через `requestAnimationFrame` с очисткой pending-кадра. Не добавлять темы, шрифты и F032-ключи, не нужные для этой функции. Включение performance mode не должно менять данные проекта.
+- **Тесты:** unit rAF-коалесценции (или выделенной чистой функции), проверка cleanup resize/слушателей; smoke drag/wheel/pinch, переключение режима, замер FPS/памяти на типовом изображении до/после.
+- **Критерии приёмки:** визуально корректный рендер в обоих режимах; нет утечек слушателей; жесты работают; сборка зелёная.
+- **Риски:** регрессии wheel/pinch/drag, визуальные отличия DPR=1. Митигация: тесты и ручной smoke на разных DPI.
+
+#### Пакет 3.2 — F019: ETag/304 и realtime-уведомления analogExport
+
+- **Зависимости:** F018 (`originClientId`, WS-фильтрация).
+- **Файлы:** `backend/src/api/annotations.ts`, `backend/src/api/analogExport.ts`, `backend/src/app.ts` (связывание `onAnnotationsChanged` с брокером), `backend/src/store.ts` (проверка/при необходимости корректировка `rev` только если обнаружена реальная ошибка; без изменения формата), тесты.
+- **Метод:** `GET /api/dies/:dieId/annotations` отдаёт `ETag: "rev-N"` (или согласованный с F017 вариант валидатора) и `Cache-Control: no-cache`; при совпадении `If-None-Match` — `304` без тела. Запись `analogLayers` через `analogExport` выполнять под существующим `withDieLock`/`writeAnnotations`, увеличивать `rev` и вызывать `onAnnotationsChanged(dieId, rev, originClientId)`; WS уведомляет подписчиков, кроме автора. Проверить все пути записи annotations, чтобы `rev` увеличивался всегда; если найден путь без инкремента — исправить в этом пакете с тестом.
+- **Тесты:** GET → ETag → If-None-Match → 304; после PUT/analogLayers rev меняется и ETag новый; `304` не содержит тела; broadcast при записи RE-слоёв с фильтром автора; отсутствие уведомления при ошибке записи; совместимость старых клиентов.
+- **Критерии приёмки:** экономия трафика на повторных GET; RE-слои синхронизируются между клиентами; формат данных не меняется.
+- **Риски:** устаревший 304 при пропущенном инкременте `rev`, слабые/сильные валидаторы, гонки с compression. Митигация: тесты всех write-путей и согласование ETag с F017.
+
+#### Пакет 3.3 — F017: асинхронное Brotli/gzip сжатие
+
+- **Файлы:** `backend/src/app.ts` (или новый `backend/src/httpCompression.ts` + подключение в `app.ts`), `backend/src/app.test.ts` (новые тесты, без изменения семантики существующих), при необходимости модуль кеша.
+- **Метод:** реализовать асинхронное сжатие через `promisify(zlib.brotliCompress/gzip)` (или `node:zlib` callback API) для JSON-ответов ≥1024 байт и для текстовых статических ассетов. Выбор кодировки с учётом q-значений (`br;q=0` не должен выбираться), `Vary: Accept-Encoding`, корректный `Content-Length`, запрет повторного сжатия при уже установленном `Content-Encoding`, корректная обработка HEAD, потоковых/скачиваемых ответов, ошибок сериализации. Для статики — ограниченный LRU-кеш сжатых версий по ключу путь+mtime+size+encoding. Не использовать синхронные `brotliCompressSync`/`gzipSync` в обработке запроса. Согласовать ETag: сильный ETag не должен совпадать у разных представлений; использовать weak ETag либо суффикс кодировки, чтобы 304/условные запросы работали корректно с F019.
+- **Тесты:** gzip и br для JSON ≥1024, отсутствие сжатия <1024, q=0, `Accept-Encoding` без поддержки, `Vary`, `Content-Length`/декодирование, HEAD, уже сжатый ответ, статика (JS/CSS/HTML), ошибка `JSON.stringify`, 304 с ETag; замер p95 задержки и размера ответа на большом `annotations.json`.
+- **Критерии приёмки:** корректные заголовки и декодируемое тело; event loop не блокируется синхронным сжатием; замеры приложены; все тесты проходят.
+- **Риски:** неправильные заголовки длины/валидаторы, нагрузка CPU на LAN, кеш статики. Митигация: тесты заголовков, LRU с лимитом, замеры.
+
+#### Пакет 3.4 — F029: lazy routes и vendor chunks
+
+- **Файлы:** `frontend/src/App.tsx`, `frontend/vite.config.ts`; при необходимости общий `Suspense` fallback-компонент.
+- **Метод:** перевести существующие страницы текущего приложения на `React.lazy` + `Suspense`, сохранив все маршруты (включая GDSII/ERC/N2N/NetlistDraw и текущие страницы; без Stitch/Admin из отклонённых/отложенных фич). В `vite.config.ts` добавить `manualChunks` для `react`/`scheduler` и `@tanstack` (и при необходимости других крупных vendor-библиотек), не скрывать реальные проблемы размера необоснованным повышением лимита; проверить, что текущие ассеты и base path работают. Добавить обработку ошибки загрузки чанка (перезагрузка/сообщение) на усмотрение реализации, если это не меняет UX.
+- **Тесты:** production build, проверка размера и состава чанков, smoke навигации по всем маршрутам (включая прямой заход по URL), `tsc --noEmit`.
+- **Критерии приёмки:** все текущие маршруты доступны; начальный bundle уменьшен или разделён на vendor-чанки; нет ошибок сборки; новые предупреждения отсутствуют.
+- **Риски:** старые чанки после деплоя, мигание Suspense fallback. Митигация: fallback в стиле текущего UI, проверка сборки.
+
+### Gate 4 — минимальная тема light/dark
+
+Состав: F031 (резко сокращённый объём).
+
+#### Пакет 4.1 — F031: минимальный light/dark на текущих CAD-токенах
+
+- **Зависимости:** текущие `tokens.css`/`global.css`; F032-ключ `siteTheme` (и при необходимости `imageSmoothing` из F057 уже добавлен).
+- **Файлы:** `frontend/src/styles/tokens.css`, `global.css` (только переопределения текущих токенов для light), `frontend/src/state/preferences.ts` (тип `siteTheme: "dark" | "light"`, дефолт `dark`, миграция существующих prefs), `frontend/index.html`/`main.tsx`/`AppShell.tsx` (установка `data-theme` до/при рендере без flash), минимальный контрол выбора темы в существующей панели настроек/шелле.
+- **Метод:** сохранить текущую тёмную тему как дефолт и эталон; добавить только light-набор значений для существующих CSS-переменных, не менять палитры/типографику/компоновку и не добавлять 6 тем, шрифты JetBrains Mono, `@font-face` и AI-стили. Проверить все ключевые поверхности: Die Viewer, Cell RE, схемы/NetlistDraw, ERC/N2N, модальные окна, таблицы, контраст текста/границ. Canvas-цвета, завязанные на тёмный фон, при необходимости получают токен-совместимые значения без изменения данных.
+- **Тесты:** unit выбора/миграции prefs (старый prefs без `siteTheme` → dark), визуальная проверка скриншотами ключевых экранов в dark/light, контраст; сборка и тесты.
+- **Критерии приёмки:** переключение не ломает текущий CAD-UI; тёмная тема визуально не меняется; light читаем и контрастен; старые проекты и prefs открываются без изменений.
+- **Риски:** пропущенные хардкод-цвета, регрессии существующих стилей. Митигация: аудит текущих токенов, скриншоты, минимальный diff.
+
+### Gate 5 — только исследование/дизайн Stitch/Paint
+
+Состав: F044 (research/design only).
+
+#### Пакет 5.1 — F044: исследование и проектирование Photo Stitch / Image Paint
+
+- **Зависимости:** нет; реализация не входит в Gate 5.
+- **Результат:** отдельный документ исследования/дизайна (без кода в `frontend/src`): анализ сценария склейки фото DIE, ограничения текущей модели base image + overlay, почему Stitch контрибьютора зависит от F015 (создание image-only DIE отклонено), оценка объёма `PhotoStitchEditor`, `stitchRender`, `paintStack`, `ImagePaintDialog`, требования к тестам, памяти, хранению больших изображений, интеграции с импортом DIE, лицензиям и UI. Рассмотреть альтернативу: импорт готового склеенного PNG через существующий импорт DIE без нового маршрута и без изменения модели.
+- **Что не делается:** не переносить `StitchPage`, `PhotoStitchEditor`, `ImagePaintDialog`, `createDieFromPng`, не добавлять маршрут, не менять API создания DIE, не тянуть F043.
+- **Критерий выхода:** документ с вариантами, оценкой рисков и явным решением «делать/не делать», которое пользователь утверждает отдельно.
+- **Риски:** неопределённость продукта, большой объём и отсутствие тестов у контрибьютора. Митигация: только исследование, отдельное решение перед любой реализацией.
+
+---
+
+## 6. Обратная совместимость
+
+### 6.1. Подготовленные fixture-проекты Gate 0
+
+Артефакты находятся вне репозитория, чтобы не засорять рабочее дерево; генератор и манифест сохранены для повторного запуска и последующего переноса в тесты F025:
+
+- Корень фикстур: `C:\Users\comes\AppData\Local\Temp\opencode\mmo-audit\fixtures`
+- Исходный проект: `...\fixtures\data-legacy`
+- Проект после re-import ZIP: `...\fixtures\data-reimported`
+- Экспортированный архив: `...\fixtures\legacy-project-export.zip`
+- Манифест проверок: `...\fixtures\fixture-manifest.json`
+- Генератор: `C:\Users\comes\AppData\Local\Temp\opencode\mmo-audit\make-fixtures.mjs`
+- Лог генерации: `C:\Users\comes\AppData\Local\Temp\opencode\mmo-audit\fixtures-generate.log`
+
+Команда повторной генерации из корня репозитория:
+
+```powershell
+Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
+node --import tsx "$env:LOCALAPPDATA\Temp\opencode\mmo-audit\make-fixtures.mjs"
+```
+
+### 6.2. Проверенный round-trip
+
+Фикстура создаёт DIE 256×192, добавляет сети, типы/экземпляры ячеек, комментарий, линейку, overlay-изображение, экспортирует проект в ZIP с preferences, импортирует ZIP в чистый `dataRoot` и сверяет данные. Результаты из `fixture-manifest.json`:
+
+| Проверка | Результат |
+|---|---|
+| `dieIdPreserved` | `true` |
+| Имя DIE | `legacy-die` |
+| Размер | `256×192` |
+| Версия аннотаций | `2` |
+| `rev` после round-trip | `1` |
+| Сети | `["VDD"]` |
+| Типы ячеек | `["ct-legacy-1"]` |
+| Экземпляры ячеек | `["cell-legacy-1"]` |
+| Текст комментария | `"legacy comment must survive round-trip"` |
+| Линейка | `["ruler-legacy-1"]` |
+| Overlay | 1 шт., id `7dc626b1f1b84f62afd2f54567245aa8` |
+| Preferences | `{"legacyFixture":true,"theme":"dark"}` |
+| `dieId` фикстуры | `cf1d5db2-926b-49ca-9947-15879411c056` |
+
+### 6.3. Матрица обратной совместимости по гейтам
+
+| Гейт / пакет | Что может затронуть | Обязательная проверка |
+|---|---|---|
+| Gate 1 F030 | только UI-обработчики клавиш | старые prefs и проекты не меняются; smoke хоткеев |
+| Gate 1 F033 | новые prefs-ключи, отрисовка сетки | старые prefs загружаются; координаты аннотаций/overlay не меняются; fixture round-trip |
+| Gate 1 F018 | WS-сообщения и заголовки | клиенты без `clientId` работают; старый проект не меняется |
+| Gate 1 F051 | эфемерные WS-события курсоров | курсоры не пишутся в проект; presence и аннотации не ломаются; fixture round-trip |
+| Gate 2 F002/F016/F024 | импорт BMP, имена новых папок, пути временных файлов | существующие PNG/JPEG/WebP/TIFF/QOI проекты открываются; ZIP export/import; fixture round-trip; `data/dies` не меняется |
+| Gate 2 F045/F038 | UI-виджеты и prefs | существующие значения и миграции prefs; визуальный smoke |
+| Gate 2 F035–F037 | чтение/запись существующих `analogLayers` и сетей | аннотации v2 без новых обязательных полей; undo/redo; fixture round-trip; GDSII/ERC/N2N тесты |
+| Gate 2 F040 | рендер сетей/подписей | GDSII-текст и экспорт не затронуты; старые аннотации рендерятся |
+| Gate 2 F039 | комментарии с префиксами в `CommentAnnotation` | схема не меняется; старые комментарии не перехватываются; round-trip |
+| Gate 2 F058 | поведение страниц | smoke всех текущих страниц; никаких изменений формата |
+| Gate 2 F025 | тестовый runner | полный прогон + fixture-регрессия; baseline-падения не маскируются |
+| Gate 3 F057 | рендер/жесты, pref | проектные данные не меняются; smoke drag/wheel/resize |
+| Gate 3 F019 | ETag/304 и WS-уведомления | GET/PUT/304; rev растёт; старые клиенты без ETag получают 200; fixture round-trip |
+| Gate 3 F017 | HTTP-заголовки/сжатие | корректное декодирование gzip/br/identity; ETag/304 совместимы; проект не меняется |
+| Gate 3 F029 | маршруты/сборка | все текущие URL открываются; fixtures не меняются |
+| Gate 4 F031 | prefs `siteTheme`, CSS | старые prefs без ключа → dark; данные проекта не меняются; визуальный smoke |
+| Gate 5 F044 | только документ | код и данные не меняются |
+
+Обязательное правило для каждого пакета: после изменений повторно запускать fixture-генератор и полный набор тестов/build; расхождение с `fixture-manifest.json` или новые падения блокируют коммит.
+
+---
+
+## 7. Риски и условия остановки
+
+### 7.1. Условия остановки и запроса согласования
+
+Работа по пакету немедленно останавливается, если обнаружено одно из условий:
+
+- требуется изменить `DieAnnotations` или `CommentAnnotation` в несовместимую сторону, `DieRecord`, `DieSummary`, `DieUpdateRequest`, формат `metadata.json`/`annotations.json`;
+- требуется перейти на `data/projects`, image-only DIE (`imagesOnly`, `hasBaseImage`) или иную модель хранения;
+- требуется ввести фиксированную координатную область `40000×40000`, `WORK_AREA_ORIGIN=20000` или изменить систему координат аннотаций/ML/GDS;
+- требуется изменить извлечение netlist, электрическую связность, ERC, N2N, GDSII Export, NetlistDraw, Cell RE или AnalogLib API/семантику;
+- требуется ломающее изменение публичного API, CLI или MCP, либо миграция существующих пользовательских данных;
+- существующий тест приходится ослаблять/удалять, чтобы новый код прошёл;
+- функциональный пакет невозможно завершить отдельным коммитом без зависимостей из `Deferred`/`Rejected`;
+- обнаружено, что перенос кода контрибьютора требует лицензионно несовместимых файлов или удаления атрибуции.
+
+### 7.2. Основные технические риски
+
+| Риск | Проявление | Митигация |
+|---|---|---|
+| Конфликт с текущими изменениями `overlayImages.ts`, `DieViewerPage.tsx`, `DieToolbar.tsx`, `InspectorPanel.tsx`, `state/dieViewer.ts`, `preferences.ts` | ручной merge, регрессии | переносить по хункам, минимальный diff, тесты после каждого пакета |
+| Регрессия multi-layer preview / base image + overlays | overlay не отображается или меняет координаты | fixture и smoke, не менять ядро `overlayLayers` в Gate 1–3 без необходимости |
+| Ошибки координат сетки/фигур | смещение аннотаций/ML/GDS | использовать `umPerPx` и текущие координаты изображения; тесты границ; запрет F034 |
+| Производительность F035/F040 | O(n²) на больших проектах | лимиты, пространственные индексы, нагрузочные тесты |
+| WS-флуд курсоров F051 | нагрузка на сервер/клиент | throttle, TTL, компактный формат, очистка |
+| ETag/сжатие F019 + F017 | неверные 304/заголовки/двойное сжатие | тесты представлений и валидаторов, единый дизайн заголовков |
+| Конфликт префикса заметок F039 | обычный комментарий принят за заметку | строгий парсер формата, fallback, тесты |
+| Потеря существующих prefs | сброс настроек пользователей | ключи добавлять аддитивно, сохранять версии/миграции, тесты |
+| Baseline-падения | неотличимы от новых регрессий | фиксированный список из 3 падений, отдельный отчёт каждого прогона |
+| Отсутствие `.git` у контрибьютора | нельзя точно сопоставить ревизию/авторство | фиксировать путь источника в описании коммитов; переносить только проверенные файлы |
+| Неполнота F051 у контрибьютора | нет remote cursors | явный `REIMPLEMENT` в Gate 1, не считать presence реализацией курсоров |
+
+---
+
+## 8. Утверждённые решения по открытым вопросам Gate 0
+
+1. **F051:** только Presence и эфемерные удалённые курсоры поверх текущего WebSocket; без профилей, аватаров, admin и directory. Throttle 30–60 мс и TTL около 5 с — начальные параметры; предусмотреть отключение отображения курсоров.
+2. **Baseline:** выделен Gate 0.1 для трёх падений backend; причины установлены, тесты не ослабляются, продуктовая семантика не меняется.
+3. **F058:** текущее поведение viewport сохраняется; fit-to-screen по умолчанию не переносится.
+4. **F024:** только независимые исправления: Unicode-slugify, checkpoint path, MCP ruler colors/docs, zero-byte tiles, с проверкой актуальности каждого.
+5. **F035–F037:** только архитектурно совместимые геометрические и редакторные помощники; свободное рисование техслоёв в Die Viewer не переносится. Circle и Text для Cell RE рассматриваются отдельно (Gate 2.4.1/2.4.2) с предварительным анализом модели и GDSII Export. Автоматическое слияние электрических сетей и изменение правил связности запрещены без отдельного согласования.
+6. **F032:** только необходимые prefs-ключи вместе с функциями; текущие дефолты и совместимость старых настроек сохраняются.
+7. **F031:** минимальные light/dark на текущих CAD-токенах; тёмная тема — эталон и дефолт; без визуального стиля контрибьютора.
+8. **Фикстуры:** бинарные данные вне репозитория; генератор и воспроизводимый регрессионный тест переносятся в Gate 0.1.
+9. **Порядок:** после Gate 0.1 — Gate 1; один логически завершённый коммит на пакет; push запрещён до отдельного разрешения.
+
+---
+
+## 9. Стратегия коммитов и проверок
+
+- Ветка: `integration/analog-re-wip`, база `9e4b07613a2e5278dc0e942b197a0cf33937f02c`.
+- Один функциональный пакет — один логически завершённый коммит. Сообщение коммита в формате `feat(fNNN): краткое описание` или `fix(fNNN): ...`; в теле можно указать `Source: analog-re-wip contribution (FNNN)` для атрибуции.
+- Перед коммитом пакета:
+  1. `Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue`
+  2. целевые тесты пакета;
+  3. полный `npm test -w frontend` и `npm test -w backend` (ожидается 0 падений; после Gate 0.1 baseline зелёный);
+  4. `npm run build`;
+  5. fixture-регенерация и сверка с `fixture-manifest.json`.
+- Коммит допускается только при отсутствии новых падений и новых ошибок сборки; предупреждения build фиксируются отдельно.
+- Статусы в таблице раздела 4 обновляются по мере выполнения: `Approved` после утверждения гейта, `In Progress`, `Testing`, `Completed` с хэшем коммита. `Rejected`/`Deferred`/`Already Exists` не меняются без решения пользователя.
+- Push и публикация ветки — только после отдельного разрешения. Незакоммиченные пользовательские файлы (`CONTRIBUTOR_CODE_AUDIT.md`, `session-...md`) не добавляются в коммиты и не изменяются.
+- Не переносить в коммиты: `node_modules`, `dist`, `data`, временные файлы, GDSII-реализацию контрибьютора, визуальный дизайн, отклонённые/отложенные фичи.
+
+---
+
+## 10. Итог Gate 0
+
+Выполнено:
+
+- Изучены аудит F001–F061 и исходники текущего репозитория/контрибьютора; определены конфликты и ограничения.
+- Зафиксированы baseline HEAD, версия, состояние ветки и незакоммиченных файлов; создана ветка `integration/analog-re-wip`.
+- Проведены baseline-тесты и production build; зафиксированы три предсуществующих падения backend и два предупреждения сборки.
+- Подготовлены и проверены fixture-проекты обратной совместимости с round-trip через ZIP export/import.
+- Проведён Compatibility Gate для функций дорожной карты; решения распределены по `ADOPT`/`ADAPT`/`EXTRACT`/`REIMPLEMENT`/`ALREADY EXISTS`/`DEFER`/`REJECT`.
+- Составлен данный план с таблицей F001–F061 и GDSII, пакетами Gate 1–5, тестами, рисками, условиями остановки и открытыми вопросами.
+- Код проекта не изменялся; изменения ожидают утверждения.
+
+До утверждения плана Gate 1 не начинается.

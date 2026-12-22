@@ -320,7 +320,15 @@ async function measureTreeBytes(
   for (const entry of entries) {
     const entryPath = path.join(root, entry.name);
     if (entry.isDirectory()) total += await measureTreeBytes(entryPath, include);
-    else if (entry.isFile() && include(entryPath)) total += (await fs.stat(entryPath)).size;
+    else if (entry.isFile() && include(entryPath)) {
+      // Tile prebuilds and other writers rename/remove temp files while this
+      // tree is being measured; a vanished entry contributes zero bytes.
+      try {
+        total += (await fs.stat(entryPath)).size;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      }
+    }
   }
   return total;
 }
