@@ -69,9 +69,12 @@ export async function writeQoiFromSharp(
 }
 
 /** Convert any sharp-readable source to a lossless tiled pyramidal TIFF. */
-export async function sharpToPyramidalTiff(sourcePath: string, destPath: string): Promise<void> {
+export async function sharpToPyramidalTiff(
+  source: string | Buffer,
+  destPath: string
+): Promise<void> {
   await writeTiffAtomic(
-    sharp(sourcePath, { limitInputPixels: false, sequentialRead: true }),
+    sharp(source, { limitInputPixels: false, sequentialRead: true }),
     destPath
   );
 }

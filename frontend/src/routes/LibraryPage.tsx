@@ -227,7 +227,7 @@ export function LibraryPage() {
         <input
           ref={fileInputRef}
           type="file"
-          accept="image/png,image/jpeg,image/tiff,.tif,.tiff"
+          accept="image/png,image/jpeg,image/tiff,image/bmp,.tif,.tiff,.bmp"
           style={{ display: "none" }}
           onChange={handleFileChange}
         />
@@ -241,7 +241,7 @@ export function LibraryPage() {
         <input
           ref={folderImageInputRef}
           type="file"
-          accept="image/png,image/jpeg,image/tiff,.tif,.tiff"
+          accept="image/png,image/jpeg,image/tiff,image/bmp,.tif,.tiff,.bmp"
           style={{ display: "none" }}
           onChange={handleFolderImageChange}
         />

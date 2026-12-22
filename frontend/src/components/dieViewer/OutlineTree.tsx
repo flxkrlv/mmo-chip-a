@@ -1063,7 +1063,7 @@ export function OutlineTree({ annotations, onFocus, baseImages = [], deviceLabel
           <input
             ref={serverFileInputRef}
             type="file"
-            accept="image/png,image/jpeg,image/webp,image/tiff,.tif,.tiff"
+            accept="image/png,image/jpeg,image/webp,image/tiff,image/bmp,.tif,.tiff,.bmp"
             multiple
             style={{ display: "none" }}
             onChange={onUploadToServer}
@@ -1071,7 +1071,7 @@ export function OutlineTree({ annotations, onFocus, baseImages = [], deviceLabel
           <input
             ref={localFileInputRef}
             type="file"
-            accept="image/png,image/jpeg,image/tiff,.tif,.tiff"
+            accept="image/png,image/jpeg,image/tiff,image/bmp,.tif,.tiff,.bmp"
             multiple
             style={{ display: "none" }}
             onChange={onLocalFilePick}
@@ -1085,7 +1085,7 @@ export function OutlineTree({ annotations, onFocus, baseImages = [], deviceLabel
                 lineHeight: 1.5
               }}
             >
-              Load PNG/JPEG/WebP images as semi-transparent overlays on the die
+              Load PNG/JPEG/WebP/BMP images as semi-transparent overlays on the die
               view. All uploaded images are shared across users. Use visibility
               and opacity to compare layers.
             </div>

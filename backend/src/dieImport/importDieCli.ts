@@ -12,6 +12,7 @@ function mimeTypeForPath(filePath: string): string {
   const ext = path.extname(filePath).toLowerCase();
   if (ext === ".png") return "image/png";
   if (ext === ".tif" || ext === ".tiff") return "image/tiff";
+  if (ext === ".bmp") return "image/bmp";
   if (ext === ".qoi") return "image/qoi";
   return "image/jpeg";
 }
@@ -81,7 +82,7 @@ function printUsage() {
     [
       "Usage: npm run import-die -w backend -- <image> [--keep-original]",
       "",
-      "Imports a die shot (PNG/JPEG/TIFF) from disk into the local data store.",
+      "Imports a die shot (PNG/JPEG/TIFF/BMP/QOI) from disk into the local data store.",
       "By default the original is converted to a lossless tiled pyramidal TIFF;",
       "--keep-original stores the file as-is.",
       "",

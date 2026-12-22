@@ -16,6 +16,11 @@ import { Router } from "express";
 import multer from "multer";
 import sharp from "sharp";
 import { ensurePreviewImage } from "../imagePreview.js";
+import {
+  BmpDecodeError,
+  bmpToPngFromFile,
+  isBmpFile
+} from "../image/bmp.js";
 import type { OverlayTileProgress, OverlayTileSourceProgress } from "shared";
 import { resolveLayerPurpose } from "shared/layerPurpose";
 import { buildLevels } from "../dieImport/importer.js";
@@ -37,11 +42,14 @@ const SUPPORTED_MIME_TYPES = new Set([
   "image/webp",
   "image/tiff",
   "image/x-tiff",
+  "image/bmp",
+  "image/x-bmp",
+  "image/x-ms-bmp",
   "image/qoi",
   "image/x-qoi"
 ]);
 // Browsers report the MIME type from the extension and some leave TIFF blank.
-const SUPPORTED_EXTENSIONS = /\.(?:png|jpe?g|webp|tiff?|qoi)$/i;
+const SUPPORTED_EXTENSIONS = /\.(?:png|jpe?g|webp|tiff?|bmp|qoi)$/i;
 const EXTENSION_BY_FORMAT: Record<string, string> = {
   png: ".png",
   jpeg: ".jpg",
@@ -52,9 +60,11 @@ const SAFE_ID = /^[a-zA-Z0-9_-]+$/;
 
 export type TileFormat = "jpg" | "png" | "qoi";
 
+export const OVERLAY_FORMAT_ERROR = "Only PNG, JPEG, WebP, TIFF, BMP and QOI images are supported";
+
 export class UnsupportedOverlayFormatError extends Error {
   constructor() {
-    super("Only PNG, JPEG, WebP, TIFF and QOI images are supported");
+    super(OVERLAY_FORMAT_ERROR);
   }
 }
 
@@ -263,7 +273,10 @@ export async function importOverlayImage(params: {
    *  with alpha, jpg otherwise. */
   tileFormat?: TileFormat;
 }): Promise<OverlayImageManifest> {
-  const qoiHeader = await readQoiHeaderFromFile(params.filePath);
+  const bmpInput =
+    /\.bmp$/i.test(params.originalFilename) || (await isBmpFile(params.filePath));
+  const bmpPng = bmpInput ? await bmpToPngFromFile(params.filePath) : null;
+  const qoiHeader = bmpPng ? null : await readQoiHeaderFromFile(params.filePath);
   let width: number;
   let height: number;
   let hasAlpha: boolean;
@@ -278,7 +291,7 @@ export async function importOverlayImage(params: {
   } else {
     let metadata: sharp.Metadata;
     try {
-      metadata = await sharp(params.filePath, { limitInputPixels: false }).metadata();
+      metadata = await sharp(bmpPng ?? params.filePath, { limitInputPixels: false }).metadata();
     } catch {
       throw new UnsupportedOverlayFormatError();
     }
@@ -304,8 +317,10 @@ export async function importOverlayImage(params: {
     await decodedQoiToPyramidalTiff(decoded, originalPath);
     await fs.rm(params.filePath, { force: true }).catch(() => {});
   } else if (convertToTiff) {
-    await sharpToPyramidalTiff(params.filePath, originalPath);
-    await fs.rm(params.filePath, { force: true }).catch(() => {});
+    await sharpToPyramidalTiff(bmpPng ?? params.filePath, originalPath);
+    if (!bmpPng) await fs.rm(params.filePath, { force: true }).catch(() => {});
+  } else if (bmpPng) {
+    await fs.writeFile(originalPath, bmpPng);
   } else {
     await fs.rename(params.filePath, originalPath);
   }
@@ -331,6 +346,9 @@ export async function importOverlayImage(params: {
     updatedAt: now
   };
   await writeManifest(params.dataRoot, params.dieId, manifest);
+  if (bmpPng) {
+    await fs.rm(params.filePath, { force: true }).catch(() => {});
+  }
   return manifest;
 }
 
@@ -1060,7 +1078,7 @@ export function createOverlayImagesRouter(config: { dataRoot: string }) {
           response.status(400).json({ error: "No file uploaded" });
           return;
         }
-        const unsupported = { error: "Only PNG, JPEG, WebP, TIFF and QOI images are supported" };
+        const unsupported = { error: OVERLAY_FORMAT_ERROR };
         if (
           !SUPPORTED_MIME_TYPES.has(tempFile.mimetype) &&
           !SUPPORTED_EXTENSIONS.test(tempFile.originalname)
@@ -1088,6 +1106,10 @@ export function createOverlayImagesRouter(config: { dataRoot: string }) {
         } catch (error) {
           if (error instanceof UnsupportedOverlayFormatError) {
             response.status(400).json(unsupported);
+            return;
+          }
+          if (error instanceof BmpDecodeError) {
+            response.status(400).json({ error: error.message });
             return;
           }
           throw error;

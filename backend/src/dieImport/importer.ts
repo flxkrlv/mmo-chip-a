@@ -4,6 +4,11 @@ import path from "node:path";
 import sharp from "sharp";
 import { writeDieRecord } from "../store.js";
 import { ensurePreviewImage } from "../imagePreview.js";
+import {
+  bmpToPngFromFile,
+  DEFAULT_BMP_MAX_PIXELS,
+  isBmpFile
+} from "../image/bmp.js";
 import { encodeQoiFromSharp, qoiToPyramidalTiff, readQoiHeaderFromFile } from "../qoiImage.js";
 import type { DieLevelMetadata, DieRecord } from "../types.js";
 import { detectSourceLevels, extractForScale } from "./tiffPyramid.js";
@@ -13,11 +18,14 @@ const VALID_MIME_TYPES = new Set([
   "image/jpeg",
   "image/tiff",
   "image/x-tiff",
+  "image/bmp",
+  "image/x-bmp",
+  "image/x-ms-bmp",
   "image/qoi",
   "image/x-qoi"
 ]);
 // Browsers report the MIME type from the extension and some leave TIFF blank.
-const VALID_EXTENSIONS = /\.(?:png|jpe?g|tiff?|qoi)$/i;
+const VALID_EXTENSIONS = /\.(?:png|jpe?g|tiff?|bmp|qoi)$/i;
 const EXTENSION_BY_FORMAT: Record<string, string> = { png: "png", jpeg: "jpg", tiff: "tif" };
 const SHARP_READABLE_EXTENSIONS = /\.(?:png|jpe?g|tiff?)$/i;
 
@@ -56,11 +64,27 @@ export async function importDieShot(params: {
   onProgress?: (update: ImportProgressUpdate) => Promise<void> | void;
   logger?: (message: string) => void;
 }): Promise<DieRecord> {
-  if (!VALID_MIME_TYPES.has(params.mimeType) && !VALID_EXTENSIONS.test(params.originalFilename)) {
-    throw new Error("Only PNG, JPEG, TIFF and QOI imports are supported.");
+  const bmpInput =
+    /\.bmp$/i.test(params.originalFilename) || (await isBmpFile(params.filePath));
+  if (
+    !bmpInput &&
+    !VALID_MIME_TYPES.has(params.mimeType) &&
+    !VALID_EXTENSIONS.test(params.originalFilename)
+  ) {
+    throw new Error("Only PNG, JPEG, TIFF, BMP and QOI imports are supported.");
   }
 
-  const qoiHeader = await readQoiHeaderFromFile(params.filePath);
+  const bmpPng = bmpInput
+    ? await bmpToPngFromFile(params.filePath, {
+        maxPixels:
+          typeof params.limitInputPixels === "number" &&
+          Number.isFinite(params.limitInputPixels) &&
+          params.limitInputPixels > 0
+            ? params.limitInputPixels
+            : DEFAULT_BMP_MAX_PIXELS
+      })
+    : null;
+  const qoiHeader = bmpPng ? null : await readQoiHeaderFromFile(params.filePath);
   let sourceWidth: number;
   let sourceHeight: number;
   let sourceFormat: string;
@@ -69,7 +93,7 @@ export async function importDieShot(params: {
     sourceHeight = qoiHeader.height;
     sourceFormat = "qoi";
   } else {
-    const metadata = await sharp(params.filePath, {
+    const metadata = await sharp(bmpPng ?? params.filePath, {
       limitInputPixels: params.limitInputPixels,
       sequentialRead: true
     }).metadata();
@@ -78,7 +102,7 @@ export async function importDieShot(params: {
     }
     // Trust the decoded format over the client-supplied MIME type.
     if (!metadata.format || !EXTENSION_BY_FORMAT[metadata.format]) {
-      throw new Error("Only PNG, JPEG, TIFF and QOI imports are supported.");
+      throw new Error("Only PNG, JPEG, TIFF, BMP and QOI imports are supported.");
     }
     sourceWidth = metadata.width;
     sourceHeight = metadata.height;
@@ -142,10 +166,15 @@ export async function importDieShot(params: {
     if (qoiHeader) {
       await qoiToPyramidalTiff(params.filePath, originalPath);
       params.logger?.("QOI original decoded and stored as a tiled pyramidal TIFF");
+    } else if (bmpPng) {
+      await convertToPyramidalTiff(bmpPng, originalPath);
+      params.logger?.("BMP original decoded and stored as a tiled pyramidal TIFF");
     } else {
       await convertToPyramidalTiff(params.filePath, originalPath);
       params.logger?.("original stored as a tiled pyramidal TIFF");
     }
+  } else if (bmpPng) {
+    await fs.writeFile(originalPath, bmpPng);
   } else {
     await fs.copyFile(params.filePath, originalPath);
   }
@@ -387,9 +416,12 @@ async function writeBufferAtomic(data: Uint8Array, finalPath: string) {
  * (sharp can only write page-based pyramids — `subifd` is ignored — which the
  * fork's tiffPyramid reader handles the same.)
  */
-export async function convertToPyramidalTiff(sourcePath: string, destPath: string): Promise<void> {
+export async function convertToPyramidalTiff(
+  source: string | Buffer,
+  destPath: string
+): Promise<void> {
   await pipelineToFileAtomic(
-    sharp(sourcePath, {
+    sharp(source, {
       limitInputPixels: false,
       sequentialRead: true
     }).tiff({

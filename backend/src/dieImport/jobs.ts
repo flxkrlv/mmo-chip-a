@@ -236,5 +236,9 @@ function extensionForMimeType(mimeType: string) {
     return ".tif";
   }
 
+  if (mimeType === "image/bmp" || mimeType === "image/x-bmp" || mimeType === "image/x-ms-bmp") {
+    return ".bmp";
+  }
+
   return "";
 }

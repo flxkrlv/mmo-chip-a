@@ -145,6 +145,79 @@ test("importDieShot converts a JPEG original to a tiled pyramidal TIFF", async (
   assert.ok(kept.originalPath.endsWith(".png"));
 });
 
+function make24BitBmp(width: number, height: number, r: number, g: number, b: number): Buffer {
+  const rowSize = Math.ceil((width * 24) / 32) * 4;
+  const dataOffset = 54;
+  const file = Buffer.alloc(dataOffset + rowSize * height);
+  file.write("BM", 0, "ascii");
+  file.writeUInt32LE(file.length, 2);
+  file.writeUInt32LE(dataOffset, 10);
+  file.writeUInt32LE(40, 14);
+  file.writeInt32LE(width, 18);
+  file.writeInt32LE(height, 22);
+  file.writeUInt16LE(1, 26);
+  file.writeUInt16LE(24, 28);
+  for (let y = 0; y < height; y += 1) {
+    const rowStart = dataOffset + y * rowSize;
+    for (let x = 0; x < width; x += 1) {
+      const offset = rowStart + x * 3;
+      file[offset] = b;
+      file[offset + 1] = g;
+      file[offset + 2] = r;
+    }
+  }
+  return file;
+}
+
+test("importDieShot converts a BMP original to a tiled pyramidal TIFF", async () => {
+  const root = await createRoot("chip-import-bmp-");
+  const upload = path.join(root, "shot.bmp");
+  await fs.writeFile(upload, make24BitBmp(900, 600, 2, 4, 8));
+
+  const record = await importDieShot({
+    dataRoot: root,
+    filePath: upload,
+    originalFilename: "shot.bmp",
+    mimeType: "image/bmp",
+    tileSize: 512,
+    limitInputPixels: false,
+    tileConcurrency: 2
+  });
+
+  assert.equal(record.width, 900);
+  assert.equal(record.height, 600);
+  assert.equal(record.originalPath, path.join(root, "dies", record.id, "original", "shot.tif"));
+  await fs.access(record.originalPath);
+  const levels = await detectSourceLevels(record.originalPath);
+  assert.ok(levels.length > 1, "stored TIFF must be pyramidal");
+  const originalStats = await sharp(record.originalPath).stats();
+  assert.deepEqual(
+    originalStats.channels.slice(0, 3).map((channel) => Math.round(channel.mean)),
+    [2, 4, 8]
+  );
+
+  const tilePath = await ensureTileForRecord({ dataRoot: root, record, z: 0, x: 0, y: 0 });
+  const tileMeta = await sharp(tilePath).metadata();
+  assert.deepEqual([tileMeta.width, tileMeta.height], [450, 300]);
+
+  // --keep-original still stores a sharp-readable decoded PNG, never raw BMP.
+  const keptUpload = path.join(root, "kept.bmp");
+  await fs.writeFile(keptUpload, make24BitBmp(32, 24, 11, 22, 33));
+  const kept = await importDieShot({
+    dataRoot: root,
+    filePath: keptUpload,
+    originalFilename: "kept.bmp",
+    mimeType: "image/bmp",
+    tileSize: 512,
+    limitInputPixels: false,
+    tileConcurrency: 2,
+    tiledOriginal: false
+  });
+  assert.ok(kept.originalPath.endsWith("kept.png"));
+  const keptMeta = await sharp(kept.originalPath).metadata();
+  assert.deepEqual([keptMeta.width, keptMeta.height, keptMeta.format], [32, 24, "png"]);
+});
+
 // QOI sources decode through shared/qoi and are stored as a pyramidal TIFF
 // (sharp cannot read QOI), while the base pyramid is cut into QOI tiles.
 test("importDieShot converts a QOI original to a TIFF and emits QOI tiles", async () => {

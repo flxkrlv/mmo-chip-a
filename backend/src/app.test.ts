@@ -101,7 +101,7 @@ test("rejects unsupported file types", async () => {
   assert.equal(response.status, 202);
   const failedJob = await waitForCompletedJob(app, response.body.id);
   assert.equal(failedJob.status, "failed");
-  assert.match(failedJob.error, /PNG, JPEG, TIFF and QOI/);
+  assert.match(failedJob.error, /PNG, JPEG, TIFF, BMP and QOI/);
 });
 
 test("deletes a die and its stored data", async () => {
@@ -465,6 +465,45 @@ test("overlay source resolution accepts legacy filenames and tiled ids", async (
   assert.equal(await resolveOverlayOriginalPath({ dataRoot, dieId, sourceId: id }), originalPath);
 });
 
+test("BMP die import and BMP overlay upload use the existing tiled pipeline", async () => {
+  const { app, dataRoot } = await createHarness();
+  const bmp = make24BitBmp(96, 64, 17, 34, 51);
+  const importResponse = await request(app)
+    .post("/api/dies/import")
+    .attach("file", bmp, { filename: "bmp-die.bmp", contentType: "image/bmp" });
+  assert.equal(importResponse.status, 202, JSON.stringify(importResponse.body));
+  const completed = await waitForCompletedJob(app, importResponse.body.id);
+  assert.equal(completed.status, "completed", completed.error ?? "");
+  const dieId = completed.dieId as string;
+  const detail = await request(app).get(`/api/dies/${dieId}`);
+  assert.deepEqual([detail.body.width, detail.body.height], [96, 64]);
+
+  const upload = await request(app)
+    .post(`/api/dies/${dieId}/overlay-images/upload`)
+    .attach("file", bmp, { filename: "bmp-overlay.bmp", contentType: "image/bmp" });
+  assert.equal(upload.status, 201, JSON.stringify(upload.body));
+  const image = upload.body.image;
+  assert.deepEqual([image.width, image.height], [96, 64]);
+  const sourceDir = path.join(dataRoot, "overlay-images", dieId, image.id);
+  const manifest = JSON.parse(await fs.readFile(path.join(sourceDir, "manifest.json"), "utf8"));
+  assert.ok(manifest.originalPath.endsWith("original.png"));
+  const overlayMeta = await sharp(manifest.originalPath).metadata();
+  assert.deepEqual([overlayMeta.width, overlayMeta.height], [96, 64]);
+  const tile = await request(app).get(
+    `/api/dies/${dieId}/overlay-images/${image.id}/tiles/0/0/0`
+  );
+  assert.equal(tile.status, 200);
+  assert.ok(Number(tile.headers["content-length"]) > 0);
+
+  const rle = make24BitBmp(16, 16, 1, 2, 3);
+  rle.writeUInt32LE(1, 30);
+  const rejected = await request(app)
+    .post(`/api/dies/${dieId}/overlay-images/upload`)
+    .attach("file", rle, { filename: "rle.bmp", contentType: "image/bmp" });
+  assert.equal(rejected.status, 400);
+  assert.match(rejected.body.error, /RLE-compressed BMP/);
+});
+
 test("overlay upload rejects formats other than PNG, JPEG, WebP and TIFF", async () => {
   const { app } = await createHarness();
   const dieImage = await sharp({
@@ -482,8 +521,32 @@ test("overlay upload rejects formats other than PNG, JPEG, WebP and TIFF", async
     .post(`/api/dies/${dieId}/overlay-images/upload`)
     .attach("file", gif, { filename: "layer.png", contentType: "image/png" });
   assert.equal(upload.status, 400);
-  assert.match(upload.body.error, /PNG, JPEG, WebP, TIFF and QOI/);
+  assert.match(upload.body.error, /PNG, JPEG, WebP, TIFF, BMP and QOI/);
 });
+
+function make24BitBmp(width: number, height: number, r: number, g: number, b: number): Buffer {
+  const rowSize = Math.ceil((width * 24) / 32) * 4;
+  const dataOffset = 54;
+  const file = Buffer.alloc(dataOffset + rowSize * height);
+  file.write("BM", 0, "ascii");
+  file.writeUInt32LE(file.length, 2);
+  file.writeUInt32LE(dataOffset, 10);
+  file.writeUInt32LE(40, 14);
+  file.writeInt32LE(width, 18);
+  file.writeInt32LE(height, 22);
+  file.writeUInt16LE(1, 26);
+  file.writeUInt16LE(24, 28);
+  for (let y = 0; y < height; y += 1) {
+    const rowStart = dataOffset + y * rowSize;
+    for (let x = 0; x < width; x += 1) {
+      const offset = rowStart + x * 3;
+      file[offset] = b;
+      file[offset + 1] = g;
+      file[offset + 2] = r;
+    }
+  }
+  return file;
+}
 
 async function createHarness() {
   const dataRoot = await fs.mkdtemp(path.join(os.tmpdir(), "chiptool-test-"));

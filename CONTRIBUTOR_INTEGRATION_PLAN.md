@@ -1,8 +1,8 @@
 # План избирательной интеграции contrib-кода MMO-CHIP-A (Gate 0)
 
 - **Дата:** 2026-12-22
-- **Статус:** Gate 0 утверждён с уточнениями; Gate 0.1 и Gate 1 разрешены к выполнению. Gate 2–5 остаются в roadmap и не разрешены к реализации.
-- **Текущий этап:** Gate 0.1 завершён; Gate 1 завершён (F030, F033, F018, F051). Gate 2–5 ожидают отдельного утверждения.
+- **Статус:** Gate 0 утверждён с уточнениями; Gate 0.1 и Gate 1 завершены. Gate 2 разрешён и выполняется по пакетам; G2.4–G2.6 требуют отдельного технического согласования до реализации.
+- **Текущий этап:** Gate 0.1 завершён; Gate 1 завершён (F030, F033, F018, F051). Gate 2 выполняется: G2.1 (F002) завершён. Gate 3–5 остаются в roadmap и не разрешены к реализации.
 - **Ветка:** `integration/analog-re-wip` (отведена от базовой ревизии, коммитов сверх базы нет)
 - **Базовый HEAD:** `9e4b07613a2e5278dc0e942b197a0cf33937f02c`
 - **Версия проекта:** `2.0.0`
@@ -159,7 +159,7 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 | Отклонено (Rejected) | 15 | F004–F008, F014, F015, F034, F050, F054–F056, F059–F061 |
 | Уже существует | 1 | GDSII Export |
 
-Статусы в таблице: `Pending` — ожидает выполнения; `Approved` — пакет утверждён к реализации; `In Progress` — выполняется; `Deferred` — отложено на неопределённый срок; `Rejected` — отклонено; `Already Exists` — уже реализовано в текущем репозитории. Gate 0.1 и пакеты Gate 1 утверждены; Gate 2–5 остаются `Pending` до отдельного утверждения.
+Статусы в таблице: `Pending` — ожидает выполнения; `Approved` — пакет утверждён к реализации; `In Progress` — выполняется; `Deferred` — отложено на неопределённый срок; `Rejected` — отклонено; `Already Exists` — уже реализовано в текущем репозитории. Gate 0.1 и Gate 1 завершены; Gate 2 выполняется по утверждённым пакетам; Gate 3–5 остаются `Pending` до отдельного утверждения.
 
 ---
 
@@ -168,7 +168,7 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 | ID | Функция | Решение | Compatibility Gate | Статус | Commit | Тесты | Ограничения |
 |---|---|---|---|---|---|---|---|
 | F001 | Image Library: backend-хранилище и API | ADAPT | Отложено: нет в утверждённых гейтах; зависит от пересмотра auth/GC | Deferred | — | — | Не переносить до отдельного решения; не менять layout и auth |
-| F002 | BMP-декодер `bmpToPng`/`isBmp` | EXTRACT | PASS: изолированный helper; нужны лимиты и интеграция в импорт/overlay | Pending | — | unit BMP 8/24/32-bit, top-down, palette, BI_BITFIELDS, обрезанный файл, огромные размеры; интеграционные тесты импорта DIE и overlay | Без RLE/16-bit; лимит пикселей до декодирования; без image-only |
+| F002 | BMP-декодер `bmpToPng`/`isBmp` | ADOPT / ADAPT | PASS: изолированный helper; лимиты до декодирования и интеграция в существующий импорт DIE/overlay без изменения форматов хранения | Done | коммит G2.1 в текущей ветке | `image/bmp.test.ts` (8/24/32-bit, palette, padding, top-down, BI_BITFIELDS, ошибки, лимиты); `importer.test.ts` (BMP DIE и `--keep-original` → PNG); `app.test.ts` (HTTP импорт BMP, BMP overlay, отказ RLE); backend 193 pass/1 skip, frontend 622 теста, production build и fixture round-trip зелёные | Без RLE/16-bit; входной лимит по умолчанию 512 MiB и 100 M пикселей; без image-only |
 | F003 | Composite preview DIE (512 px кеш) | ADAPT | Отложено: бэклог Image Library/preview | Deferred | — | — | Не переносить в текущих гейтах |
 | F004 | Пароли проектов и unlock-токены | REJECT | Отклонено: неполная модель доступа, не входит в утверждённую область | Rejected | — | — | Не переносить |
 | F005 | Удаление проекта/фото в backup | REJECT | Отклонено: зависит от auth/ACL и backup-политики | Rejected | — | — | Не переносить |
@@ -297,13 +297,12 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 
 Порядок: F002 → F016 → F024 → F045 → F038 → F035 → F036 → F037 → F040 → F039 → F058 → F025 (тесты пакетов идут вместе с кодом; F025 — финальная консолидация и регрессия).
 
-#### Пакет 2.1 — F002: BMP-декодер
+#### Пакет 2.1 — F002: BMP-декодер (Completed)
 
-- **Файлы:** новый `backend/src/image/bmp.ts`; интеграция в `backend/src/dieImport/importer.ts` и `backend/src/api/overlayImages.ts`; новый `backend/src/image/bmp.test.ts`.
-- **Метод:** перенести `isBmp`/`bmpToPng` (24/32-bit BI_RGB, 8-bit palette, BI_BITFIELDS, top-down), добавить проверки перед декодированием: лимит входного размера, лимит пикселей (согласованно с `limitInputPixels`/размером DIE), проверка переполнения `width * height * 3`, запрет RLE/16-bit с понятной ошибкой. Подключить как допустимый вход импорта DIE и overlay upload без изменения форматов хранения и без image-only.
-- **Тесты:** unit 8/24/32-bit, top-down, palette, BI_BITFIELDS, обрезанный заголовок/данные, огромные/переполняющие размеры, не-BMP; интеграционные: импорт BMP как DIE и загрузка BMP overlay, проверка размеров.
-- **Критерии приёмки:** BMP принимается и конвертируется в существующий pipeline; лимиты защищают память; существующие форматы работают без изменений.
-- **Риски:** DoS по памяти на больших BMP, экзотические форматы. Митигация: лимиты до декодирования, явные ошибки.
+- **Реализация:** новый `backend/src/image/bmp.ts`: `isBmp`, `isBmpFile`, `bmpToPng`, `bmpToPngFromFile`, `BmpDecodeError`, лимиты `DEFAULT_BMP_MAX_INPUT_BYTES` (512 MiB) и `DEFAULT_BMP_MAX_PIXELS` (100 M). Поддержаны 8-bit indexed palette, 24-bit BI_RGB, 32-bit BI_RGB и 32-bit BI_BITFIELDS (включая V2-заголовок и произвольные маски с масштабированием), bottom-up/top-down, 3-канальный выход без alpha. Явные ошибки для RLE, 16-bit, неверных заголовков/палитр/масок, переполнений и лимитов. BMP конвертируется в PNG и далее идёт через существующий pipeline; `tiledOriginal:false` сохраняет декодированный PNG, а не сырой BMP. Overlay upload также декодирует BMP в PNG; временный BMP удаляется после записи манифеста.
+- **Интеграция:** `backend/src/dieImport/importer.ts`, `backend/src/api/overlayImages.ts`, `backend/src/qoiImage.ts` (`sharpToPyramidalTiff` принимает `string | Buffer`), `backend/src/dieImport/jobs.ts`, `backend/src/dieImport/importDieCli.ts`, `frontend/src/routes/LibraryPage.tsx`, `frontend/src/components/dieViewer/OutlineTree.tsx`.
+- **Проверка:** backend 194 теста (193 pass, 1 skip — vips CLI), frontend 75 файлов/622 теста, `npm run build` чисто, fixture round-trip и ZIP export/import успешны. `umPerPx` остаётся единственным источником физического масштаба в аннотациях; BMP-декодер его не вводит и не изменяет.
+- **Ограничения:** RLE и 16-bit BMP отклоняются; альфа-канал игнорируется; без image-only DIE и без нового формата хранения.
 
 #### Пакет 2.2 — F016: hardening overlay upload/crop/tiles
 
