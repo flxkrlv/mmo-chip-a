@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { DieMetadata } from "shared";
 import { cellScaleOf, libraryRatio, normalizeCellLibrary } from "shared/cellLibrary";
 import { useDies, useUpdateDie } from "../../api/dies";
+import type { ActionDispatcher } from "../../api/actions";
+import { formatUmPerPx, normalizeUmPerPx } from "../../lib/scale";
 import type { CellLibraryView } from "../../lib/cellLibrary";
 import { useDieViewerStore } from "../../state/dieViewer";
 
@@ -14,12 +16,15 @@ import { useDieViewerStore } from "../../state/dieViewer";
 export function DieProperties({
   die,
   library,
-  umPerPx
+  umPerPx,
+  dispatcher
 }: {
   die: DieMetadata | undefined;
   library: CellLibraryView;
   /** Die-wide µm/px calibration (from the annotations). Undefined = not set. */
   umPerPx?: number;
+  /** Dispatcher for editing the shared µm/px calibration. */
+  dispatcher?: ActionDispatcher;
 }) {
   const dies = useDies().data;
   const update = useUpdateDie();
@@ -69,8 +74,10 @@ export function DieProperties({
         )}
       </Row>
       <Row label="um/px">
-        {umPerPx ? (
-          `${Number(umPerPx.toFixed(4))} µm/px`
+        {dispatcher ? (
+          <UmPerPxField value={umPerPx} dispatcher={dispatcher} />
+        ) : umPerPx ? (
+          `${formatUmPerPx(umPerPx)} µm/px`
         ) : (
           <span style={{ color: "var(--ink3)" }}>not set</span>
         )}
@@ -332,6 +339,65 @@ function LibraryCombobox({
           ))}
         </div>
       )}
+    </span>
+  );
+}
+
+/** Editable die scale (µm per source pixel), shared by all users. Commits on
+ *  Enter / blur, reverts on Escape or an invalid value. */
+function UmPerPxField({
+  value,
+  dispatcher
+}: {
+  value?: number;
+  dispatcher: ActionDispatcher;
+}) {
+  const shown = value && value > 0 ? formatUmPerPx(value) : "";
+  const commit = (el: HTMLInputElement) => {
+    const raw = el.value.trim().replace(",", ".");
+    if (raw === "" || raw === shown) {
+      el.value = shown;
+      return;
+    }
+    const next = normalizeUmPerPx(Number(raw));
+    if (!(next > 0) || next === value) {
+      el.value = shown;
+      return;
+    }
+    void dispatcher.dispatch({
+      kind: "setUmPerPx",
+      umPerPx: next,
+      prevUmPerPx: value && value > 0 ? value : null
+    });
+  };
+  return (
+    <span className="row" style={{ gap: 6, flex: 1, minWidth: 0, alignItems: "center" }}>
+      <label
+        className="input"
+        title="Die scale (µm per source pixel), shared by all users of this project. Range 0.0001–1000, stored at full precision so rulers round correctly."
+        style={{ width: 92 }}
+      >
+        <input
+          key={shown}
+          defaultValue={shown}
+          inputMode="decimal"
+          spellCheck={false}
+          placeholder="not set"
+          onBlur={(e) => commit(e.currentTarget)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              e.currentTarget.blur();
+            } else if (e.key === "Escape") {
+              e.currentTarget.value = shown;
+              e.currentTarget.blur();
+            }
+          }}
+        />
+      </label>
+      <span className="m" style={{ fontSize: 10, color: "var(--ink3)", whiteSpace: "nowrap" }}>
+        µm / px
+      </span>
     </span>
   );
 }

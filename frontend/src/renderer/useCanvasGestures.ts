@@ -40,7 +40,9 @@ export interface CanvasGestureOptions {
   /** Latest parent `onPointerDown` (decides the interaction per gesture). */
   onPointerDownRef: RefObject<((e: PointerEventData) => Interaction) | undefined>;
   /** Latest parent `onCanvasClick` (fired on a no-drag left click in pan mode). */
-  onCanvasClickRef: RefObject<((p: { x: number; y: number }) => void) | undefined>;
+  onCanvasClickRef: RefObject<
+    ((p: { x: number; y: number }, modifiers: PointerModifiers) => void) | undefined
+  >;
   minZoom: number;
   maxZoom: number;
 }
@@ -269,7 +271,7 @@ export function useCanvasGestures({
 
       if (g.mode === "pan") {
         if (!g.moved && g.button === 0 && onCanvasClickRef.current) {
-          onCanvasClickRef.current(world);
+          onCanvasClickRef.current(world, g.lastModifiers);
         }
       } else {
         g.mode.handler.onPointerUp({

@@ -15,7 +15,7 @@ export interface LayerPolyTool {
   /** Vertices the user has clicked so far (rendered as the draft polygon). */
   points: Point[];
   /** Canvas click: append a vertex. */
-  addPoint: (p: Point) => void;
+  addPoint: (p: Point, preserveFraction?: boolean) => void;
   /** Enter / toolbar: ≥3 vertices commits as a polygon on the active layer. */
   commit: () => void;
   /** Esc: discards the in-progress polygon (caller may also leave the tool). */
@@ -41,9 +41,14 @@ export function useLayerPolyTool(opts: {
   const ctxRef = useRef({ dispatcher, cellType, activeLayer });
   ctxRef.current = { dispatcher, cellType, activeLayer };
 
-  const addPoint = useCallback((p: Point) => {
+  const addPoint = useCallback((p: Point, preserveFraction = false) => {
     redoRef.current = [];
-    setPoints((cur) => [...cur, { x: Math.round(p.x), y: Math.round(p.y) }]);
+    setPoints((cur) => [
+      ...cur,
+      preserveFraction
+        ? { x: p.x, y: p.y }
+        : { x: Math.round(p.x), y: Math.round(p.y) }
+    ]);
   }, []);
 
   const undoPoint = useCallback(() => {
@@ -64,7 +69,7 @@ export function useLayerPolyTool(opts: {
     const pts = pointsRef.current;
     const { cellType, activeLayer, dispatcher } = ctxRef.current;
     if (pts.length >= 3 && cellType) {
-      const shape = makePolygon(pts);
+      const shape = makePolygon(pts, true);
       void dispatcher.dispatch(
         buildUpsertShapeAction(cellType, activeLayer, shape)
       );

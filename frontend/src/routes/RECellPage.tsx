@@ -87,6 +87,7 @@ import {
   type HoverEntity
 } from "../components/cellRE/hoverEntity";
 import { CellREToolbar } from "../components/cellRE/CellREToolbar";
+import { GridSizeControl } from "../components/dieViewer/DieToolbar";
 import { CellRELeftPanel } from "../components/cellRE/CellRELeftPanel";
 import { CellRERightPanel } from "../components/cellRE/CellRERightPanel";
 import { SchematicCanvas } from "../components/cellRE/SchematicCanvas";
@@ -852,6 +853,8 @@ function RE({ dieId }: { dieId: string }) {
           polyDraftLen={poly.points.length}
           umPerPx={annotations?.umPerPx}
         />
+        <ToolDivider />
+        <GridSizeControl umPerPx={annotations?.umPerPx} />
       </SubBar>
 
       <main

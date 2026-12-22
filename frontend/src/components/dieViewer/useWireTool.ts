@@ -12,6 +12,7 @@ import {
   viaSnapTolerance
 } from "../../renderer/annotations/style";
 import { shouldIgnoreShortcut } from "../../lib/keyboard";
+import { snapWorldPoint, type SnapModifiers } from "../../lib/gridSnap";
 import type { LiveValue } from "../../lib/liveValue";
 import {
   commitDraft,
@@ -165,11 +166,16 @@ export interface WireTool {
    *  tool. */
   snapVertex: (world: Point, zoom: number, via: Point | null) => ResolvedNode | null;
   /** Wire-tool click: start / extend / connect. */
-  addWirePoint: (world: Point, shift: boolean) => void;
+  addWirePoint: (world: Point, shift: boolean, modifiers?: SnapModifiers | null) => void;
   /** Finish the wire. `dropLast` drops the spurious double-click point. */
   commitWire: (opts?: { dropLast?: boolean }) => void;
   /** Recompute the rubber-band preview for the current cursor. */
-  computeWirePreview: (world: Point, shiftKey: boolean, zoom: number) => void;
+  computeWirePreview: (
+    world: Point,
+    shiftKey: boolean,
+    zoom: number,
+    modifiers?: SnapModifiers | null
+  ) => void;
   /**
    * Extend the draft with a free-placed point (no snapping).
    * Returns the rounded point, or null if no draft is active.
@@ -270,6 +276,14 @@ export function useWireTool(opts: {
     autoViaEnabled,
   };
 
+  const annotationsRef = useRef(annotations);
+  annotationsRef.current = annotations;
+  const snapToGrid = useCallback(
+    (world: Point, zoom: number, modifiers?: SnapModifiers | null): Point =>
+      snapWorldPoint(world, annotationsRef.current?.umPerPx, zoom, modifiers),
+    []
+  );
+
   /** Try the via-snap path: return the snapped point if the pref is on and
    *  a via lies within the (zoom-adjusted) via radius of `world`. Tolerance
    *  matches the rendered dot — see `viaSnapTolerance`.
@@ -306,16 +320,26 @@ export function useWireTool(opts: {
    *  Shift bypasses (free wiring is never auto-ended). Used by both the click
    *  commit and the live preview so they show identical landing points. */
   const viaOnProjection = useCallback(
-    (last: Point, world: Point, zoom: number, shift: boolean): Point | null => {
+    (
+      last: Point,
+      world: Point,
+      zoom: number,
+      shift: boolean,
+      modifiers?: SnapModifiers | null
+    ): Point | null => {
       const { findViaOnSegment, autoEndOnViaEnabled, getViaSizeWorld } =
         snapRef.current;
       if (shift || !findViaOnSegment || !autoEndOnViaEnabled?.()) return null;
-      const end = constrainPoint(last, world, currentAngleMode("wire"));
+      const end = constrainPoint(
+        last,
+        snapToGrid(world, zoom, modifiers),
+        currentAngleMode("wire")
+      );
       if (end.x === last.x && end.y === last.y) return null;
       const tol = viaSnapTolerance(zoom, getViaSizeWorld?.() ?? VIA_DEFAULT_SIZE);
       return findViaOnSegment(last, end, tol);
     },
-    []
+    [snapToGrid]
   );
 
   /** Nearest cell terminal within the zoom-adjusted tolerance. Returns the
@@ -610,10 +634,11 @@ export function useWireTool(opts: {
   );
 
   const addWirePoint = useCallback(
-    (world: Point, shift: boolean) => {
+    (world: Point, shift: boolean, modifiers?: SnapModifiers | null) => {
       const vp = viewportLive.get();
       if (!vp || !annotationLayer) return;
       const hit = annotationLayer.hitTest(world, HIT_TOLERANCE_PX / vp.zoom);
+      const gridWorld = snapToGrid(world, vp.zoom, modifiers);
       const d = draftRef.current;
       // Layer active right now — applied to whatever segment(s) this click
       // creates, so switching layer mid-draw only affects new segments.
@@ -633,7 +658,7 @@ export function useWireTool(opts: {
             // Start a separate disconnected wire
             const start = via
               ? { x: Math.round(via.x), y: Math.round(via.y) }
-              : world;
+              : gridWorld;
             setDraft({ points: [start], anchor: null, segLayers: [] });
             return;
           }
@@ -690,7 +715,7 @@ export function useWireTool(opts: {
         // start to a nearby via (ML or manual).
         const start = via
           ? { x: Math.round(via.x), y: Math.round(via.y) }
-          : world;
+          : gridWorld;
         setDraft({ points: [start], anchor: null, segLayers: [] });
         return;
       }
@@ -706,7 +731,7 @@ export function useWireTool(opts: {
       // the wire from this via centre; Enter/dbl-click ends as usual.
       // (Multi-wire's auto-end batch-commits the bus because each wire only
       // gets one endpoint — here the user may want to chain more segments.)
-      const autoEndVia = viaOnProjection(last, world, vp.zoom, shift);
+      const autoEndVia = viaOnProjection(last, world, vp.zoom, shift, modifiers);
       if (autoEndVia) {
         const point = {
           x: Math.round(autoEndVia.x),
@@ -745,7 +770,7 @@ export function useWireTool(opts: {
           return;
         }
       }
-      const snapped45 = constrainPoint(last, world, currentAngleMode("wire"));
+      const snapped45 = constrainPoint(last, gridWorld, currentAngleMode("wire"));
       const via = shift ? null : viaSnap(snapped45, vp.zoom);
       const rawNode = snapNode(world, via, vp.zoom, !shift);
       if (rawNode) {
@@ -808,7 +833,7 @@ export function useWireTool(opts: {
       }
 
       const point = shift
-        ? world
+        ? gridWorld
         : via
           ? { x: Math.round(via.x), y: Math.round(via.y) }
           : snapped45;
@@ -831,6 +856,7 @@ export function useWireTool(opts: {
       viaSnap,
       viaOnProjection,
       snapNode,
+      snapToGrid,
       resolveTerminalSnap
     ]
   );
@@ -884,7 +910,12 @@ export function useWireTool(opts: {
 
 
   const computeWirePreview = useCallback(
-    (world: Point, shiftKey: boolean, zoom: number) => {
+    (
+      world: Point,
+      shiftKey: boolean,
+      zoom: number,
+      modifiers?: SnapModifiers | null
+    ) => {
       const d = draftRef.current;
       if (
         useDieViewerStore.getState().activeTool !== "wire" ||
@@ -897,7 +928,8 @@ export function useWireTool(opts: {
       // click: auto-end-on-via first, then 45°-project, find a via near it,
       // then let a vertex win.
       const last = d.points[d.points.length - 1];
-      const autoEndVia = viaOnProjection(last, world, zoom, shiftKey);
+      const gridWorld = snapToGrid(world, zoom, modifiers);
+      const autoEndVia = viaOnProjection(last, world, zoom, shiftKey, modifiers);
       if (autoEndVia) {
         wirePreviewLive.set({
           x: Math.round(autoEndVia.x),
@@ -907,7 +939,7 @@ export function useWireTool(opts: {
         });
         return;
       }
-      const snapped45 = constrainPoint(last, world, currentAngleMode("wire"));
+      const snapped45 = constrainPoint(last, gridWorld, currentAngleMode("wire"));
       const via = shiftKey ? null : viaSnap(snapped45, zoom);
       const rawNode = snapNode(world, via, zoom, !shiftKey);
       const node = rawNode ? checkLayerCompat(rawNode, zoom) : null;
@@ -916,7 +948,7 @@ export function useWireTool(opts: {
         const elbow = shiftKey ? null : orthoElbow(last, { x: node.x, y: node.y });
         preview = { x: node.x, y: node.y, onNode: true, elbow: elbow ?? undefined };
       } else if (shiftKey) {
-        preview = { ...world, onNode: false };
+        preview = { ...gridWorld, onNode: false };
       } else {
         // Endpoint over another net's wire body → it will be split and the
         // draft connected into it (dashed virtual-vertex marker).
@@ -955,7 +987,7 @@ export function useWireTool(opts: {
       }
       wirePreviewLive.set(preview);
     },
-    [annotationLayer, wirePreviewLive, viaSnap, viaOnProjection, snapNode, resolveTerminalSnap, edgeSplitFromHit]
+    [annotationLayer, wirePreviewLive, viaSnap, viaOnProjection, snapNode, snapToGrid, resolveTerminalSnap, edgeSplitFromHit]
   );
 
   /**

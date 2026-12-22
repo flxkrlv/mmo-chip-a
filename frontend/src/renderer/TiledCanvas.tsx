@@ -5,7 +5,8 @@ import type { Rect } from "../lib/geometry";
 import type { Layer, Viewport } from "./types";
 import type {
   Interaction,
-  PointerEventData
+  PointerEventData,
+  PointerModifiers
 } from "./interaction";
 
 // Re-exported so existing import sites (`from "../renderer/TiledCanvas"`)
@@ -53,7 +54,10 @@ export interface TiledCanvasProps {
   onPointerDown?: (e: PointerEventData) => Interaction;
   /** Fires on a left-button click in `"pan"` mode that didn't cross the click
    *  threshold. Not called when `onPointerDown` returns a DragHandler. */
-  onCanvasClick?: (worldPoint: { x: number; y: number }) => void;
+  onCanvasClick?: (
+    worldPoint: { x: number; y: number },
+    modifiers: PointerModifiers
+  ) => void;
   /** Min/max zoom guards. */
   minZoom?: number;
   maxZoom?: number;

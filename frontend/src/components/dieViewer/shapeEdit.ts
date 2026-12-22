@@ -48,10 +48,10 @@ export type EditableShape =
     };
 
 const rRect = (r: Rect): Rect => ({
-  x: Math.round(r.x),
-  y: Math.round(r.y),
-  width: Math.round(r.width),
-  height: Math.round(r.height)
+  x: r.x,
+  y: r.y,
+  width: r.width,
+  height: r.height
 });
 
 export function resolveEditable(
@@ -101,7 +101,7 @@ export function resolveEditable(
             ...a,
             geometry: {
               kind: "polygon",
-              points: pts.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }))
+              points: pts.map((p) => ({ x: p.x, y: p.y }))
             }
           },
           prevAnnotation: a
@@ -168,7 +168,7 @@ export function resolveEditable(
         region: {
           ...r0,
           kind: "poly",
-          points: pts.map((p) => [Math.round(p.x), Math.round(p.y)] as [number, number])
+          points: pts.map((p) => [p.x, p.y] as [number, number])
         },
         prevRegion: r0
       })
@@ -198,6 +198,15 @@ export function resolveEditable(
  * vertex to reshape, or the body to move; live-preview via `layer.update`,
  * commit one undoable upsert on release, no-op (just select) on a plain click.
  */
+export interface EditSnapModifiers {
+  alt?: boolean;
+}
+
+/**
+ * Selected-shape geometry editing. The optional `snap` hook snaps edit
+ * targets (corner / vertex) and aligns a body move's origin to the grid;
+ * hit-testing the initial grab stays raw in the caller.
+ */
 export function shapeDragHandler(opts: {
   ed: EditableShape;
   worldDown: Point;
@@ -208,6 +217,7 @@ export function shapeDragHandler(opts: {
   selectOnClick: (shift: boolean) => void;
   /** Live geometry while dragging (handles overlay tracks the cursor). */
   onPreview?: (p: EditPreview | null) => void;
+  snap?: (p: Point, modifiers?: EditSnapModifiers | null) => Point;
 }): DragHandler {
   const {
     ed,
@@ -217,26 +227,40 @@ export function shapeDragHandler(opts: {
     dispatch,
     selectPart,
     selectOnClick,
-    onPreview
+    onPreview,
+    snap
   } = opts;
+  const snapTarget = (
+    p: Point,
+    modifiers?: EditSnapModifiers | null
+  ): Point => (snap ? snap(p, modifiers) : p);
 
   if (ed.kind === "rect") {
     const corner = rectCornerAt(ed.rect, worldDown, tolWorld);
     const fixed =
       corner != null ? rectCorners(ed.rect)[(corner + 2) % 4] : null;
-    const next = (wp: Point, sw: Point): Rect =>
-      fixed
-        ? rectFromPoints(fixed, wp)
-        : {
-            x: ed.rect.x + (wp.x - sw.x),
-            y: ed.rect.y + (wp.y - sw.y),
-            width: ed.rect.width,
-            height: ed.rect.height
-          };
+    const next = (
+      wp: Point,
+      sw: Point,
+      modifiers?: EditSnapModifiers | null
+    ): Rect => {
+      if (fixed) {
+        return rectFromPoints(fixed, snapTarget(wp, modifiers));
+      }
+      const rawX = ed.rect.x + (wp.x - sw.x);
+      const rawY = ed.rect.y + (wp.y - sw.y);
+      const aligned = snapTarget({ x: rawX, y: rawY }, modifiers);
+      return {
+        x: aligned.x,
+        y: aligned.y,
+        width: ed.rect.width,
+        height: ed.rect.height
+      };
+    };
     return {
       onDragStart: selectPart,
-      onDragMove: ({ worldPoint, startWorld }) => {
-        const r = next(worldPoint, startWorld);
+      onDragMove: ({ worldPoint, startWorld, modifiers }) => {
+        const r = next(worldPoint, startWorld, modifiers);
         layer.update(ed.rebuild(r));
         onPreview?.({ kind: "rect", rect: r });
       },
@@ -246,7 +270,7 @@ export function shapeDragHandler(opts: {
           selectOnClick(modifiers.shift);
           return;
         }
-        dispatch(ed.toAction(next(worldPoint, startWorld)));
+        dispatch(ed.toAction(next(worldPoint, startWorld, modifiers)));
       },
       onCancel: () => {
         layer.update(ed.rebuild(ed.rect));
@@ -256,17 +280,29 @@ export function shapeDragHandler(opts: {
   }
 
   const vIdx = polyVertexAt(ed.points, worldDown, tolWorld);
-  const next = (wp: Point, sw: Point): Point[] =>
-    vIdx != null
-      ? ed.points.map((p, i) => (i === vIdx ? { x: wp.x, y: wp.y } : p))
-      : ed.points.map((p) => ({
-          x: p.x + (wp.x - sw.x),
-          y: p.y + (wp.y - sw.y)
-        }));
+  const next = (
+    wp: Point,
+    sw: Point,
+    modifiers?: EditSnapModifiers | null
+  ): Point[] => {
+    if (vIdx != null) {
+      const target = snapTarget(wp, modifiers);
+      return ed.points.map((p, i) => (i === vIdx ? { x: target.x, y: target.y } : p));
+    }
+    let dx = wp.x - sw.x;
+    let dy = wp.y - sw.y;
+    if (snap && ed.points.length > 0) {
+      const origin = ed.points[0];
+      const aligned = snap({ x: origin.x + dx, y: origin.y + dy }, modifiers);
+      dx = aligned.x - origin.x;
+      dy = aligned.y - origin.y;
+    }
+    return ed.points.map((p) => ({ x: p.x + dx, y: p.y + dy }));
+  };
   return {
     onDragStart: selectPart,
-    onDragMove: ({ worldPoint, startWorld }) => {
-      const pts = next(worldPoint, startWorld);
+    onDragMove: ({ worldPoint, startWorld, modifiers }) => {
+      const pts = next(worldPoint, startWorld, modifiers);
       layer.update(ed.rebuild(pts));
       onPreview?.({ kind: "poly", points: pts });
     },
@@ -276,7 +312,7 @@ export function shapeDragHandler(opts: {
         selectOnClick(modifiers.shift);
         return;
       }
-      dispatch(ed.toAction(next(worldPoint, startWorld)));
+      dispatch(ed.toAction(next(worldPoint, startWorld, modifiers)));
     },
     onCancel: () => {
       layer.update(ed.rebuild(ed.points));

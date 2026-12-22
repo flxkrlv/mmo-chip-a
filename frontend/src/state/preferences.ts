@@ -42,6 +42,7 @@ import {
   DEFAULT_CAP_DENSITY,
   effectiveCapDensity,
 } from "../lib/export/capacitorDefaults";
+import { GRID_UM_MIN } from "../lib/scale";
 
 /** Persisted display settings for a single overlay layer. */
 export interface OverlayLayerPersistedSettings {
@@ -169,6 +170,18 @@ interface PreferencesState {
    *  manually placed) when within tolerance. Helps stitch nets onto via
    *  centres without eyeballing. */
   snapToVias: boolean;
+  /** Snap grid in µm (or source px when `snapGridUnit` is "px"); 0 = off.
+   *  Converted to world pixels with the die's `umPerPx` when µm-labelled. */
+  snapGridUm: number;
+  /** Show the snap grid on the canvas (independent of `snapGridOn`). */
+  snapGridVisible: boolean;
+  /** Snap-to-grid enabled (independent of `snapGridVisible`). */
+  snapGridOn: boolean;
+  /** User grid presets offered by the grid-size menu. */
+  snapGridProfiles: number[];
+  /** Unit of `snapGridUm` / presets: "µm" (needs calibration; falls back to
+   *  source px until then) or raw source px. */
+  snapGridUnit: "um" | "px";
   /** Wire / multi-wire: when any via lies on the projected segment from the
    *  last placed point toward the cursor, force the wire endpoint onto that
    *  via and finish the wire there (each wire in a multi-wire bus snaps
@@ -543,6 +556,12 @@ interface PreferencesActions {
   setMlResultsHidden: (hidden: boolean) => void;
   setMlTracesHidden: (hidden: boolean) => void;
   setSnapToVias: (snap: boolean) => void;
+  setSnapGridUm: (v: number) => void;
+  setSnapGridVisible: (v: boolean) => void;
+  setSnapGridOn: (v: boolean) => void;
+  addSnapGridProfile: (um: number) => void;
+  removeSnapGridProfile: (um: number) => void;
+  setSnapGridUnit: (unit: "um" | "px") => void;
   setWireAutoEndOnVia: (enabled: boolean) => void;
   setAutoEndOnContact: (enabled: boolean) => void;
   setViaSize: (size: number) => void;
@@ -680,6 +699,11 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
         mlResultsHidden: true,
         mlTracesHidden: false,
         snapToVias: false,
+        snapGridUm: 0,
+        snapGridVisible: false,
+        snapGridOn: true,
+        snapGridProfiles: [1, 10, 100],
+        snapGridUnit: "um",
         wireAutoEndOnVia: false,
         autoEndOnContact: true,
         viaColor: VIA_DEFAULT_COLOR,
@@ -1014,6 +1038,35 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
         setMlResultsHidden: (hidden) => set({ mlResultsHidden: hidden }),
         setMlTracesHidden: (hidden) => set({ mlTracesHidden: hidden }),
         setSnapToVias: (snap) => set({ snapToVias: snap }),
+        setSnapGridUm: (v) =>
+          set({
+            // 1 nm is the smallest allowed grid; 0 still means "off".
+            snapGridUm: Number.isFinite(v) && v > 0 ? Math.max(GRID_UM_MIN, v) : 0
+          }),
+        setSnapGridVisible: (v) => set({ snapGridVisible: v }),
+        setSnapGridOn: (v) => set({ snapGridOn: v }),
+        addSnapGridProfile: (um) =>
+          set((state) => {
+            const value = Number(um);
+            if (!Number.isFinite(value) || value <= 0) return state;
+            const rounded = Math.max(
+              GRID_UM_MIN,
+              Math.round(value * 1000000) / 1000000
+            );
+            if (state.snapGridProfiles.includes(rounded)) return state;
+            return {
+              snapGridProfiles: [...state.snapGridProfiles, rounded].sort((a, b) => a - b)
+            };
+          }),
+        removeSnapGridProfile: (um) =>
+          set((state) => {
+            const next = state.snapGridProfiles.filter((p) => p !== um);
+            return next.length === state.snapGridProfiles.length
+              ? state
+              : { snapGridProfiles: next };
+          }),
+        setSnapGridUnit: (unit) =>
+          set((state) => (state.snapGridUnit === unit ? state : { snapGridUnit: unit })),
         setWireAutoEndOnVia: (enabled) => set({ wireAutoEndOnVia: enabled }),
         setAutoEndOnContact: (enabled) => set({ autoEndOnContact: enabled }),
         setViaSize: (size) => set({ viaSize: size }),
@@ -1199,6 +1252,11 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
           mlResultsHidden: state.mlResultsHidden,
           mlTracesHidden: state.mlTracesHidden,
           snapToVias: state.snapToVias,
+          snapGridUm: state.snapGridUm,
+          snapGridVisible: state.snapGridVisible,
+          snapGridOn: state.snapGridOn,
+          snapGridProfiles: state.snapGridProfiles,
+          snapGridUnit: state.snapGridUnit,
           wireAutoEndOnVia: state.wireAutoEndOnVia,
           autoEndOnContact: state.autoEndOnContact,
           viaColor: state.viaColor,

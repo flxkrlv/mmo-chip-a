@@ -77,6 +77,13 @@ import { uuid } from "../../lib/uuid";
 import { useCellREStore } from "../../state/cellRE";
 import { useOverlayLayers } from "../../state/overlayLayers";
 import { usePreferences } from "../../state/preferences";
+import {
+  GRID_MIN_SCREEN_STEP,
+  gridStepPx,
+  shouldBypassGridSnap,
+  snapGridPx,
+  snapWorldPoint
+} from "../../lib/gridSnap";
 import { createProgressiveImageCache } from "../../lib/progressiveImage";
 import { drawCellCrop } from "../../lib/cellCrop";
 import { clampLabelScale, labelPlate } from "../../lib/labelScale";
@@ -139,12 +146,12 @@ interface Props {
   /** In-progress polygon (points the user has clicked so far). Page-level so
    *  ⌘Z while drafting can pop the last vertex via the global undo override. */
   polyDraft: Point[];
-  onPolyAddVertex: (p: Point) => void;
+  onPolyAddVertex: (p: Point, preserveFraction?: boolean) => void;
   onPolyCommit: () => void;
   onPolyCancel: () => void;
   /** In-progress polyline (same pattern as polygon, open path). */
   polylineDraft: Point[];
-  onPolylineAddVertex: (p: Point) => void;
+  onPolylineAddVertex: (p: Point, preserveFraction?: boolean) => void;
   onPolylineCommit: () => void;
   onPolylineCancel: () => void;
   polylineWidth: number;
@@ -273,6 +280,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
   const viewRef = useRef<View>({ ox: 0, oy: 0, zoom: 1 });
   const sizeRef = useRef({ w: 1, h: 1 });
   const cursorRef = useRef<Point | null>(null);
+  const snappedCursorRef = useRef<Point | null>(null);
   /** Last value passed to `onCanvasHover`, encoded as a stable key — drives
    *  change-detection so we only fire the callback when the cursor crosses
    *  into a different shape (or sub-region). `null` means "currently off
@@ -419,7 +427,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
   // The tuple is recreated only on change so the default Object.is
   // equality check works.
   const overlayKey = usePreferences((s) =>
-    `${s.reDeviceLabelsVisible ? 1 : 0}|${s.reTerminalLabelsVisible ? 1 : 0}|${s.reAnalogLabelScale}` as const,
+    `${s.reDeviceLabelsVisible ? 1 : 0}|${s.reTerminalLabelsVisible ? 1 : 0}|${s.reAnalogLabelScale}|${s.snapGridVisible ? 1 : 0}|${s.snapGridUm}|${s.snapGridUnit}|${s.snapGridOn ? 1 : 0}` as const,
   );
   // Trigger a redraw whenever any overlay-related preference flips. Using
   // the `force` counter (not redraw directly) keeps React's render
@@ -517,6 +525,21 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
   const toWorld = useCallback((cssX: number, cssY: number): Point => {
     const v = viewRef.current;
     return { x: cssX / v.zoom + v.ox, y: cssY / v.zoom + v.oy };
+  }, []);
+
+  const isGridSnapActive = useCallback((alt = false): boolean => {
+    if (shouldBypassGridSnap({ alt })) return false;
+    return snapGridPx(propsRef.current.umPerPx, viewRef.current.zoom) > 0;
+  }, []);
+
+  /** Snap a cell-local point to the grid. Raw point is returned when grid
+   *  snapping is off or Alt bypasses it. */
+  const snapCellPoint = useCallback((pt: Point, alt = false): Point => {
+    if (shouldBypassGridSnap({ alt })) return pt;
+    const um = propsRef.current.umPerPx;
+    const zoom = viewRef.current.zoom;
+    if (!(snapGridPx(um, zoom) > 0)) return pt;
+    return snapWorldPoint(pt, um, zoom, { alt });
   }, []);
 
   /** Cell-local hit-test for shapes — returns the deepest-paint match (later
@@ -772,12 +795,13 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     }
 
     if (tool === "rect") {
+      const start = snapCellPoint(world, e.altKey);
       dragRef.current = {
         kind: "rect-draw",
         sx: e.clientX,
         sy: e.clientY,
-        wx: world.x,
-        wy: world.y,
+        wx: start.x,
+        wy: start.y,
         startView: v,
         vertex: null,
         duplicateIds: null,
@@ -785,7 +809,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
         scale: null,
         moved: false
       };
-      liveRectRef.current = { x: world.x, y: world.y, width: 0, height: 0 };
+      liveRectRef.current = { x: start.x, y: start.y, width: 0, height: 0 };
       redraw();
       return;
     }
@@ -833,7 +857,9 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     const rect = canvas.getBoundingClientRect();
     const cssX = e.clientX - rect.left;
     const cssY = e.clientY - rect.top;
-    cursorRef.current = toWorld(cssX, cssY);
+    const rawWorld = toWorld(cssX, cssY);
+    cursorRef.current = rawWorld;
+    snappedCursorRef.current = snapCellPoint(rawWorld, e.altKey);
 
     const d = dragRef.current;
     if (!d) {
@@ -842,7 +868,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
       // sub-region) and fire `onCanvasHover` only when the resolved target
       // changes. We avoid the dispatch on every mouse-move so the page can
       // do real work (status bar / row highlight) without throttling.
-      const worldHover = cursorRef.current ?? toWorld(cssX, cssY);
+      const worldHover = cursorRef.current ?? rawWorld;
       hoverCornerRef.current =
         propsRef.current.activeTool === "select" && !spaceRef.current
           ? hitGroupCorner(worldHover)
@@ -873,7 +899,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
       d.moved = true;
     }
     const v = viewRef.current;
-    const world = toWorld(cssX, cssY);
+    const world = rawWorld;
 
     if (d.kind === "pan") {
       viewRef.current = {
@@ -897,11 +923,12 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     }
 
     if (d.kind === "rect-draw") {
+      const end = snapCellPoint(world, e.altKey);
       liveRectRef.current = {
         x: d.wx,
         y: d.wy,
-        width: world.x - d.wx,
-        height: world.y - d.wy
+        width: end.x - d.wx,
+        height: end.y - d.wy
       };
       redraw();
       return;
@@ -911,9 +938,32 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
       let dx = world.x - d.wx;
       let dy = world.y - d.wy;
       // Shift = constrain to dominant axis (horizontal or vertical only).
+      let lockY = false;
+      let lockX = false;
       if (e.shiftKey) {
-        if (Math.abs(dx) > Math.abs(dy)) dy = 0;
-        else dx = 0;
+        if (Math.abs(dx) > Math.abs(dy)) {
+          dy = 0;
+          lockY = true;
+        } else {
+          dx = 0;
+          lockX = true;
+        }
+      }
+      if (isGridSnapActive(e.altKey) && d.movingSnapshot && d.movingSnapshot.size > 0) {
+        const first = d.movingSnapshot.values().next().value?.shape;
+        if (first) {
+          const bounds = shapesBounds([first]);
+          if (bounds) {
+            const snapped = snapCellPoint(
+              { x: bounds.x + dx, y: bounds.y + dy },
+              false
+            );
+            dx = snapped.x - bounds.x;
+            dy = snapped.y - bounds.y;
+            if (lockY) dy = 0;
+            if (lockX) dx = 0;
+          }
+        }
       }
       liveMoveRef.current = { dx, dy };
       redraw();
@@ -923,7 +973,11 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     if (d.kind === "vertex" && d.vertex) {
       const r = resolveKey(d.vertex.key);
       if (r) {
-        const next = moveShapeVertex(r.shape, d.vertex.vIdx, world);
+        const next = moveShapeVertex(
+          r.shape,
+          d.vertex.vIdx,
+          snapCellPoint(world, e.altKey)
+        );
         liveVertexRef.current = { key: d.vertex.key, shape: next };
         redraw();
       }
@@ -934,7 +988,10 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
       // The grabbed corner follows the pointer; the opposite corner holds.
       // Shift keeps the group's aspect ratio.
       const { corner, anchor } = d.scale;
-      const target = { x: corner.x + world.x - d.wx, y: corner.y + world.y - d.wy };
+      const target = snapCellPoint(
+        { x: corner.x + world.x - d.wx, y: corner.y + world.y - d.wy },
+        e.altKey
+      );
       liveScaleRef.current = { anchor, ...cornerScale(anchor, corner, target, e.shiftKey) };
       redraw();
       return;
@@ -955,6 +1012,8 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     const cssX = rect ? e.clientX - rect.left : 0;
     const cssY = rect ? e.clientY - rect.top : 0;
     const world = toWorld(cssX, cssY);
+    const gridActive = isGridSnapActive(e.altKey);
+    const snappedWorld = snapCellPoint(world, e.altKey);
     const tool = propsRef.current.activeTool;
     const { cellType, dispatch } = propsRef.current;
 
@@ -996,12 +1055,15 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     if (d.kind === "rect-draw") {
       const r = liveRectRef.current;
       liveRectRef.current = null;
-      if (!r || Math.abs(r.width) < 1 || Math.abs(r.height) < 1) {
+      const tooSmall = gridActive
+        ? !r || !(Math.abs(r.width) > 0) || !(Math.abs(r.height) > 0)
+        : !r || Math.abs(r.width) < 1 || Math.abs(r.height) < 1;
+      if (tooSmall) {
         redraw();
         return;
       }
       const layer = propsRef.current.activeLayer;
-      const shape = makeRect(r);
+      const shape = makeRect(r!, gridActive);
       dispatch(buildUpsertShapeAction(cellType, layer, shape));
       redraw();
       return;
@@ -1106,12 +1168,12 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     if (!d.moved) {
       if (tool === "point") {
         const layer = propsRef.current.activeLayer;
-        const shape = makePoint(world);
+        const shape = makePoint(snappedWorld, 4, gridActive);
         dispatch(buildUpsertShapeAction(cellType, layer, shape));
       } else if (tool === "polygon") {
-        propsRef.current.onPolyAddVertex(world);
+        propsRef.current.onPolyAddVertex(snappedWorld, gridActive);
       } else if (tool === "polyline") {
-        propsRef.current.onPolylineAddVertex(world);
+        propsRef.current.onPolylineAddVertex(snappedWorld, gridActive);
       }
     }
     redraw();
@@ -1351,6 +1413,41 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     ctx.strokeStyle = "rgba(245,214,138,0.5)";
     ctx.lineWidth = 1 / v.zoom;
     ctx.strokeRect(0, 0, box.w, box.h);
+
+    // ── Visible snap grid (origin 0,0; independent of snapping) ───────
+    {
+      const prefs = usePreferences.getState();
+      const stepPx = gridStepPx(propsRef.current.umPerPx);
+      if (prefs.snapGridVisible && stepPx > 0) {
+        const stride = Math.max(
+          1,
+          Math.ceil(GRID_MIN_SCREEN_STEP / (stepPx * v.zoom))
+        );
+        const gap = stepPx * stride;
+        if (gap > 0 && Number.isFinite(gap)) {
+          const x0 = v.ox;
+          const y0 = v.oy;
+          const x1 = v.ox + cw / v.zoom;
+          const y1 = v.oy + ch / v.zoom;
+          const startX = Math.ceil(x0 / gap) * gap;
+          const startY = Math.ceil(y0 / gap) * gap;
+          ctx.save();
+          ctx.strokeStyle = "rgba(255,255,255,0.08)";
+          ctx.lineWidth = 1 / v.zoom;
+          ctx.beginPath();
+          for (let x = startX; x <= x1; x += gap) {
+            ctx.moveTo(x, y0);
+            ctx.lineTo(x, y1);
+          }
+          for (let y = startY; y <= y1; y += gap) {
+            ctx.moveTo(x0, y);
+            ctx.lineTo(x1, y);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+    }
 
     // ── Layer shapes ──────────────────────────────────────────────────
     const tile: TileBounds = {
@@ -1675,7 +1772,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
       }
       ctx.stroke();
       // Cursor preview edge.
-      const cur = cursorRef.current;
+      const cur = snappedCursorRef.current ?? cursorRef.current;
       if (cur) {
         const last = polyDraft[polyDraft.length - 1];
         ctx.setLineDash([6 / v.zoom, 4 / v.zoom]);
@@ -1710,7 +1807,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
       for (let i = 1; i < polylineDraft.length; i++) ctx.lineTo(polylineDraft[i].x, polylineDraft[i].y);
       ctx.stroke();
       // Draw preview segment (dashed line to cursor, snapped to H/V)
-      const cur = cursorRef.current;
+      const cur = snappedCursorRef.current ?? cursorRef.current;
       if (cur) {
         const last = polylineDraft[polylineDraft.length - 1];
         const dx = cur.x - last.x, dy = cur.y - last.y;

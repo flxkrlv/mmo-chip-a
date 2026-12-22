@@ -19,6 +19,11 @@ function activeLayer(): WireLayer | null {
   return (m?.layer ?? null) as WireLayer | null;
 }
 
+/** Trim float noise from projection maths without quantising fractional grids. */
+function clean(v: number): number {
+  return Math.round(v * 1e6) / 1e6;
+}
+
 /** Phase-2 endpoint for the reference start point. Constrained to the wire
  *  angle mode (default 45° steps, see state/angleMode); `free` (Shift held)
  *  lets the bus take any angle. Every wire
@@ -28,7 +33,7 @@ export function multiParallelEnd(
   world: Point,
   free = false
 ): Point {
-  if (free) return { x: Math.round(world.x), y: Math.round(world.y) };
+  if (free) return { x: clean(world.x), y: clean(world.y) };
   return constrainPoint(ref, world, currentAngleMode("wire"));
 }
 
@@ -48,8 +53,8 @@ export function multiWireEndpoint(
   if (lenSq === 0) return { x: start.x, y: start.y };
   const t = ((busEnd.x - start.x) * dx + (busEnd.y - start.y) * dy) / lenSq;
   return {
-    x: Math.round(start.x + dx * t),
-    y: Math.round(start.y + dy * t)
+    x: clean(start.x + dx * t),
+    y: clean(start.y + dy * t)
   };
 }
 
@@ -141,10 +146,10 @@ export function busDirection(d: Draft, cursor: Point, free: boolean): Point | nu
   return dir.x === 0 && dir.y === 0 ? null : dir;
 }
 
-/** Where `cursor` falls on the line leaving `tip` along `dir` (rounded). */
+/** Where `cursor` falls on the line leaving `tip` along `dir`. */
 function projectOnto(tip: Point, dir: Point, cursor: Point): Point {
   const t = ((cursor.x - tip.x) * dir.x + (cursor.y - tip.y) * dir.y) / (dir.x * dir.x + dir.y * dir.y);
-  return { x: Math.round(tip.x + dir.x * t), y: Math.round(tip.y + dir.y * t) };
+  return { x: clean(tip.x + dir.x * t), y: clean(tip.y + dir.y * t) };
 }
 
 /** Live end of each wire still awaiting its corner (null otherwise): the
@@ -230,7 +235,7 @@ export function endBusWires(
   for (const pick of picks) {
     const i = pick.lockIndex;
     if (i < 0 || i >= d.points.length || locked[i]) continue;
-    const end = { x: Math.round(pick.endpoint.x), y: Math.round(pick.endpoint.y) };
+    const end = { x: pick.endpoint.x, y: pick.endpoint.y };
     if (taken.has(key(end))) continue;
     if (pending[i]) {
       paths[i] = [...paths[i], pending[i]!];
@@ -432,7 +437,7 @@ export function useMultiWireTool(opts: {
       if (d.phase !== 1) return;
       apply({
         ...d,
-        points: [...d.points, { x: Math.round(world.x), y: Math.round(world.y) }],
+        points: [...d.points, { x: world.x, y: world.y }],
         anchors: [...d.anchors, anchor]
       });
     },
@@ -528,7 +533,7 @@ export function useMultiWireTool(opts: {
       redoRef.current = [];
       setDraft(
         phase2(
-          starts.map((s) => ({ x: Math.round(s.point.x), y: Math.round(s.point.y) })),
+          starts.map((s) => ({ x: s.point.x, y: s.point.y })),
           starts.map((s) => s.anchor)
         )
       );

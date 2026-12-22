@@ -36,34 +36,38 @@ import { uuid } from "./uuid";
 
 // ── Shape constructors ────────────────────────────────────────────────
 
-export function makeRect(rect: Rect): LayerRect {
+export function makeRect(rect: Rect, preserveFraction = false): LayerRect {
   const r = normalizeRect(rect);
+  const f = (v: number) => (preserveFraction ? v : Math.round(v));
   return {
     id: uuid(),
     kind: "rect",
-    x: Math.round(r.x),
-    y: Math.round(r.y),
-    width: Math.round(r.width),
-    height: Math.round(r.height)
+    x: f(r.x),
+    y: f(r.y),
+    width: f(r.width),
+    height: f(r.height)
   };
 }
 
-export function makePolygon(points: Point[]): LayerPolygon {
+export function makePolygon(points: Point[], preserveFraction = false): LayerPolygon {
   return {
     id: uuid(),
     kind: "polygon",
-    points: points.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }))
+    points: points.map((p) => ({
+      x: preserveFraction ? p.x : Math.round(p.x),
+      y: preserveFraction ? p.y : Math.round(p.y)
+    }))
   };
 }
 
 /** Via points carry a `size` (world units, diameter); default to 4 for
  *  comfortable visibility at typical cell zooms. */
-export function makePoint(p: Point, size = 4): LayerPoint {
+export function makePoint(p: Point, size = 4, preserveFraction = false): LayerPoint {
   return {
     id: uuid(),
     kind: "point",
-    x: Math.round(p.x),
-    y: Math.round(p.y),
+    x: preserveFraction ? p.x : Math.round(p.x),
+    y: preserveFraction ? p.y : Math.round(p.y),
     size
   };
 }

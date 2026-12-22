@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Ic } from "../../icons";
 import { useLiveValue } from "../../lib/liveValue";
 import { DIE_VIEWER_HOTKEYS, hotkeyFor, withShortcut } from "../../lib/hotkeys";
@@ -109,6 +109,345 @@ const TOOL_GROUPS: ToolGroup[] = [
 ];
 
 /**
+ * Grid step / visibility / snapping controls. `G` toggles snapping, and the
+ * field edits the positive (possibly fractional) grid size. Without a die
+ * µm/px scale, µm-labelled values fall back to source pixels.
+ */
+export function GridSizeControl({ umPerPx }: { umPerPx?: number }) {
+  const gridUm = usePreferences((s) => s.snapGridUm);
+  const setGridUm = usePreferences((s) => s.setSnapGridUm);
+  const gridVisible = usePreferences((s) => s.snapGridVisible);
+  const setGridVisible = usePreferences((s) => s.setSnapGridVisible);
+  const snapOn = usePreferences((s) => s.snapGridOn);
+  const setSnapOn = usePreferences((s) => s.setSnapGridOn);
+  const profiles = usePreferences((s) => s.snapGridProfiles);
+  const addProfile = usePreferences((s) => s.addSnapGridProfile);
+  const removeProfile = usePreferences((s) => s.removeSnapGridProfile);
+  const gridUnit = usePreferences((s) => s.snapGridUnit);
+  const setGridUnit = usePreferences((s) => s.setSnapGridUnit);
+  const hasScale = !!(umPerPx && Number.isFinite(umPerPx) && umPerPx > 0);
+  const effectiveUnit: "um" | "px" = gridUnit === "um" && hasScale ? "um" : "px";
+  const unitLabel = effectiveUnit === "um" ? "µm" : "px";
+  const [text, setText] = useState(gridUm > 0 ? String(gridUm) : "");
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => setText(gridUm > 0 ? String(gridUm) : ""), [gridUm]);
+
+  // Close the preset menu on any outside click / Escape.
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  const parseText = (value: string): number => {
+    const parsed = Number(value.replace(",", "."));
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  };
+  const commit = () => setGridUm(parseText(text));
+
+  const choose = (value: number) => {
+    setGridUm(value);
+    setText(String(value));
+    setOpen(false);
+  };
+  const chooseCustom = () => {
+    setOpen(false);
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  };
+
+  const snapping = snapOn && gridUm > 0;
+  // The "+" preset button must also work while the field still has uncommitted
+  // text; clicking + commits that text rather than the previous grid.
+  const typedValue = parseText(text);
+  const addValue = typedValue > 0 ? typedValue : gridUm;
+
+  const toggleStyle = (on: boolean): CSSProperties => ({
+    height: 22,
+    width: 22,
+    padding: 0,
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    fontSize: 10,
+    fontWeight: 700,
+    color: on ? "var(--accentInk)" : "var(--ink3)",
+    background: on ? "var(--accent)" : "transparent",
+    border: "1px solid var(--l2)",
+    borderRadius: 3,
+    opacity: gridUm > 0 ? 1 : 0.5,
+    cursor: gridUm > 0 ? "pointer" : "default"
+  });
+
+  const menuItemStyle: CSSProperties = {
+    width: "100%",
+    textAlign: "left",
+    padding: "3px 6px",
+    border: 0,
+    borderRadius: 3,
+    background: "transparent",
+    color: "var(--ink2)",
+    font: "inherit",
+    fontSize: 11,
+    cursor: "pointer"
+  };
+
+  return (
+    <>
+      <div
+        ref={rootRef}
+        style={{ position: "relative", display: "inline-flex", alignItems: "center" }}
+      >
+        <label
+          className="input"
+          title={`Grid size in ${unitLabel} — hold Alt to bypass snapping for one gesture. Empty / 0 = off. ${effectiveUnit === "um" ? "The µm scale comes from the ruler or Die Properties." : "Pixel mode needs no calibration."}`}
+          style={{
+            width: 62,
+            gap: 3,
+            height: 22,
+            borderTopRightRadius: 0,
+            borderBottomRightRadius: 0
+          }}
+        >
+          <input
+            ref={inputRef}
+            value={text}
+            placeholder="0"
+            inputMode="decimal"
+            spellCheck={false}
+            data-wheel-commit="blur"
+            aria-label="Grid size"
+            onChange={(event) => setText(event.target.value)}
+            onBlur={commit}
+            onDoubleClick={() => setOpen(true)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                commit();
+                (event.target as HTMLInputElement).blur();
+              } else if (event.key === "Escape") {
+                setText(gridUm > 0 ? String(gridUm) : "");
+                (event.target as HTMLInputElement).blur();
+              }
+            }}
+            style={{ minWidth: 0, textAlign: "right" }}
+          />
+          <span style={{ fontSize: 10, color: "var(--ink3)", flex: "0 0 auto" }}>
+            {unitLabel}
+          </span>
+        </label>
+        <button
+          type="button"
+          title="Grid presets — click the arrows (or double-click the field) to open; pick a preset with one click"
+          aria-label="Open grid presets"
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+          style={{
+            height: 22,
+            width: 18,
+            padding: 0,
+            display: "inline-flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 0,
+            fontSize: 7,
+            lineHeight: "7px",
+            color: "var(--ink3)",
+            background: "transparent",
+            border: "1px solid var(--l2)",
+            borderLeft: "none",
+            borderRadius: "0 3px 3px 0",
+            cursor: "pointer"
+          }}
+        >
+          <span>▲</span>
+          <span>▼</span>
+        </button>
+        {open && (
+          <div
+            style={{
+              position: "absolute",
+              top: "calc(100% + 4px)",
+              left: 0,
+              zIndex: 60,
+              minWidth: 168,
+              background: "var(--card)",
+              border: "1px solid var(--l2)",
+              borderRadius: 5,
+              boxShadow: "0 8px 24px rgba(0,0,0,0.4)",
+              padding: 4
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "2px 4px 4px" }}>
+              <span className="u" style={{ fontSize: 9.5, color: "var(--ink3)" }}>
+                Grid presets
+              </span>
+              <div style={{ flex: 1 }} />
+              {(["um", "px"] as const).map((unit) => (
+                <button
+                  key={unit}
+                  type="button"
+                  disabled={unit === "um" && !hasScale}
+                  title={
+                    unit === "um"
+                      ? hasScale
+                        ? "Grid values in micrometres"
+                        : "Set the die scale first (ruler / Die Properties)"
+                      : "Grid values in source pixels (no calibration needed)"
+                  }
+                  onClick={() => setGridUnit(unit)}
+                  style={{
+                    height: 17,
+                    minWidth: 24,
+                    padding: "0 4px",
+                    border: "1px solid var(--l2)",
+                    borderRadius: 3,
+                    background: gridUnit === unit ? "var(--accentBg)" : "transparent",
+                    color: gridUnit === unit ? "var(--accent)" : "var(--ink3)",
+                    font: "inherit",
+                    fontSize: 9,
+                    cursor: unit === "um" && !hasScale ? "default" : "pointer",
+                    opacity: unit === "um" && !hasScale ? 0.5 : 1
+                  }}
+                >
+                  {unit === "um" ? "µm" : "px"}
+                </button>
+              ))}
+              <button
+                type="button"
+                title={addValue > 0 ? `Add ${addValue} ${unitLabel} to presets` : "Set a grid size first"}
+                disabled={addValue <= 0}
+                onClick={() => {
+                  if (addValue > 0) {
+                    setGridUm(addValue);
+                    setText(String(addValue));
+                    addProfile(addValue);
+                  }
+                }}
+                style={{
+                  width: 18,
+                  height: 18,
+                  padding: 0,
+                  border: "1px solid var(--l2)",
+                  borderRadius: 3,
+                  background: "transparent",
+                  color: gridUm > 0 ? "var(--ink)" : "var(--ink3)",
+                  cursor: gridUm > 0 ? "pointer" : "default",
+                  fontSize: 12,
+                  lineHeight: 1
+                }}
+              >
+                +
+              </button>
+            </div>
+            {gridUnit === "um" && !hasScale && (
+              <div
+                style={{
+                  margin: "2px 4px 4px",
+                  padding: "4px 6px",
+                  borderRadius: 3,
+                  background: "var(--warnBg)",
+                  color: "var(--warn)",
+                  fontSize: 10,
+                  lineHeight: 1.35
+                }}
+              >
+                Scale is not set — values use source pixels. Set µm/px in Die properties to work in µm.
+              </div>
+            )}
+            {profiles.length === 0 && (
+              <div style={{ padding: "4px 6px", fontSize: 10.5, color: "var(--ink3)" }}>
+                no presets yet — use +
+              </div>
+            )}
+            {profiles.map((profile) => (
+              <div key={profile} style={{ display: "flex", alignItems: "center" }}>
+                <button
+                  type="button"
+                  onClick={() => choose(profile)}
+                  style={{
+                    ...menuItemStyle,
+                    flex: 1,
+                    background: profile === gridUm ? "var(--l1)" : "transparent",
+                    color: "var(--ink)"
+                  }}
+                >
+                  {profile} {unitLabel}
+                </button>
+                <button
+                  type="button"
+                  title={`Remove ${profile} ${unitLabel} preset`}
+                  onClick={() => removeProfile(profile)}
+                  style={{
+                    border: 0,
+                    background: "transparent",
+                    color: "var(--ink3)",
+                    cursor: "pointer",
+                    fontSize: 11,
+                    padding: "0 5px"
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+            <div style={{ borderTop: "1px solid var(--l2)", margin: "4px 0 2px" }} />
+            <button type="button" onClick={chooseCustom} style={menuItemStyle}>
+              Custom…
+            </button>
+          </div>
+        )}
+      </div>
+      <button
+        type="button"
+        className="btn ghost"
+        title={
+          gridUm > 0
+            ? snapping
+              ? "Snap to grid: ON — click to draw freely (hold Alt to bypass for one gesture)"
+              : "Snap to grid: OFF — click to snap drawing points to the grid"
+            : "Set a grid size first"
+        }
+        disabled={gridUm <= 0}
+        onClick={() => setSnapOn(!snapOn)}
+        style={toggleStyle(snapping)}
+      >
+        G
+      </button>
+      <button
+        type="button"
+        className="btn ghost"
+        title={
+          gridUm > 0
+            ? gridVisible
+              ? "Hide the grid"
+              : "Show the grid (origin 0,0)"
+            : "Set a grid size first"
+        }
+        disabled={gridUm <= 0}
+        onClick={() => setGridVisible(!gridVisible)}
+        style={{ ...toggleStyle(gridVisible && gridUm > 0), fontFamily: "var(--mono)" }}
+      >
+        #
+      </button>
+    </>
+  );
+}
+
+/**
  * The die-viewer's left/centre toolbar: grouped tool buttons, then (only when
  * the active tool actually has options) a stronger divider followed by that
  * tool's controls.
@@ -120,7 +459,8 @@ export function DieToolbar({
   activeTool,
   setActiveTool,
   multiWireHint,
-  libraryCell
+  libraryCell,
+  umPerPx
 }: {
   activeTool: ToolKind;
   setActiveTool: (tool: ToolKind) => void;
@@ -129,6 +469,8 @@ export function DieToolbar({
   multiWireHint?: string;
   /** The "Place library cell" tool's state and controls. */
   libraryCell?: LibraryCellTool;
+  /** Die-wide µm/px calibration (annotations); 0/undefined = uncalibrated. */
+  umPerPx?: number;
 }) {
   const inspectorTab = usePreferences((s) => s.inspectorTab);
   const options = toolOptions(activeTool, multiWireHint, libraryCell);
@@ -171,6 +513,8 @@ export function DieToolbar({
           )}
         </Fragment>
       ))}
+      <ToolDivider />
+      <GridSizeControl umPerPx={umPerPx} />
       {options && (
         <>
           <BigToolDivider />

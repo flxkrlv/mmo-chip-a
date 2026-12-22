@@ -7,21 +7,26 @@ import { useDieViewerStore, type ToolKind } from "../../state/dieViewer";
 import { uuid } from "../../lib/uuid";
 
 /** Axis-aligned end for a guide segment (90° snap from `start`). */
-export function orthoSegEnd(start: Point, world: Point): Point {
+export function orthoSegEnd(
+  start: Point,
+  world: Point,
+  preserveFraction = false
+): Point {
   const dx = world.x - start.x;
   const dy = world.y - start.y;
+  const fix = (v: number) => (preserveFraction ? v : Math.round(v));
   return Math.abs(dx) >= Math.abs(dy)
-    ? { x: Math.round(world.x), y: start.y } // horizontal
-    : { x: start.x, y: Math.round(world.y) }; // vertical
+    ? { x: fix(world.x), y: start.y } // horizontal
+    : { x: start.x, y: fix(world.y) }; // vertical
 }
 
 export interface GuideTool {
   /** In-progress segment's first point (null = none) — drives the overlay. */
   segStart: Point | null;
   /** Guide-line tool click → drop an infinite line at the cursor. */
-  placeLine: (world: Point) => void;
+  placeLine: (world: Point, preserveFraction?: boolean) => void;
   /** Guide-segment tool click → set start, then commit on the 2nd click. */
-  addSegPoint: (world: Point) => void;
+  addSegPoint: (world: Point, preserveFraction?: boolean) => void;
   /** Esc → drop the in-progress segment, else leave the tool. */
   cancel: () => void;
 }
@@ -42,13 +47,15 @@ export function useGuideTool(opts: {
   segRef.current = segStart;
 
   const placeLine = useCallback(
-    (world: Point) => {
+    (world: Point, preserveFraction = false) => {
       const axis = useDieViewerStore.getState().guideAxis;
       const guide: Guide = {
         id: uuid(),
         kind: "line",
         axis,
-        pos: Math.round(axis === "x" ? world.x : world.y)
+        pos: preserveFraction
+          ? (axis === "x" ? world.x : world.y)
+          : Math.round(axis === "x" ? world.x : world.y)
       };
       void dispatcher.dispatch({ kind: "upsertGuide", guide, prevGuide: null });
     },
@@ -56,13 +63,17 @@ export function useGuideTool(opts: {
   );
 
   const addSegPoint = useCallback(
-    (world: Point) => {
+    (world: Point, preserveFraction = false) => {
       const start = segRef.current;
       if (!start) {
-        setSegStart({ x: Math.round(world.x), y: Math.round(world.y) });
+        setSegStart(
+          preserveFraction
+            ? { x: world.x, y: world.y }
+            : { x: Math.round(world.x), y: Math.round(world.y) }
+        );
         return;
       }
-      const end = orthoSegEnd(start, world);
+      const end = orthoSegEnd(start, world, preserveFraction);
       if (end.x === start.x && end.y === start.y) return; // ignore zero-length
       void dispatcher.dispatch({
         kind: "upsertGuide",

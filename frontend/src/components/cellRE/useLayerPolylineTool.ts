@@ -9,7 +9,7 @@ import { uuid } from "../../lib/uuid";
 export interface LayerPolylineTool {
   points: Point[];
   width: number;
-  addPoint: (p: Point) => void;
+  addPoint: (p: Point, preserveFraction?: boolean) => void;
   commit: () => void;
   cancel: () => void;
 }
@@ -33,7 +33,7 @@ export function useLayerPolylineTool(opts: {
   const ctxRef = useRef({ dispatcher, cellType, activeLayer, width: widthPx, umPerPx });
   ctxRef.current = { dispatcher, cellType, activeLayer, width: widthPx, umPerPx };
 
-  const addPoint = useCallback((p: Point) => {
+  const addPoint = useCallback((p: Point, preserveFraction = false) => {
     redoRef.current = [];
     const pts = pointsRef.current;
     if (pts.length > 0) {
@@ -42,7 +42,12 @@ export function useLayerPolylineTool(opts: {
       // Snap to nearest 90° axis
       p = dx > dy ? { x: p.x, y: last.y } : { x: last.x, y: p.y };
     }
-    setPoints((cur) => [...cur, { x: Math.round(p.x), y: Math.round(p.y) }]);
+    setPoints((cur) => [
+      ...cur,
+      preserveFraction
+        ? { x: p.x, y: p.y }
+        : { x: Math.round(p.x), y: Math.round(p.y) }
+    ]);
   }, []);
 
   const undoPoint = useCallback(() => {

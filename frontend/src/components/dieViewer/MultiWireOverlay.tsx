@@ -35,7 +35,8 @@ export function MultiWireOverlay({
   snapStore,
   endSnapStore,
   shiftStore,
-  viewportStore
+  viewportStore,
+  snapCursor
 }: {
   points: Point[];
   phase: 1 | 2;
@@ -51,6 +52,8 @@ export function MultiWireOverlay({
   /** Shift held → unconstrained (free-angle) bus. */
   shiftStore: LiveValue<boolean>;
   viewportStore: LiveValue<Viewport | null>;
+  /** Grid-snap a cursor point before projecting the preview. */
+  snapCursor?: (p: Point) => Point;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -114,14 +117,17 @@ export function MultiWireOverlay({
       // Live ends of the wires still waiting for their corner (null for the
       // rest) — the very projection a click uses, so preview == result.
       const cur = phase === 2 ? cursorStore.get() : null;
-      const live = cur ? previewEnds(draft, cur, shiftStore.get() ?? false) : points.map(() => null);
+      const snappedCur = cur && snapCursor ? snapCursor(cur) : cur;
+      const live = snappedCur
+        ? previewEnds(draft, snappedCur, shiftStore.get() ?? false)
+        : points.map(() => null);
       // The waiting wire the next click would place (nearest to the cursor).
       let next = -1;
-      if (cur) {
+      if (snappedCur) {
         let bestDist = Infinity;
         live.forEach((end, i) => {
           if (!end) return;
-          const d = distancePointToSegment(cur, tipOf(draft, i), end);
+          const d = distancePointToSegment(snappedCur, tipOf(draft, i), end);
           if (d < bestDist) {
             bestDist = d;
             next = i;
@@ -200,7 +206,8 @@ export function MultiWireOverlay({
     snapStore,
     endSnapStore,
     shiftStore,
-    viewportStore
+    viewportStore,
+    snapCursor
   ]);
 
   return (

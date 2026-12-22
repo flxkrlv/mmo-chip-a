@@ -739,7 +739,7 @@ function InspectorBody({
 }) {
   // Nothing selected: the die itself.
   if (ids.size === 0)
-    return <DieProperties die={die} library={library} umPerPx={annotations?.umPerPx} />;
+    return <DieProperties die={die} library={library} umPerPx={annotations?.umPerPx} dispatcher={dispatcher} />;
   if (!annotations) return <Empty>loading…</Empty>;
 
   // A cell type selected from the outline tree comes with all of its placed

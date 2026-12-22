@@ -24,6 +24,7 @@ import {
   type DragHandler,
   type Interaction,
   type PointerEventData,
+  type PointerModifiers,
   type TiledCanvasHandle
 } from "../renderer/TiledCanvas";
 import { DieImageLayer } from "../renderer/layers/DieImageLayer";
@@ -40,6 +41,8 @@ import { useToast } from "../components/Toast";
 import { useDialog } from "../components/Dialog";
 
 import { RulerOverlay, type RulerDraft } from "../components/dieViewer/RulerOverlay";
+import { GridOverlay } from "../components/dieViewer/GridOverlay";
+import { gridStepPx, snapGridPx, shouldBypassGridSnap, snapWorldPoint } from "../lib/gridSnap";
 import {
   buildCellAnnotation,
   buildNetAnnotation,
@@ -493,6 +496,37 @@ function DieViewer({ dieId }: { dieId: string }) {
   const showRulerNm = useDieViewerStore((s) => s.showRulerNm);
   const rulersHidden = usePreferences((s) => s.rulersHidden);
   const rulerVisibilityOverrides = usePreferences((s) => s.rulerVisibilityOverrides);
+  const gridVisible = usePreferences((s) => s.snapGridVisible);
+  const snapGridUm = usePreferences((s) => s.snapGridUm);
+  const snapGridUnit = usePreferences((s) => s.snapGridUnit);
+  const gridPx = useMemo(
+    () => gridStepPx(annotations?.umPerPx),
+    [annotations?.umPerPx, snapGridUm, snapGridUnit]
+  );
+  const snapPoint = useCallback(
+    (p: Point, modifiers?: { alt?: boolean } | null, zoom?: number): Point =>
+      snapWorldPoint(
+        p,
+        annotationsRef.current?.umPerPx,
+        zoom ?? viewportLive.get()?.zoom,
+        modifiers
+      ),
+    [viewportLive]
+  );
+  const gridSnapActive = useCallback(
+    (modifiers?: { alt?: boolean } | null, zoom?: number): boolean =>
+      !shouldBypassGridSnap(modifiers) &&
+      snapGridPx(annotationsRef.current?.umPerPx, zoom ?? viewportLive.get()?.zoom) > 0,
+    [viewportLive]
+  );
+  /** Grid-snapped when active, legacy whole-pixel rounding otherwise. */
+  const snapOrRound = useCallback(
+    (p: Point, modifiers?: { alt?: boolean } | null, zoom?: number): Point =>
+      gridSnapActive(modifiers, zoom)
+        ? snapPoint(p, modifiers, zoom)
+        : { x: Math.round(p.x), y: Math.round(p.y) },
+    [gridSnapActive, snapPoint]
+  );
   const isRulerVisible = useCallback(
     (rulerId: string) => rulerVisibilityOverrides[rulerId] ?? !rulersHidden,
     [rulerVisibilityOverrides, rulersHidden]
@@ -789,6 +823,14 @@ function DieViewer({ dieId }: { dieId: string }) {
         }
       }
       if (e.altKey) return; // unbound Alt combos belong to the browser
+
+      // "G" — toggle snapping to the configured grid (the `G` toolbar button).
+      if (!e.shiftKey && key === "g") {
+        e.preventDefault();
+        const prefs = usePreferences.getState();
+        prefs.setSnapGridOn(!prefs.snapGridOn);
+        return;
+      }
 
       // "I" — the analog library in the right panel.
       if (!e.shiftKey && key === "i") {
@@ -2119,7 +2161,12 @@ function DieViewer({ dieId }: { dieId: string }) {
    *  constrained to that tool's angle mode from the previous vertex (free
    *  for the first vertex or while Shift is held). */
   const constrainPolyPoint = useCallback(
-    (tool: "floorplan" | "viaPoly" | "traceRegionPoly", world: Point, shift: boolean): Point => {
+    (
+      tool: "floorplan" | "viaPoly" | "traceRegionPoly",
+      world: Point,
+      shift: boolean,
+      modifiers?: { alt?: boolean } | null
+    ): Point => {
       let last: Point | undefined;
       if (tool === "viaPoly") {
         last = viaPolyPointsRef.current[viaPolyPointsRef.current.length - 1];
@@ -2129,9 +2176,12 @@ function DieViewer({ dieId }: { dieId: string }) {
         const d = useFloorplanStore.getState().draft;
         if (d?.kind === "poly" && d.active) last = d.points[d.points.length - 1];
       }
-      return last && !shift ? constrainPoint(last, world, currentAngleMode(tool)) : world;
+      const snapped = snapPoint(world, modifiers);
+      return last && !shift
+        ? constrainPoint(last, snapped, currentAngleMode(tool))
+        : snapped;
     },
-    []
+    [snapPoint]
   );
   const guide = useGuideTool({ dispatcher, activeTool, setActiveTool });
   const multiWire = useMultiWireTool({
@@ -2357,12 +2407,21 @@ function DieViewer({ dieId }: { dieId: string }) {
   // Commit a rubber-band rectangle from the via-rect / ROI / ignore tools
   // (rounded, normalized, min-size-guarded). One undoable upsert each.
   const commitDrawnRect = useCallback(
-    (toolKind: "viaRect" | "roi" | "ignore" | "traceRegionRect" | "traceBlockage", r: Rect) => {
-      const x = Math.round(Math.min(r.x, r.x + r.width));
-      const y = Math.round(Math.min(r.y, r.y + r.height));
-      const width = Math.round(Math.abs(r.width));
-      const height = Math.round(Math.abs(r.height));
-      if (width < 1 || height < 1) return;
+    (
+      toolKind: "viaRect" | "roi" | "ignore" | "traceRegionRect" | "traceBlockage",
+      r: Rect,
+      preserveFraction = false
+    ) => {
+      const rawX = Math.min(r.x, r.x + r.width);
+      const rawY = Math.min(r.y, r.y + r.height);
+      const rawW = Math.abs(r.width);
+      const rawH = Math.abs(r.height);
+      const x = preserveFraction ? rawX : Math.round(rawX);
+      const y = preserveFraction ? rawY : Math.round(rawY);
+      const width = preserveFraction ? rawW : Math.round(rawW);
+      const height = preserveFraction ? rawH : Math.round(rawH);
+      const minWidth = preserveFraction ? 0 : 1;
+      if (width < minWidth || height < minWidth || (preserveFraction && !(width > 0 && height > 0))) return;
       if (toolKind === "traceRegionRect") {
         void dispatcher.dispatch({
           kind: "upsertTraceRegion",
@@ -2586,13 +2645,26 @@ function DieViewer({ dieId }: { dieId: string }) {
       if (!sameHoverInfo(hoverInfo, hoverInfoLive.get())) hoverInfoLive.set(hoverInfo);
       shiftRef.current = event.shiftKey;
       shiftLive.set(event.shiftKey);
-      wire.computeWirePreview(world, event.shiftKey, vp.zoom);
+      wire.computeWirePreview(world, event.shiftKey, vp.zoom, {
+        alt: event.altKey
+      });
       const tool = useDieViewerStore.getState().activeTool;
-      viaPolyPreviewLive.set(tool === "viaPoly" ? constrainPolyPoint("viaPoly", world, event.shiftKey) : null);
-      regionPolyPreviewLive.set(
-        tool === "traceRegionPoly" ? constrainPolyPoint("traceRegionPoly", world, event.shiftKey) : null
+      const modifiers = { alt: event.altKey };
+      viaPolyPreviewLive.set(
+        tool === "viaPoly"
+          ? constrainPolyPoint("viaPoly", world, event.shiftKey, modifiers)
+          : null
       );
-      floorplanTipLive.set(tool === "floorplan" ? constrainPolyPoint("floorplan", world, event.shiftKey) : world);
+      regionPolyPreviewLive.set(
+        tool === "traceRegionPoly"
+          ? constrainPolyPoint("traceRegionPoly", world, event.shiftKey, modifiers)
+          : null
+      );
+      floorplanTipLive.set(
+        tool === "floorplan"
+          ? constrainPolyPoint("floorplan", world, event.shiftKey, modifiers)
+          : world
+      );
       // Multi-wire preview snap. Phase 1: the halo previews the vertex /
       // via a start would snap to. Phase 2: `multiWireEndSnapLive` carries
       // which wire would lock onto a via and where — the overlay redraws
@@ -2648,7 +2720,7 @@ function DieViewer({ dieId }: { dieId: string }) {
         tool === "wire" && !wire.draft ? wire.resolveWireSnap(world) : null
       );
       // The analog device template sticks to the pointer until it is dropped.
-      if (tool === "analogCell") analogCell.follow(world);
+      if (tool === "analogCell") analogCell.follow(snapPoint(world, { alt: event.altKey }));
     },
     [
       cursorLive,
@@ -2666,7 +2738,9 @@ function DieViewer({ dieId }: { dieId: string }) {
       findMultiWireEndpointViaSnap,
       findMultiWireAutoEndSnaps,
       selectedCellSideAt,
-      analogCell
+      analogCell,
+      snapPoint,
+      constrainPolyPoint
     ]
   );
 
@@ -2808,29 +2882,53 @@ function DieViewer({ dieId }: { dieId: string }) {
           const corner = rectCornerAt(draft, e.worldPoint, tolWorld);
           if (corner != null) {
             const fixed = rectCorners(draft)[(corner + 2) % 4];
-            const setFromCorner = (wp: Point) =>
-              cellRectLive.set(snap(rectFromPoints(fixed, wp)));
+            const setFromCorner = (
+              wp: Point,
+              modifiers?: PointerModifiers
+            ) =>
+              cellRectLive.set(
+                snap(rectFromPoints(fixed, snapPoint(wp, modifiers)))
+              );
             return {
-              onDragStart: ({ worldPoint }) => setFromCorner(worldPoint),
-              onDragMove: ({ worldPoint }) => setFromCorner(worldPoint),
-              onPointerUp: ({ worldPoint }) => setFromCorner(worldPoint),
+              onDragStart: ({ worldPoint, modifiers }) =>
+                setFromCorner(worldPoint, modifiers),
+              onDragMove: ({ worldPoint, modifiers }) =>
+                setFromCorner(worldPoint, modifiers),
+              onPointerUp: ({ worldPoint, modifiers }) =>
+                setFromCorner(worldPoint, modifiers),
               onCancel: () => cellRectLive.set(draft)
             };
           }
           // Body-move: translate the rect by the pointer delta.
           if (pointInRect(e.worldPoint, draft)) {
             const start = e.worldPoint;
-            const moveTo = (wp: Point) =>
-              cellRectLive.set({
-                x: draft.x + (wp.x - start.x),
-                y: draft.y + (wp.y - start.y),
-                width: draft.width,
-                height: draft.height
-              });
+            const moveTo = (
+              wp: Point,
+              modifiers?: PointerModifiers
+            ) => {
+              const target = snapPoint(
+                {
+                  x: draft.x + (wp.x - start.x),
+                  y: draft.y + (wp.y - start.y)
+                },
+                modifiers
+              );
+              cellRectLive.set(
+                snap({
+                  x: target.x,
+                  y: target.y,
+                  width: draft.width,
+                  height: draft.height
+                })
+              );
+            };
             return {
-              onDragStart: ({ worldPoint }) => moveTo(worldPoint),
-              onDragMove: ({ worldPoint }) => moveTo(worldPoint),
-              onPointerUp: ({ worldPoint }) => moveTo(worldPoint),
+              onDragStart: ({ worldPoint, modifiers }) =>
+                moveTo(worldPoint, modifiers),
+              onDragMove: ({ worldPoint, modifiers }) =>
+                moveTo(worldPoint, modifiers),
+              onPointerUp: ({ worldPoint, modifiers }) =>
+                moveTo(worldPoint, modifiers),
               onCancel: () => cellRectLive.set(draft)
             };
           }
@@ -2838,15 +2936,22 @@ function DieViewer({ dieId }: { dieId: string }) {
 
         // Otherwise: start a fresh rubber-band rect. On release we DO NOT
         // commit — the rect stays as a draft for Enter / further editing.
-        const origin = { x: e.worldPoint.x, y: e.worldPoint.y };
-        const setRect = (worldPoint: { x: number; y: number }) =>
-          cellRectLive.set(snap(rectFromPoints(origin, worldPoint)));
+        const origin = snapPoint(e.worldPoint, e.modifiers);
+        const setRect = (
+          worldPoint: { x: number; y: number },
+          modifiers?: PointerModifiers
+        ) =>
+          cellRectLive.set(
+            snap(rectFromPoints(origin, snapPoint(worldPoint, modifiers)))
+          );
         const drawRect: DragHandler = {
-          onDragStart: ({ worldPoint }) => setRect(worldPoint),
-          onDragMove: ({ worldPoint }) => setRect(worldPoint),
-          onPointerUp: ({ dragged, worldPoint }) => {
+          onDragStart: ({ worldPoint, modifiers }) =>
+            setRect(worldPoint, modifiers),
+          onDragMove: ({ worldPoint, modifiers }) =>
+            setRect(worldPoint, modifiers),
+          onPointerUp: ({ dragged, worldPoint, modifiers }) => {
             if (!dragged) return; // a plain click makes no cell
-            setRect(worldPoint);
+            setRect(worldPoint, modifiers);
           },
           onCancel: () => cellRectLive.set(null)
         };
@@ -2858,30 +2963,30 @@ function DieViewer({ dieId }: { dieId: string }) {
         const fs = useFloorplanStore.getState();
         if (fs.toolMode === "rect" || fs.toolMode === "idle") {
           // Drag-based rect drawing
-          const originPt = { x: Math.round(e.worldPoint.x), y: Math.round(e.worldPoint.y) };
+          const originPt = snapOrRound(e.worldPoint, e.modifiers);
           const floorplanDrag: DragHandler = {
-            onDragStart: ({ worldPoint }) => {
-              const p = { x: Math.round(worldPoint.x), y: Math.round(worldPoint.y) };
+            onDragStart: ({ worldPoint, modifiers }) => {
+              const p = snapOrRound(worldPoint, modifiers);
               useFloorplanStore.getState().setDraft({
                 kind: "rect",
                 points: [originPt, p],
                 active: true,
               });
             },
-            onDragMove: ({ worldPoint }) => {
+            onDragMove: ({ worldPoint, modifiers }) => {
               const draft = useFloorplanStore.getState().draft;
               if (draft && draft.points.length >= 1) {
-                const p = { x: Math.round(worldPoint.x), y: Math.round(worldPoint.y) };
+                const p = snapOrRound(worldPoint, modifiers);
                 useFloorplanStore.getState().setDraft({
                   ...draft,
                   points: [draft.points[0], p],
                 });
               }
             },
-            onPointerUp: ({ worldPoint, dragged }) => {
+            onPointerUp: ({ worldPoint, dragged, modifiers }) => {
               useFloorplanStore.getState().setDraft(null);
               if (!dragged) return;
-              const p = { x: Math.round(worldPoint.x), y: Math.round(worldPoint.y) };
+              const p = snapOrRound(worldPoint, modifiers);
               const minX = Math.min(originPt.x, p.x);
               const minY = Math.min(originPt.y, p.y);
               const maxX = Math.max(originPt.x, p.x);
@@ -2924,20 +3029,31 @@ function DieViewer({ dieId }: { dieId: string }) {
       // rectangle, commit on release (no Enter). Shares `shapeRectLive` +
       // a generic overlay.
       if (tool === "viaRect" || tool === "roi" || tool === "ignore" || tool === "traceRegionRect" || tool === "traceBlockage") {
-        const origin = { x: e.worldPoint.x, y: e.worldPoint.y };
+        const gridActive = gridSnapActive(e.modifiers);
+        const origin = gridActive
+          ? snapPoint(e.worldPoint, e.modifiers)
+          : { x: e.worldPoint.x, y: e.worldPoint.y };
         // ROIs are always square (ML crops are square); the others are free.
-        const rectFor = (wp: Point) =>
-          tool === "roi"
-            ? squareFromPoints(origin, wp)
-            : rectFromPoints(origin, wp);
+        const rectFor = (wp: Point, modifiers?: PointerModifiers) => {
+          const p = gridSnapActive(modifiers) ? snapPoint(wp, modifiers) : wp;
+          return tool === "roi"
+            ? squareFromPoints(origin, p)
+            : rectFromPoints(origin, p);
+        };
         const drawRect: DragHandler = {
-          onDragStart: ({ worldPoint }) =>
-            shapeRectLive.set(rectFor(worldPoint)),
-          onDragMove: ({ worldPoint }) =>
-            shapeRectLive.set(rectFor(worldPoint)),
-          onPointerUp: ({ dragged, worldPoint }) => {
+          onDragStart: ({ worldPoint, modifiers }) =>
+            shapeRectLive.set(rectFor(worldPoint, modifiers)),
+          onDragMove: ({ worldPoint, modifiers }) =>
+            shapeRectLive.set(rectFor(worldPoint, modifiers)),
+          onPointerUp: ({ dragged, worldPoint, modifiers }) => {
             shapeRectLive.set(null);
-            if (dragged) commitDrawnRect(tool, rectFor(worldPoint));
+            if (dragged) {
+              commitDrawnRect(
+                tool,
+                rectFor(worldPoint, modifiers),
+                gridActive || gridSnapActive(modifiers)
+              );
+            }
           },
           onCancel: () => shapeRectLive.set(null)
         };
@@ -3031,8 +3147,9 @@ function DieViewer({ dieId }: { dieId: string }) {
         const ann0 = annotationsRef.current!;
         const horizontal = side === "left" || side === "right";
         const snapTol = 32 / vp.zoom;
-        const compute = (wp: Point) => {
-          let pos = horizontal ? wp.x : wp.y;
+        const compute = (wp: Point, modifiers?: PointerModifiers) => {
+          const p = gridSnapActive(modifiers) ? snapPoint(wp, modifiers) : wp;
+          let pos = horizontal ? p.x : p.y;
           const guides = ann0.guides;
           if (usePreferences.getState().cellSnapToGuides && guides && guides.length > 0) {
             // Snap only the dragged edge; the others stay where they are.
@@ -3062,8 +3179,8 @@ function DieViewer({ dieId }: { dieId: string }) {
           editPreviewLive.set(null);
         };
         const handler: DragHandler = {
-          onDragMove: ({ worldPoint }) => {
-            const res = compute(worldPoint);
+          onDragMove: ({ worldPoint, modifiers }) => {
+            const res = compute(worldPoint, modifiers);
             if (!res) {
               restore();
               return;
@@ -3075,12 +3192,12 @@ function DieViewer({ dieId }: { dieId: string }) {
             const { width, height } = res.cellType.cropRect;
             editPreviewLive.set({ kind: "cellRect", rect: cellWorldRect(dragged, width, height) });
           },
-          onPointerUp: ({ dragged, worldPoint }) => {
+          onPointerUp: ({ dragged, worldPoint, modifiers }) => {
             if (!dragged) {
               editPreviewLive.set(null);
               return; // plain click on the edge keeps the selection
             }
-            const res = compute(worldPoint);
+            const res = compute(worldPoint, modifiers);
             if (!res) {
               restore();
               return;
@@ -3157,31 +3274,52 @@ function DieViewer({ dieId }: { dieId: string }) {
           const moveBundle = (
             worldPoint: { x: number; y: number },
             startWorld: { x: number; y: number },
-            shift: boolean,
+            modifiers: PointerModifiers,
             round: boolean
           ) => {
             let dx = worldPoint.x - startWorld.x;
             let dy = worldPoint.y - startWorld.y;
-            if (shift) {
+            if (modifiers.shift) {
               if (Math.abs(dx) >= Math.abs(dy)) dy = 0;
               else dx = 0;
             }
+            const useGrid = gridSnapActive(modifiers);
+            if (useGrid) {
+              const anchorCell = mixedCells[0]?.cell;
+              const anchorNet = originalNets.values().next().value as
+                | AnnotationNet
+                | undefined;
+              const anchorNode = anchorNet?.nodes.find((nd) =>
+                movingNodes.get(anchorNet.id)?.has(nd.id)
+              );
+              const anchor = anchorCell ?? anchorNode;
+              if (anchor) {
+                const snapped = snapPoint(
+                  { x: anchor.x + dx, y: anchor.y + dy },
+                  modifiers
+                );
+                dx = snapped.x - anchor.x;
+                dy = snapped.y - anchor.y;
+              }
+            }
+            const coord = (value: number) =>
+              useGrid ? value : round ? Math.round(value) : value;
             const nets = [...originalNets.values()].map((net) => ({
               ...net,
               nodes: net.nodes.map((node) => {
                 if (!movingNodes.get(net.id)?.has(node.id)) return node;
                 return {
                   ...node,
-                  x: round ? Math.round(node.x + dx) : node.x + dx,
-                  y: round ? Math.round(node.y + dy) : node.y + dy,
+                  x: coord(node.x + dx),
+                  y: coord(node.y + dy),
                 };
               })
             }));
             const cells = mixedCells.map(({ cell, cellType }) => ({
               cell: {
                 ...cell,
-                x: round ? Math.round(cell.x + dx) : cell.x + dx,
-                y: round ? Math.round(cell.y + dy) : cell.y + dy,
+                x: coord(cell.x + dx),
+                y: coord(cell.y + dy),
               },
               cellType,
             }));
@@ -3189,7 +3327,7 @@ function DieViewer({ dieId }: { dieId: string }) {
           };
           const handler: DragHandler = {
             onDragMove: ({ worldPoint, startWorld, modifiers }) => {
-              const moved = moveBundle(worldPoint, startWorld, modifiers.shift, false);
+              const moved = moveBundle(worldPoint, startWorld, modifiers, false);
               for (const net of moved.nets) {
                 annotationLayer.update(buildNetAnnotation(net, getNetW, getNetC()));
               }
@@ -3202,7 +3340,7 @@ function DieViewer({ dieId }: { dieId: string }) {
                 selectFromHit(hit, modifiers.shift);
                 return;
               }
-              const moved = moveBundle(worldPoint, startWorld, modifiers.shift, true);
+              const moved = moveBundle(worldPoint, startWorld, modifiers, true);
               const actions: AnnotationAction[] = [];
               for (const net of moved.nets) {
                 const prev = originalNets.get(net.id);
@@ -3278,13 +3416,13 @@ function DieViewer({ dieId }: { dieId: string }) {
             onDragStart: () => {
               useDieViewerStore.getState().select([hit.partId], "replace");
             },
-            onDragMove: ({ worldPoint }) => {
+            onDragMove: ({ worldPoint, modifiers }) => {
               const snap = resolveSnap(worldPoint);
               const target = snap
                 ? snap.kind === "vertex"
                   ? { x: snap.x, y: snap.y }
                   : snap.at
-                : worldPoint;
+                : snapPoint(worldPoint, modifiers);
               const moved = moveNode(target);
               if (moved) {
                 annotationLayer.update(buildNetAnnotation(moved, getNetW, getNetC()));
@@ -3318,7 +3456,7 @@ function DieViewer({ dieId }: { dieId: string }) {
                 if (action) void dispatcher.dispatch(action);
                 return;
               }
-              const moved = moveNode(worldPoint);
+              const moved = moveNode(snapPoint(worldPoint, modifiers));
               const action = netChangesToAction([{ prev: original, next: moved }]);
               if (action) void dispatcher.dispatch(action);
             },
@@ -3373,23 +3511,43 @@ function DieViewer({ dieId }: { dieId: string }) {
           const moveFragment = (
             worldPoint: { x: number; y: number },
             startWorld: { x: number; y: number },
-            shift: boolean,
+            modifiers: PointerModifiers,
             round: boolean
           ): AnnotationNet[] => {
             let dx = worldPoint.x - startWorld.x;
             let dy = worldPoint.y - startWorld.y;
-            if (shift) {
+            if (modifiers.shift) {
               if (Math.abs(dx) >= Math.abs(dy)) dy = 0;
               else dx = 0;
             }
+            const useGrid = gridSnapActive(modifiers);
+            if (useGrid) {
+              let anchorNode: { x: number; y: number } | null = null;
+              for (const net of originals.values()) {
+                anchorNode = net.nodes.find((nd) =>
+                  movingNodesByNet.get(net.id)?.has(nd.id)
+                ) ?? null;
+                if (anchorNode) break;
+              }
+              if (anchorNode) {
+                const snapped = snapPoint(
+                  { x: anchorNode.x + dx, y: anchorNode.y + dy },
+                  modifiers
+                );
+                dx = snapped.x - anchorNode.x;
+                dy = snapped.y - anchorNode.y;
+              }
+            }
+            const coord = (value: number) =>
+              useGrid ? value : round ? Math.round(value) : value;
             return [...originals.values()].map((net) => ({
               ...net,
               nodes: net.nodes.map((node) => {
                 if (!movingNodesByNet.get(net.id)?.has(node.id)) return node;
                 return {
                   ...node,
-                  x: round ? Math.round(node.x + dx) : node.x + dx,
-                  y: round ? Math.round(node.y + dy) : node.y + dy,
+                  x: coord(node.x + dx),
+                  y: coord(node.y + dy),
                 };
               }),
             }));
@@ -3401,7 +3559,7 @@ function DieViewer({ dieId }: { dieId: string }) {
               }
             },
             onDragMove: ({ worldPoint, startWorld, modifiers }) => {
-              for (const moved of moveFragment(worldPoint, startWorld, modifiers.shift, false)) {
+              for (const moved of moveFragment(worldPoint, startWorld, modifiers, false)) {
                 annotationLayer.update(buildNetAnnotation(moved, getNetW, getNetC()));
               }
             },
@@ -3410,7 +3568,7 @@ function DieViewer({ dieId }: { dieId: string }) {
                 selectFromHit(hit, modifiers.shift);
                 return;
               }
-              const moved = moveFragment(worldPoint, startWorld, modifiers.shift, true);
+              const moved = moveFragment(worldPoint, startWorld, modifiers, true);
               const actions: AnnotationAction[] = [];
               for (const next of moved) {
                 const prev = originals.get(next.id);
@@ -3470,14 +3628,24 @@ function DieViewer({ dieId }: { dieId: string }) {
           const offset = (
             worldPoint: { x: number; y: number },
             startWorld: { x: number; y: number },
-            shift: boolean,
+            modifiers: PointerModifiers,
             round: boolean
           ) => {
             let dx = worldPoint.x - startWorld.x;
             let dy = worldPoint.y - startWorld.y;
-            if (shift) {
+            if (modifiers.shift) {
               if (Math.abs(dx) >= Math.abs(dy)) dy = 0;
               else dx = 0;
+            }
+            if (gridSnapActive(modifiers)) {
+              const anchor = movingCells[0].cell;
+              const snapped = snapPoint(
+                { x: anchor.x + dx, y: anchor.y + dy },
+                modifiers
+              );
+              dx = snapped.x - anchor.x;
+              dy = snapped.y - anchor.y;
+              return { dx, dy };
             }
             return round ? { dx: Math.round(dx), dy: Math.round(dy) } : { dx, dy };
           };
@@ -3505,7 +3673,7 @@ function DieViewer({ dieId }: { dieId: string }) {
               }
             },
             onDragMove: ({ worldPoint, startWorld, modifiers }) => {
-              const { dx, dy } = offset(worldPoint, startWorld, modifiers.shift, false);
+              const { dx, dy } = offset(worldPoint, startWorld, modifiers, false);
               movingCells.forEach(({ cell: c, cellType: ct }, i) => {
                 const moved = { ...c, x: c.x + dx, y: c.y + dy };
                 if (modifiers.alt) {
@@ -3524,7 +3692,7 @@ function DieViewer({ dieId }: { dieId: string }) {
                 selectFromHit(hit, modifiers.shift);
                 return;
               }
-              const { dx, dy } = offset(worldPoint, startWorld, modifiers.shift, true);
+              const { dx, dy } = offset(worldPoint, startWorld, modifiers, true);
               if (dx === 0 && dy === 0) {
                 // Nothing moved (or a copy would sit exactly on its original).
                 restore();
@@ -3580,14 +3748,21 @@ function DieViewer({ dieId }: { dieId: string }) {
             const movePin = (
               worldPoint: { x: number; y: number },
               startWorld: { x: number; y: number },
-              shift: boolean,
+              modifiers: PointerModifiers,
               round: boolean
             ) => {
               let dx = worldPoint.x - startWorld.x;
               let dy = worldPoint.y - startWorld.y;
-              if (shift) {
+              if (modifiers.shift) {
                 if (Math.abs(dx) >= Math.abs(dy)) dy = 0;
                 else dx = 0;
+              }
+              if (gridSnapActive(modifiers)) {
+                const snapped = snapPoint(
+                  { x: original.x + dx, y: original.y + dy },
+                  modifiers
+                );
+                return { ...original, x: snapped.x, y: snapped.y };
               }
               const x = round ? Math.round(original.x + dx) : original.x + dx;
               const y = round ? Math.round(original.y + dy) : original.y + dy;
@@ -3600,7 +3775,7 @@ function DieViewer({ dieId }: { dieId: string }) {
               onDragMove: ({ worldPoint, startWorld, modifiers }) => {
                 annotationLayer.update(
                   buildPin(
-                    movePin(worldPoint, startWorld, modifiers.shift, false),
+                    movePin(worldPoint, startWorld, modifiers, false),
                     getPinNamesVisible
                   )
                 );
@@ -3639,7 +3814,7 @@ function DieViewer({ dieId }: { dieId: string }) {
                 lastPinClickRef.current = null;
                 void dispatcher.dispatch({
                   kind: "upsertPin",
-                  pin: movePin(worldPoint, startWorld, modifiers.shift, true),
+                  pin: movePin(worldPoint, startWorld, modifiers, true),
                   prevPin: original
                 });
               },
@@ -3666,7 +3841,8 @@ function DieViewer({ dieId }: { dieId: string }) {
             selectPart: () =>
               useDieViewerStore.getState().select([hit.partId], "replace"),
             selectOnClick: (shift) => selectFromHit(hit, shift),
-            onPreview: (p) => editPreviewLive.set(p)
+            onPreview: (p) => editPreviewLive.set(p),
+            snap: (p, modifiers) => snapOrRound(p, modifiers)
           });
         }
 
@@ -3746,12 +3922,23 @@ function DieViewer({ dieId }: { dieId: string }) {
           const set = targets;
           const start = { x: e.worldPoint.x, y: e.worldPoint.y };
           // Shift constrains the move to the dominant axis (re-evaluated live).
-          const delta = (wp: { x: number; y: number }, shift: boolean) => {
+          const delta = (
+            wp: { x: number; y: number },
+            modifiers: PointerModifiers
+          ) => {
             let dx = wp.x - start.x;
             let dy = wp.y - start.y;
-            if (shift) {
+            if (modifiers.shift) {
               if (Math.abs(dx) >= Math.abs(dy)) dy = 0;
               else dx = 0;
+            }
+            if (gridSnapActive(modifiers)) {
+              const snapped = snapPoint(
+                { x: start.x + dx, y: start.y + dy },
+                modifiers
+              );
+              dx = snapped.x - start.x;
+              dy = snapped.y - start.y;
             }
             return { dx, dy };
           };
@@ -3762,7 +3949,7 @@ function DieViewer({ dieId }: { dieId: string }) {
               }
             },
             onDragMove: ({ worldPoint, modifiers }) => {
-              const { dx, dy } = delta(worldPoint, modifiers.shift);
+              const { dx, dy } = delta(worldPoint, modifiers);
               guideDragLive.set({
                 previews: set.map((t) => translateGuide(t, dx, dy)),
                 hideIds: modifiers.alt ? [] : set.map((t) => t.id)
@@ -3783,7 +3970,7 @@ function DieViewer({ dieId }: { dieId: string }) {
                 }
                 return;
               }
-              const { dx, dy } = delta(worldPoint, modifiers.shift);
+              const { dx, dy } = delta(worldPoint, modifiers);
               if (modifiers.alt) {
                 const copies = set.map((t) => ({
                   ...translateGuide(t, dx, dy),
@@ -3906,24 +4093,34 @@ function DieViewer({ dieId }: { dieId: string }) {
       getCellShapes,
       getPinNamesVisible,
       libraryCell.pointerDown,
-      analogCell.pointerDown
+      analogCell.pointerDown,
+      snapPoint,
+      snapOrRound,
+      gridSnapActive
     ]
   );
 
   // Canvas click (pan mode, no drag) → resolve the active tool into an action.
   const onCanvasClick = useCallback(
-    ({ x, y }: { x: number; y: number }) => {
+    (
+      { x, y }: { x: number; y: number },
+      modifiers: PointerModifiers
+    ) => {
+      const zoom = viewportLive.get()?.zoom;
+      const gridActive = gridSnapActive(modifiers, zoom);
+      const snapped = snapPoint({ x, y }, modifiers, zoom);
+      const pt = snapOrRound({ x, y }, modifiers, zoom);
       const tool = useDieViewerStore.getState().activeTool;
       if (tool === "libraryCell") {
-        libraryCell.moveTo({ x, y });
+        libraryCell.moveTo(pt);
         return;
       }
       if (tool === "analogCell") {
-        analogCell.moveTo({ x, y });
+        analogCell.moveTo(pt);
         return;
       }
       if (tool === "wire") {
-        wire.addWirePoint({ x, y }, shiftRef.current);
+        wire.addWirePoint({ x, y }, shiftRef.current, modifiers);
         return;
       }
       if (tool === "via") {
@@ -3934,7 +4131,7 @@ function DieViewer({ dieId }: { dieId: string }) {
           annotation: {
             id: uuid(),
             class: "point_via",
-            geometry: { kind: "point", x: Math.round(x), y: Math.round(y) },
+            geometry: { kind: "point", x: pt.x, y: pt.y },
             source: "human",
             ...(viaId ? { layer: viaId } : {}),
           },
@@ -3943,7 +4140,7 @@ function DieViewer({ dieId }: { dieId: string }) {
         return;
       }
       if (tool === "comment") {
-        setPendingNewComment({ x: Math.round(x), y: Math.round(y) });
+        setPendingNewComment({ x: pt.x, y: pt.y });
         return;
       }
       if (tool === "floorplan") {
@@ -3952,13 +4149,13 @@ function DieViewer({ dieId }: { dieId: string }) {
         if (fs.toolMode === "poly") {
           const draft = fs.draft;
           if (draft && draft.active) {
-            const p = constrainPolyPoint("floorplan", { x, y }, shiftRef.current);
-            draft.points.push({ x: Math.round(p.x), y: Math.round(p.y) });
+            const p = constrainPolyPoint("floorplan", { x, y }, shiftRef.current, modifiers);
+            draft.points.push({ x: p.x, y: p.y });
             useFloorplanStore.getState().setDraft({ ...draft });
           } else {
             useFloorplanStore.getState().setDraft({
               kind: "poly",
-              points: [{ x: Math.round(x), y: Math.round(y) }],
+              points: [{ x: pt.x, y: pt.y }],
               active: true,
             });
           }
@@ -3967,11 +4164,11 @@ function DieViewer({ dieId }: { dieId: string }) {
         return;
       }
       if (tool === "viaPoly") {
-        viaPoly.addPoint(constrainPolyPoint("viaPoly", { x, y }, shiftRef.current));
+        viaPoly.addPoint(constrainPolyPoint("viaPoly", { x, y }, shiftRef.current, modifiers));
         return;
       }
       if (tool === "traceRegionPoly") {
-        regionPoly.addPoint(constrainPolyPoint("traceRegionPoly", { x, y }, shiftRef.current));
+        regionPoly.addPoint(constrainPolyPoint("traceRegionPoly", { x, y }, shiftRef.current, modifiers));
         return;
       }
       if (tool === "multiWire") {
@@ -3981,7 +4178,7 @@ function DieViewer({ dieId }: { dieId: string }) {
           // via. Vertex wins over via — even one drawn on top of the vertex —
           // to keep the connect-to-existing-net behaviour intact.
           const vp = viewportLive.get();
-          let p = { x, y };
+          let p = pt;
           let anchor: { netId: string; nodeId: string } | null = null;
           if (vp) {
             const via = usePreferences.getState().snapToVias
@@ -4020,18 +4217,18 @@ function DieViewer({ dieId }: { dieId: string }) {
               // routing from the corners. Clicks within a few screen px of
               // the previous one (a double-click's 2nd click) are ignored.
               const zoom = viewportLive.get()?.zoom ?? 1;
-              multiWire.placeCorner({ x, y }, shiftRef.current, MULTI_WIRE_MIN_TURN_PX / zoom);
+              multiWire.placeCorner(pt, shiftRef.current, MULTI_WIRE_MIN_TURN_PX / zoom);
             }
           }
         }
         return;
       }
       if (tool === "cellGuideLine") {
-        guide.placeLine({ x, y });
+        guide.placeLine(pt, gridActive);
         return;
       }
       if (tool === "cellGuideSeg") {
-        guide.addSegPoint({ x, y });
+        guide.addSegPoint(pt, gridActive);
         return;
       }
       if (tool === "ioPoint") {
@@ -4041,8 +4238,8 @@ function DieViewer({ dieId }: { dieId: string }) {
           kind: "addPin",
           pin: {
             id: uuid(),
-            x: Math.round(x),
-            y: Math.round(y),
+            x: pt.x,
+            y: pt.y,
             pin: nextNum,
             name: `pin_${nextNum}`
           }
@@ -4063,7 +4260,11 @@ function DieViewer({ dieId }: { dieId: string }) {
       findNearestVia,
       findMultiWireEndpointViaSnap,
       findMultiWireAutoEndSnaps,
-      libraryCell.moveTo
+      libraryCell.moveTo,
+      analogCell.moveTo,
+      snapPoint,
+      snapOrRound,
+      gridSnapActive
     ]
   );
 
@@ -4755,6 +4956,7 @@ function DieViewer({ dieId }: { dieId: string }) {
           setActiveTool={setActiveTool}
           multiWireHint={multiWireHint}
           libraryCell={libraryCell}
+          umPerPx={annotations?.umPerPx}
         />
       </SubBar>
       <main
@@ -4839,6 +5041,11 @@ function DieViewer({ dieId }: { dieId: string }) {
           )}
           {perfHudOn && <PerfHud />}
           <NetHoldRing store={netHoldLive} delayMs={NET_HOLD_RING_DELAY_MS} />
+          <GridOverlay
+            viewportStore={viewportLive}
+            gridPx={gridPx}
+            visible={gridVisible}
+          />
           <RulerOverlay
             rulers={visibleRulers}
             draftStore={rulerDraftLive}
@@ -4870,6 +5077,7 @@ function DieViewer({ dieId }: { dieId: string }) {
             endSnapStore={multiWireEndSnapLive}
             shiftStore={shiftLive}
             viewportStore={viewportLive}
+            snapCursor={snapOrRound}
           />
           <RectDraftOverlay
             rectStore={cellRectLive}
