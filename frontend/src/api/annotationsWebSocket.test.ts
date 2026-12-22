@@ -256,3 +256,102 @@ describe("annotation invalidation debounce and hidden tabs", () => {
     expect(spy).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("ephemeral cursor throttling", () => {
+  it("sends immediately, throttles bursts to 40 ms and lands the last position", async () => {
+    const { subscribeToDie, sendCursorMove } = await import("./annotationsWebSocket");
+    const unsub = subscribeToDie("d1", () => {});
+    unsubs.push(unsub);
+    const socket = FakeSocket.instances[0];
+    socket.open();
+    socket.sent.length = 0;
+
+    sendCursorMove("d1", 1, 2);
+    expect(socket.sent).toEqual([{ type: "cursor:move", dieId: "d1", x: 1, y: 2 }]);
+
+    sendCursorMove("d1", 3, 4);
+    sendCursorMove("d1", 5, 6);
+    vi.advanceTimersByTime(39);
+    expect(socket.sent).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(socket.sent).toEqual([
+      { type: "cursor:move", dieId: "d1", x: 1, y: 2 },
+      { type: "cursor:move", dieId: "d1", x: 5, y: 6 }
+    ]);
+
+    // At t=40 the trailing send refreshed lastSent, so a new move waits again.
+    sendCursorMove("d1", 7, 8);
+    expect(socket.sent).toHaveLength(2);
+    vi.advanceTimersByTime(40);
+    expect(socket.sent).toHaveLength(3);
+    expect(socket.sent[2]).toEqual({ type: "cursor:move", dieId: "d1", x: 7, y: 8 });
+  });
+
+  it("keeps throttles isolated per die", async () => {
+    const { subscribeToDie, sendCursorMove } = await import("./annotationsWebSocket");
+    const unsubD1 = subscribeToDie("d1", () => {});
+    const unsubD2 = subscribeToDie("d2", () => {});
+    unsubs.push(unsubD1, unsubD2);
+    const socket = FakeSocket.instances[0];
+    socket.open();
+    socket.sent.length = 0;
+
+    sendCursorMove("d1", 1, 1);
+    sendCursorMove("d2", 2, 2);
+    expect(socket.sent).toEqual([
+      { type: "cursor:move", dieId: "d1", x: 1, y: 1 },
+      { type: "cursor:move", dieId: "d2", x: 2, y: 2 }
+    ]);
+  });
+
+  it("sendCursorLeave cancels a pending trailing move and emits leave", async () => {
+    const { subscribeToDie, sendCursorMove, sendCursorLeave } = await import("./annotationsWebSocket");
+    const unsub = subscribeToDie("d1", () => {});
+    unsubs.push(unsub);
+    const socket = FakeSocket.instances[0];
+    socket.open();
+    socket.sent.length = 0;
+
+    sendCursorMove("d1", 1, 1);
+    sendCursorMove("d1", 2, 2);
+    sendCursorLeave("d1");
+    vi.advanceTimersByTime(100);
+    expect(socket.sent).toEqual([
+      { type: "cursor:move", dieId: "d1", x: 1, y: 1 },
+      { type: "cursor:leave", dieId: "d1" }
+    ]);
+  });
+
+  it("ignores invalid coordinates and drops pending throttles on socket close", async () => {
+    const { subscribeToDie, sendCursorMove } = await import("./annotationsWebSocket");
+    const { useRemoteCursors, ingestRemoteCursor } = await import("../state/remoteCursors");
+    const unsub = subscribeToDie("d1", () => {});
+    unsubs.push(unsub);
+    const socket = FakeSocket.instances[0];
+    socket.open();
+    socket.sent.length = 0;
+
+    sendCursorMove("d1", Number.NaN, 1);
+    sendCursorMove("d1", 1, Number.POSITIVE_INFINITY);
+    sendCursorMove("", 1, 1);
+    expect(socket.sent).toHaveLength(0);
+
+    ingestRemoteCursor("d1", {
+      type: "cursor:move",
+      dieId: "d1",
+      clientId: "peer",
+      userId: "u2",
+      username: "bob",
+      x: 4,
+      y: 5
+    });
+    expect(Object.keys(useRemoteCursors.getState().byDie.d1)).toEqual(["peer"]);
+
+    sendCursorMove("d1", 1, 1);
+    sendCursorMove("d1", 2, 2);
+    socket.serverClose();
+    vi.advanceTimersByTime(100);
+    expect(socket.sent).toEqual([{ type: "cursor:move", dieId: "d1", x: 1, y: 1 }]);
+    expect(useRemoteCursors.getState().byDie).toEqual({});
+  });
+});

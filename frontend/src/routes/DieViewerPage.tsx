@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { useQueryClient } from "@tanstack/react-query";
 import type { AnalogDevice, AnnotationNet, AssistantFinding, Cell, CellType, DieAnnotations } from "shared";
 import { annotationKeys, useAnnotations } from "../api/annotations";
-import { useAnnotationsWebSocket } from "../api/annotationsWebSocket";
+import { useAnnotationsWebSocket, sendCursorMove, sendCursorLeave } from "../api/annotationsWebSocket";
 import { netChangesToAction, useActionDispatcher } from "../api/actions";
 import { useDie } from "../api/dies";
 import { useCellLibrary } from "../api/cellLibrary";
@@ -42,6 +42,7 @@ import { useDialog } from "../components/Dialog";
 
 import { RulerOverlay, type RulerDraft } from "../components/dieViewer/RulerOverlay";
 import { GridOverlay } from "../components/dieViewer/GridOverlay";
+import { RemoteCursorsOverlay } from "../components/dieViewer/RemoteCursorsOverlay";
 import { gridStepPx, snapGridPx, shouldBypassGridSnap, snapWorldPoint } from "../lib/gridSnap";
 import {
   buildCellAnnotation,
@@ -497,12 +498,18 @@ function DieViewer({ dieId }: { dieId: string }) {
   const rulersHidden = usePreferences((s) => s.rulersHidden);
   const rulerVisibilityOverrides = usePreferences((s) => s.rulerVisibilityOverrides);
   const gridVisible = usePreferences((s) => s.snapGridVisible);
+  const remoteCursorsVisible = usePreferences((s) => s.remoteCursorsVisible);
   const snapGridUm = usePreferences((s) => s.snapGridUm);
   const snapGridUnit = usePreferences((s) => s.snapGridUnit);
   const gridPx = useMemo(
     () => gridStepPx(annotations?.umPerPx),
     [annotations?.umPerPx, snapGridUm, snapGridUnit]
   );
+  // Turning remote cursors off retracts ours too, so peers stop drawing a
+  // stale pointer while we are no longer publishing updates.
+  useEffect(() => {
+    if (!remoteCursorsVisible) sendCursorLeave(dieId);
+  }, [remoteCursorsVisible, dieId]);
   const snapPoint = useCallback(
     (p: Point, modifiers?: { alt?: boolean } | null, zoom?: number): Point =>
       snapWorldPoint(
@@ -2636,6 +2643,9 @@ function DieViewer({ dieId }: { dieId: string }) {
         y: vp.originY + cssY / vp.zoom
       };
       cursorLive.set(world);
+      if (usePreferences.getState().remoteCursorsVisible) {
+        sendCursorMove(dieId, world.x, world.y);
+      }
       const edge =
         useDieViewerStore.getState().activeTool === "select" && !spacePanRef.current
           ? selectedCellSideAt(world, vp.zoom)
@@ -2740,12 +2750,14 @@ function DieViewer({ dieId }: { dieId: string }) {
       selectedCellSideAt,
       analogCell,
       snapPoint,
-      constrainPolyPoint
+      constrainPolyPoint,
+      dieId
     ]
   );
 
   const onPointerLeave = useCallback(() => {
     cursorLive.set(null);
+    if (usePreferences.getState().remoteCursorsVisible) sendCursorLeave(dieId);
     hoverInfoLive.set(null);
     viaPolyPreviewLive.set(null);
     regionPolyPreviewLive.set(null);
@@ -2759,7 +2771,8 @@ function DieViewer({ dieId }: { dieId: string }) {
     regionPolyPreviewLive,
     multiWireSnapLive,
     multiWireEndSnapLive,
-    wireSnapLive
+    wireSnapLive,
+    dieId
   ]);
 
   // ── Cell type reassignment (double-click picker) ─────────────────
@@ -5045,6 +5058,11 @@ function DieViewer({ dieId }: { dieId: string }) {
             viewportStore={viewportLive}
             gridPx={gridPx}
             visible={gridVisible}
+          />
+          <RemoteCursorsOverlay
+            dieId={dieId}
+            viewportStore={viewportLive}
+            visible={remoteCursorsVisible}
           />
           <RulerOverlay
             rulers={visibleRulers}

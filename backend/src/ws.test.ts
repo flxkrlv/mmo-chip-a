@@ -93,7 +93,21 @@ function annotationMessages(client: WsClient, dieId: string) {
   return client.messages.filter((m) => m.type === "annotations" && m.dieId === dieId);
 }
 
-async function createHarness() {
+function cursorMessages(client: WsClient) {
+  return client.messages.filter((m) => m.type === "cursor:move" || m.type === "cursor:leave");
+}
+
+async function waitFor(predicate: () => boolean, timeoutMs = 1500): Promise<void> {
+  const started = Date.now();
+  while (!predicate()) {
+    if (Date.now() - started > timeoutMs) {
+      throw new Error("timed out waiting for condition");
+    }
+    await delay(10);
+  }
+}
+
+async function createHarness(options: { cursorTtlMs?: number; cursorSweepMs?: number } = {}) {
   const dataRoot = await fs.mkdtemp(path.join(os.tmpdir(), "chip-ws-test-"));
   tempRoots.push(dataRoot);
   await ensureDataStore(dataRoot);
@@ -108,7 +122,10 @@ async function createHarness() {
     grids: []
   });
   const server = createServer();
-  const broadcaster = attachWebSocketBroadcaster(server, () => null, false);
+  const broadcaster = attachWebSocketBroadcaster(server, () => null, false, {
+    dataRoot,
+    ...options
+  });
   server.on("request", createApp({
     dataRoot,
     tileSize: 64,
@@ -196,5 +213,248 @@ test("API mutation forwards x-client-id origin and skips only that tab", async (
     assert.deepEqual(annotationMessages(observer, dieId), [{ type: "annotations", dieId, rev: 2 }]);
   } finally {
     await Promise.all([writer.close(), observer.close()]);
+  }
+});
+
+test("WS cursor broadcast stays on the die and skips origin socket and same clientId", async () => {
+  const { dieId, port } = await createHarness();
+  const mover = await connectClient(port, "clientId=tab-a");
+  const sameClient = await connectClient(port, "clientId=tab-a");
+  const observer = await connectClient(port, "clientId=tab-b");
+  const legacy = await connectClient(port, "");
+  const otherDie = await connectClient(port, "clientId=tab-c");
+  try {
+    await subscribe(mover, dieId);
+    await subscribe(sameClient, dieId);
+    await subscribe(observer, dieId);
+    await subscribe(legacy, dieId);
+    await subscribe(otherDie, "other-die");
+
+    mover.socket.send(JSON.stringify({ type: "cursor:move", dieId, x: 12.5, y: 34.25 }));
+    await waitFor(() => cursorMessages(observer).length >= 1);
+    await delay(60);
+
+    const expected = {
+      type: "cursor:move",
+      dieId,
+      clientId: "tab-a",
+      userId: "dev",
+      username: "dev",
+      x: 12.5,
+      y: 34.25
+    };
+    assert.deepEqual(cursorMessages(observer), [expected]);
+    assert.deepEqual(cursorMessages(legacy), [expected]);
+    assert.equal(cursorMessages(mover).length, 0, "origin socket must not receive its own cursor");
+    assert.equal(cursorMessages(sameClient).length, 0, "same clientId must not receive echo");
+    assert.equal(cursorMessages(otherDie).length, 0, "other die subscribers stay quiet");
+
+    mover.socket.send(JSON.stringify({ type: "cursor:leave", dieId }));
+    await waitFor(() => cursorMessages(observer).length >= 2);
+    await waitFor(() => cursorMessages(legacy).length >= 2);
+    assert.deepEqual(cursorMessages(observer)[1], {
+      type: "cursor:leave",
+      dieId,
+      clientId: "tab-a"
+    });
+    assert.deepEqual(cursorMessages(legacy)[1], {
+      type: "cursor:leave",
+      dieId,
+      clientId: "tab-a"
+    });
+    assert.equal(cursorMessages(mover).length, 0);
+  } finally {
+    await Promise.all([mover.close(), sameClient.close(), observer.close(), legacy.close(), otherDie.close()]);
+  }
+});
+
+test("WS legacy client without clientId gets an anon cursor id and no self echo", async () => {
+  const { dieId, port } = await createHarness();
+  const legacy = await connectClient(port, "");
+  const observer = await connectClient(port, "clientId=tab-b");
+  try {
+    await subscribe(legacy, dieId);
+    await subscribe(observer, dieId);
+    legacy.socket.send(JSON.stringify({ type: "cursor:move", dieId, x: 1, y: 2 }));
+    await waitFor(() => cursorMessages(observer).length >= 1);
+    await delay(60);
+    assert.equal(cursorMessages(legacy).length, 0);
+    const received = cursorMessages(observer)[0];
+    assert.equal(received.type, "cursor:move");
+    assert.match(String(received.clientId), /^anon:\d+$/);
+    assert.equal(received.x, 1);
+    assert.equal(received.y, 2);
+  } finally {
+    await Promise.all([legacy.close(), observer.close()]);
+  }
+});
+
+test("WS cursor rejects non-subscribed, missing die, bad coordinates and oversize frames", async () => {
+  const { dieId, port } = await createHarness();
+  const sender = await connectClient(port, "clientId=tab-a");
+  const observer = await connectClient(port, "clientId=tab-b");
+  try {
+    await subscribe(sender, dieId);
+    await subscribe(observer, dieId);
+
+    // Not subscribed to "missing-die", even though it is absent from disk too.
+    sender.socket.send(JSON.stringify({ type: "cursor:move", dieId: "other-die", x: 1, y: 2 }));
+    // Subscribed, but the die does not exist in the data root.
+    await subscribe(sender, "missing-die");
+    sender.socket.send(JSON.stringify({ type: "cursor:move", dieId: "missing-die", x: 1, y: 2 }));
+    // Invalid numeric payloads.
+    sender.socket.send(JSON.stringify({ type: "cursor:move", dieId, x: "1", y: 2 }));
+    sender.socket.send(JSON.stringify({ type: "cursor:move", dieId, x: null, y: 2 }));
+    sender.socket.send(JSON.stringify({ type: "cursor:move", dieId, x: 20_000_000, y: 2 }));
+    sender.socket.send(JSON.stringify({ type: "cursor:move", dieId, x: 1, y: -20_000_000 }));
+    sender.socket.send(JSON.stringify({ type: "cursor:move", dieId: "", x: 1, y: 2 }));
+    // Malformed and oversize frames.
+    sender.socket.send("{not json");
+    sender.socket.send("x".repeat(9000));
+    await delay(100);
+    assert.equal(cursorMessages(observer).length, 0);
+
+    // Invalid messages do not consume the valid-message interval; wait out the
+    // existence-check attempt above, then a valid cursor must arrive.
+    await delay(40);
+    sender.socket.send(JSON.stringify({ type: "cursor:move", dieId, x: 5, y: 6 }));
+    await waitFor(() => cursorMessages(observer).length >= 1);
+    await delay(60);
+    assert.deepEqual(cursorMessages(observer), [
+      {
+        type: "cursor:move",
+        dieId,
+        clientId: "tab-a",
+        userId: "dev",
+        username: "dev",
+        x: 5,
+        y: 6
+      }
+    ]);
+  } finally {
+    await Promise.all([sender.close(), observer.close()]);
+  }
+});
+
+test("WS cursor rate is limited to one update per 30 ms", async () => {
+  const { dieId, port } = await createHarness();
+  const sender = await connectClient(port, "clientId=tab-a");
+  const observer = await connectClient(port, "clientId=tab-b");
+  try {
+    await subscribe(sender, dieId);
+    await subscribe(observer, dieId);
+    sender.socket.send(JSON.stringify({ type: "cursor:move", dieId, x: 1, y: 1 }));
+    sender.socket.send(JSON.stringify({ type: "cursor:move", dieId, x: 2, y: 2 }));
+    await waitFor(() => cursorMessages(observer).length >= 1);
+    await delay(60);
+    assert.equal(cursorMessages(observer).length, 1);
+    assert.equal(cursorMessages(observer)[0].x, 1);
+
+    await delay(40);
+    sender.socket.send(JSON.stringify({ type: "cursor:move", dieId, x: 3, y: 3 }));
+    await waitFor(() => cursorMessages(observer).length >= 2);
+    assert.equal(cursorMessages(observer)[1].x, 3);
+  } finally {
+    await Promise.all([sender.close(), observer.close()]);
+  }
+});
+
+test("WS cursor is removed on unsubscribe and disconnect", async () => {
+  const { dieId, port } = await createHarness();
+  const sender = await connectClient(port, "clientId=tab-a");
+  const observer = await connectClient(port, "clientId=tab-b");
+  try {
+    await subscribe(sender, dieId);
+    await subscribe(observer, dieId);
+
+    sender.socket.send(JSON.stringify({ type: "cursor:move", dieId, x: 1, y: 2 }));
+    await waitFor(() => cursorMessages(observer).length >= 1);
+
+    sender.socket.send(JSON.stringify({ type: "unsubscribe", dieId }));
+    await waitFor(() => cursorMessages(observer).length >= 2);
+    assert.deepEqual(cursorMessages(observer)[1], {
+      type: "cursor:leave",
+      dieId,
+      clientId: "tab-a"
+    });
+
+    await subscribe(sender, dieId);
+    await delay(40);
+    sender.socket.send(JSON.stringify({ type: "cursor:move", dieId, x: 3, y: 4 }));
+    await waitFor(() => cursorMessages(observer).length >= 3);
+
+    await sender.close();
+    await waitFor(() => cursorMessages(observer).length >= 4);
+    assert.deepEqual(cursorMessages(observer)[3], {
+      type: "cursor:leave",
+      dieId,
+      clientId: "tab-a"
+    });
+  } finally {
+    await Promise.all([sender.close(), observer.close()]);
+  }
+});
+
+test("WS cursor TTL expiry sweeps cached cursor and broadcasts leave", async () => {
+  const { dieId, port } = await createHarness({ cursorTtlMs: 100, cursorSweepMs: 20 });
+  const sender = await connectClient(port, "clientId=tab-a");
+  const observer = await connectClient(port, "clientId=tab-b");
+  try {
+    await subscribe(sender, dieId);
+    await subscribe(observer, dieId);
+    sender.socket.send(JSON.stringify({ type: "cursor:move", dieId, x: 7, y: 8 }));
+    await waitFor(() => cursorMessages(observer).length >= 1);
+    await waitFor(() => cursorMessages(observer).length >= 2, 2000);
+    assert.deepEqual(cursorMessages(observer)[1], {
+      type: "cursor:leave",
+      dieId,
+      clientId: "tab-a"
+    });
+
+    const late = await connectClient(port, "clientId=tab-c");
+    try {
+      await subscribe(late, dieId);
+      await delay(40);
+      assert.equal(cursorMessages(late).length, 0, "expired cursor must not be sent as snapshot");
+    } finally {
+      await late.close();
+    }
+  } finally {
+    await Promise.all([sender.close(), observer.close()]);
+  }
+});
+
+test("WS cursor snapshot is sent to a late subscriber and respects same clientId", async () => {
+  const { dieId, port } = await createHarness();
+  const sender = await connectClient(port, "clientId=tab-a");
+  try {
+    await subscribe(sender, dieId);
+    sender.socket.send(JSON.stringify({ type: "cursor:move", dieId, x: 10, y: 20 }));
+    await delay(80);
+
+    const late = await connectClient(port, "clientId=tab-b");
+    const sameTab = await connectClient(port, "clientId=tab-a");
+    try {
+      await subscribe(late, dieId);
+      await subscribe(sameTab, dieId);
+      await waitFor(() => cursorMessages(late).length >= 1);
+      await delay(60);
+      assert.deepEqual(cursorMessages(late), [
+        {
+          type: "cursor:move",
+          dieId,
+          clientId: "tab-a",
+          userId: "dev",
+          username: "dev",
+          x: 10,
+          y: 20
+        }
+      ]);
+      assert.equal(cursorMessages(sameTab).length, 0, "same clientId should not get its own cached cursor");
+    } finally {
+      await Promise.all([late.close(), sameTab.close()]);
+    }
+  } finally {
+    await sender.close();
   }
 });

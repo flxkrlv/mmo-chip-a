@@ -108,6 +108,8 @@ export function SettingsPanel({
   // Browser-zoom toggle lives in the preferences store (persisted per browser profile).
   const browserWheelZoomEnabled = usePreferences((s) => s.browserWheelZoomEnabled);
   const setBrowserWheelZoomEnabled = usePreferences((s) => s.setBrowserWheelZoomEnabled);
+  const remoteCursorsVisible = usePreferences((s) => s.remoteCursorsVisible);
+  const setRemoteCursorsVisible = usePreferences((s) => s.setRemoteCursorsVisible);
 
   useEffect(() => {
     if (!open) return;
@@ -195,6 +197,12 @@ export function SettingsPanel({
               checked={perfHudOn}
               onChange={setPerfHudOn}
               title="Rolling 1-second FPS and the last tile-render pass cost in the canvas corner — or open the console for detailed slow-frame logs."
+            />
+            <Toggle
+              label="Remote cursors"
+              checked={remoteCursorsVisible}
+              onChange={setRemoteCursorsVisible}
+              title="Show collaborators' mouse cursors in the Die Viewer (ephemeral, not saved to the project)."
             />
           </div>
         </div>

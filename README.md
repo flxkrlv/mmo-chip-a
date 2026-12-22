@@ -325,6 +325,12 @@ Full export preserves original and overlay images; preferences export from local
 
 Comments and replies sync over WebSocket. Drag a marker to move it; authors can edit or delete their comments and replies, with undo. The close button only hides a comment; use delete to remove it. `Space+M` toggles comment visibility.
 
+### Presence and Remote Cursors
+
+The top bar shows a compact presence strip (colored dot + username) of collaborators currently connected. Ephemeral remote cursors appear in the Die Viewer in project/image coordinates, follow zoom/pan, and expire after ~5 s or on leave/disconnect. They are throttled to 40 ms and can be switched off in Die Viewer Settings → Remote cursors. Cursors are never persisted and never touch annotations, `rev`, undo or the project.
+
+There is no conflict resolution (no locking, OT or CRDT): concurrent edits to the same document remain last-write-wins.
+
 ---
 
 ## Merge Cells

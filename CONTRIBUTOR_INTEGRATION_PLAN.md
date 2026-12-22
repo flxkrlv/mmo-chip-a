@@ -2,7 +2,7 @@
 
 - **Дата:** 2026-12-22
 - **Статус:** Gate 0 утверждён с уточнениями; Gate 0.1 и Gate 1 разрешены к выполнению. Gate 2–5 остаются в roadmap и не разрешены к реализации.
-- **Текущий этап:** Gate 0.1 завершён; выполнены F030, F033 и F018; продолжается Gate 1 (F051). Gate 2–5 ожидают отдельного утверждения.
+- **Текущий этап:** Gate 0.1 завершён; Gate 1 завершён (F030, F033, F018, F051). Gate 2–5 ожидают отдельного утверждения.
 - **Ветка:** `integration/analog-re-wip` (отведена от базовой ревизии, коммитов сверх базы нет)
 - **Базовый HEAD:** `9e4b07613a2e5278dc0e942b197a0cf33937f02c`
 - **Версия проекта:** `2.0.0`
@@ -217,7 +217,7 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 | F048 | DieToolbar: RE-инструменты, TRACE, grid, note | ADAPT | Отложено: бэклог; пересекается с текущими GDS/ERC/N2N | Deferred | — | — | Не переносить целиком |
 | F049 | InspectorPanel: группы, аналоговые редакторы, ML | ADAPT | Отложено: бэклог; пересекается с текущими панелями | Deferred | — | — | Не переносить целиком |
 | F050 | DieViewerPage как интеграционный хаб | REJECT | Отклонено: рефакторинг/перенос страницы целиком несовместим с текущей архитектурой | Rejected | — | — | Не переносить; подключать фичи точечно |
-| F051 | TopBar: профиль/аватар/admin/presence | ADAPT / REIMPLEMENT | Только presence и эфемерные удалённые курсоры поверх текущего WS; профиль/admin/directory отклонены; remote cursors у контрибьютора отсутствуют | Approved | — | WS broadcast курсоров по dieId с echo suppression, throttle/TTL, отключение курсоров, проверка доступа; unit и smoke двух клиентов | Без профиля/аватаров/admin/directory; курсоры не меняют документ, rev, undo и проект |
+| F051 | TopBar: профиль/аватар/admin/presence | ADAPT / REIMPLEMENT | Только presence и эфемерные удалённые курсоры поверх текущего WS; профиль/admin/directory отклонены; remote cursors у контрибьютора отсутствуют | Done | коммит F051 в текущей ветке | backend `ws.test.ts` (broadcast по dieId, echo suppression по socket/clientId, anon-курсоры, отклонение не-subscribed/несуществующих DIE, плохих координат и oversize, лимит 30 мс, очистка при unsubscribe/disconnect/TTL, snapshot позднему подписчику); frontend `annotationsWebSocket.test.ts`, `lib/remoteCursors.test.ts`, `state/remoteCursors.test.ts`, `preferences.remoteCursors.test.ts` (throttle 40 мс с trailing, leave, очистка при close, zoom/pan, TTL, настройка); backend 180 pass/1 skip, frontend 622 теста, production build и fixture round-trip зелёные | Без профиля/аватаров/admin/directory; курсоры эфемерны, не меняют документ/rev/undo/проект; разрешения конфликтов нет (last-write-wins) |
 | F052 | LibraryPage: Image Library UI и scope загрузки | ADAPT | Отложено: бэклог Image Library | Deferred | — | — | Не переносить |
 | F053 | ThumbCard: preview/progress/presence/actions | ADAPT | Отложено: бэклог Image Library | Deferred | — | — | Не переносить |
 | F054 | AdminPage UI | REJECT | Отклонено: админ-UI вне утверждённой области | Rejected | — | — | Не переносить |
@@ -289,6 +289,7 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 - **Тесты:** backend unit: broadcast только по dieId, echo suppression, проверка доступа к DIE, лимит частоты/длины, очистка при disconnect/TTL; frontend unit: throttle, отключение, истечение TTL, преобразование координат zoom/pan; smoke двух клиентов на одном DIE, клиенты разных проектов, reconnect/закрытие вкладки.
 - **Критерии приёмки:** presence работает как раньше и не дублирует пользователей; курсоры появляются/исчезают без утечек; профиль/аватар/admin/directory отсутствуют.
 - **Риски:** флуд WS при быстром движении мыши, дрейф координат при overlay-слоях, конфликт с будущими F019/F017. Митигация: throttle, TTL, компактный JSON, координаты в единой системе изображения.
+- **Ограничение:** разрешения конфликтов (блокировок/OT/CRDT) нет — presence и курсоры эфемерны, конкурентные изменения документа остаются last-write-wins на уровне API. Проверка доступа к DIE ограничена текущей моделью авторизации: подписка на `dieId` и проверка существования DIE через `readDieRecord`; per-DIE ACL в текущей auth-модели отсутствует.
 
 ### Gate 2 — функциональные улучшения CAD/RE
 

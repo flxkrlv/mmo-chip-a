@@ -30,7 +30,9 @@ async function main() {
   httpServer.headersTimeout = 0;
   httpServer.timeout = 0;
   const authEnabled = isAuthEnabled();
-  const broadcaster = attachWebSocketBroadcaster(httpServer, verifyToken, authEnabled);
+  const broadcaster = attachWebSocketBroadcaster(httpServer, verifyToken, authEnabled, {
+    dataRoot: config.dataRoot
+  });
   const app = createApp({ ...config, broadcaster });
   httpServer.on("request", app);
   httpServer.listen(config.port, () => {

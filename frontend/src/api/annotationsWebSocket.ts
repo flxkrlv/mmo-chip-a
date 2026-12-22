@@ -7,6 +7,8 @@ import { dieKeys } from "./dies";
 import { getAuthToken } from "../state/auth";
 import { getClientId } from "./client";
 import { useOnlineUsers, type OnlineUser } from "../state/onlineUsers";
+import { useRemoteCursors } from "../state/remoteCursors";
+import { CURSOR_THROTTLE_MS } from "../lib/remoteCursors";
 
 // ── Connection (shared singleton) ────────────────────────────────────
 //
@@ -24,6 +26,16 @@ export type DieSocketMessage =
   | { type: "user/online"; userId: string; username: string; dieId: string | null; tool: string | null }
   | { type: "user/offline"; userId: string }
   | { type: "user/status"; userId: string; dieId: string | null; tool: string | null }
+  | {
+      type: "cursor:move";
+      dieId: string;
+      clientId: string;
+      userId: string;
+      username: string;
+      x: number;
+      y: number;
+    }
+  | { type: "cursor:leave"; dieId: string; clientId: string }
   | { type: "mcp/access" }
   | { type: "mcp/prompts" }
   | { type: "pong" };
@@ -94,7 +106,13 @@ function openSocket(conn: Connection): WebSocket {
     }, 1000);
   };
 
-  socket.addEventListener("close", scheduleReconnect);
+  socket.addEventListener("close", () => {
+    clearCursorThrottles();
+    // Cursors are ephemeral: drop peers' stale pointers now; a reconnect
+    // resubscribes and receives the server's snapshot of live cursors.
+    useRemoteCursors.getState().clearAll();
+    scheduleReconnect();
+  });
   socket.addEventListener("error", () => {
     try {
       socket.close();
@@ -361,6 +379,88 @@ export function sendStatus(dieId: string | null, tool: string | null): void {
   sendJson(conn, { type: "status", dieId, tool });
 }
 
+// ── Ephemeral remote cursors (F051) ──────────────────────────────────
+//
+// Pointer moves fire far faster than a cursor needs to travel: throttle per
+// die to one message per CURSOR_THROTTLE_MS (40 ms ≈ 25 Hz) with a trailing
+// update so the last position always lands.
+
+interface CursorThrottleEntry {
+  lastSent: number;
+  timer: ReturnType<typeof setTimeout> | null;
+  pending: { x: number; y: number } | null;
+}
+
+const cursorThrottles = new Map<string, CursorThrottleEntry>();
+
+function clearCursorThrottles(): void {
+  for (const entry of cursorThrottles.values()) {
+    if (entry.timer !== null) clearTimeout(entry.timer);
+  }
+  cursorThrottles.clear();
+}
+
+/** Throttled cursor position update in world/project coordinates. */
+export function sendCursorMove(dieId: string, x: number, y: number): void {
+  if (!dieId || !Number.isFinite(x) || !Number.isFinite(y)) return;
+  const conn = active;
+  if (!conn) return;
+  if (conn.socket.readyState !== WebSocket.OPEN) return;
+
+  const now = Date.now();
+  let entry = cursorThrottles.get(dieId);
+  if (!entry) {
+    entry = { lastSent: 0, timer: null, pending: null };
+    cursorThrottles.set(dieId, entry);
+  }
+  const sendNow = (point: { x: number; y: number }) => {
+    const current = active;
+    if (!current) return;
+    entry!.lastSent = Date.now();
+    sendJson(current, { type: "cursor:move", dieId, x: point.x, y: point.y });
+  };
+
+  const elapsed = now - entry.lastSent;
+  if (elapsed >= CURSOR_THROTTLE_MS) {
+    if (entry.timer !== null) {
+      clearTimeout(entry.timer);
+      entry.timer = null;
+    }
+    entry.pending = null;
+    sendNow({ x, y });
+    return;
+  }
+  entry.pending = { x, y };
+  if (entry.timer === null) {
+    entry.timer = setTimeout(() => {
+      const target = cursorThrottles.get(dieId);
+      if (!target) return;
+      target.timer = null;
+      const point = target.pending;
+      target.pending = null;
+      if (point) {
+        const current = active;
+        if (!current) return;
+        target.lastSent = Date.now();
+        sendJson(current, { type: "cursor:move", dieId, x: point.x, y: point.y });
+      }
+    }, CURSOR_THROTTLE_MS - elapsed);
+  }
+}
+
+/** Explicitly remove this tab's cursor from a die (pointer leave/unmount). */
+export function sendCursorLeave(dieId: string): void {
+  if (!dieId) return;
+  const entry = cursorThrottles.get(dieId);
+  if (entry) {
+    if (entry.timer !== null) clearTimeout(entry.timer);
+    cursorThrottles.delete(dieId);
+  }
+  const conn = active;
+  if (!conn) return;
+  sendJson(conn, { type: "cursor:leave", dieId });
+}
+
 /**
  * Subscribe to user presence events (online/offline/status) on the shared
  * WebSocket. Returns an unsubscribe function. Call once at app init.
@@ -399,6 +499,7 @@ export function usePresenceWebSocket(): void {
 /** Test-only reset of module-level socket/invalidation state. */
 export function __resetRealtimeForTests(): void {
   clearReconnectTimer();
+  clearCursorThrottles();
   for (const entry of pendingInvalidations.values()) {
     if (entry.timer !== null) clearTimeout(entry.timer);
   }

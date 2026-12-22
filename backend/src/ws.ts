@@ -2,6 +2,7 @@ import type { Server as HttpServer } from "node:http";
 import type { CellDetectionJob, CellImagingJob, MLInferenceJob } from "shared";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { AuthPayload } from "./types.js";
+import { readDieRecord } from "./store.js";
 
 /**
  * Realtime change broadcaster + presence.
@@ -10,6 +11,8 @@ import type { AuthPayload } from "./types.js";
  *   client → server :  { "type": "subscribe",   "dieId": "<id>" }
  *                      { "type": "unsubscribe", "dieId": "<id>" }
  *                      { "type": "status",      "dieId": "<id>|null", "tool": "<tool>|null" }
+ *                      { "type": "cursor:move", "dieId": "<id>", "x": <number>, "y": <number> }
+ *                      { "type": "cursor:leave","dieId": "<id>" }
  *                      { "type": "ping" }
  *   server → client :  { "type": "annotations", "dieId": "<id>", "rev": <number> }
  *                      { "type": "mlJob",       "dieId": "<id>", "job": <MLInferenceJob> }
@@ -20,6 +23,10 @@ import type { AuthPayload } from "./types.js";
  *                      { "type": "user/offline", "userId": "<id>" }
  *                      { "type": "user/status",  "userId": "<id>", "dieId": "<id>|null",
  *                                                          "tool": "<tool>|null" }
+ *                      { "type": "cursor:move",  "dieId": "<id>", "clientId": "<id>",
+ *                                                "userId": "<id>", "username": "<name>",
+ *                                                "x": <number>, "y": <number> }
+ *                      { "type": "cursor:leave", "dieId": "<id>", "clientId": "<id>" }
  *                      { "type": "mcp/access" }   (any die's MCP access changed)
  *                      { "type": "mcp/prompts" }  (ask_user prompt queue changed)
  *                      { "type": "pong" }
@@ -39,6 +46,16 @@ type ServerMessage =
   | { type: "user/online"; userId: string; username: string; dieId: string | null; tool: string | null }
   | { type: "user/offline"; userId: string }
   | { type: "user/status"; userId: string; dieId: string | null; tool: string | null }
+  | {
+      type: "cursor:move";
+      dieId: string;
+      clientId: string;
+      userId: string;
+      username: string;
+      x: number;
+      y: number;
+    }
+  | { type: "cursor:leave"; dieId: string; clientId: string }
   | { type: "mcp/access" }
   | { type: "mcp/prompts" }
   | { type: "pong" };
@@ -47,6 +64,8 @@ type ClientMessage =
   | { type: "subscribe"; dieId: string }
   | { type: "unsubscribe"; dieId: string }
   | { type: "status"; dieId: string | null; tool: string | null }
+  | { type: "cursor:move"; dieId: string; x: number; y: number }
+  | { type: "cursor:leave"; dieId: string }
   | { type: "ping" };
 
 interface Subscription {
@@ -56,10 +75,42 @@ interface Subscription {
   /** Per-tab id from `?clientId=…`; used only to suppress annotation echo
    *  events for the tab that made the write, never for authentication. */
   clientId: string | null;
+  /** Per-connection key for ephemeral cursors (clientId, or anon:<seq>). */
+  cursorKey: string;
   dies: Set<string>;
   dieId: string | null;
   tool: string | null;
+  lastCursorAt: number;
 }
+
+interface CursorEntry {
+  dieId: string;
+  clientId: string;
+  userId: string;
+  username: string;
+  x: number;
+  y: number;
+  socket: WebSocket;
+  expiresAt: number;
+}
+
+export interface WebSocketBroadcasterOptions {
+  /** Data root used to verify a die exists before accepting cursor updates. */
+  dataRoot?: string;
+  /** Ephemeral cursor lifetime (default 5000 ms). */
+  cursorTtlMs?: number;
+  /** Expired-cursor sweep cadence (default 1000 ms). */
+  cursorSweepMs?: number;
+}
+
+const DEFAULT_CURSOR_TTL_MS = 5000;
+const DEFAULT_CURSOR_SWEEP_MS = 1000;
+/** Server-side floor between cursor updates from one socket. */
+export const CURSOR_MIN_INTERVAL_MS = 30;
+/** Cursor world coordinates are bounded to reject garbage early. */
+export const MAX_CURSOR_COORD = 10_000_000;
+const MAX_DIE_ID_CHARS = 128;
+const MAX_CLIENT_MESSAGE_CHARS = 8192;
 
 export interface AnnotationBroadcaster {
   /** Notify subscribed clients that a die's annotations advanced to `rev`.
@@ -97,10 +148,19 @@ function readClientId(url: string | undefined): string | null {
 export function attachWebSocketBroadcaster(
   httpServer: HttpServer,
   verifyToken: (token: string) => AuthPayload | null,
-  authEnabled: boolean
+  authEnabled: boolean,
+  options: WebSocketBroadcasterOptions = {}
 ): AnnotationBroadcaster {
   const wss = new WebSocketServer({ server: httpServer, path: "/api/ws" });
   const subscriptions = new Map<WebSocket, Subscription>();
+  /** Ephemeral cursor positions: dieId → clientKey → latest position. */
+  const cursors = new Map<string, Map<string, CursorEntry>>();
+  const cursorTtlMs = options.cursorTtlMs ?? DEFAULT_CURSOR_TTL_MS;
+  const cursorSweepMs = options.cursorSweepMs ?? DEFAULT_CURSOR_SWEEP_MS;
+  let nextSocketSeq = 1;
+
+  const cursorSweepTimer = setInterval(sweepExpiredCursors, cursorSweepMs);
+  cursorSweepTimer.unref?.();
 
   wss.on("connection", (socket, request) => {
     const clientId = readClientId(request.url);
@@ -132,10 +192,13 @@ export function attachWebSocketBroadcaster(
       userId: authPayload.userId,
       username: authPayload.username,
       clientId,
+      cursorKey: clientId ?? `anon:${nextSocketSeq}`,
       dies: new Set(),
       dieId: null,
-      tool: null
+      tool: null,
+      lastCursorAt: 0
     };
+    nextSocketSeq += 1;
     subscriptions.set(socket, sub);
 
     // Send current users list to the newly connected client
@@ -159,18 +222,28 @@ export function attachWebSocketBroadcaster(
     }
 
     socket.on("message", (raw) => {
+      const text = raw.toString();
+      if (text.length > MAX_CLIENT_MESSAGE_CHARS) return;
       let msg: ClientMessage;
       try {
-        msg = JSON.parse(raw.toString()) as ClientMessage;
+        msg = JSON.parse(text) as ClientMessage;
       } catch {
         return; // ignore malformed
       }
+      if (!msg || typeof msg.type !== "string") return;
       switch (msg.type) {
         case "subscribe":
-          if (typeof msg.dieId === "string") sub.dies.add(msg.dieId);
+          if (typeof msg.dieId === "string" && msg.dieId.length > 0) {
+            const added = !sub.dies.has(msg.dieId);
+            sub.dies.add(msg.dieId);
+            if (added) sendCursorsForDie(socket, sub, msg.dieId);
+          }
           return;
         case "unsubscribe":
-          if (typeof msg.dieId === "string") sub.dies.delete(msg.dieId);
+          if (typeof msg.dieId === "string") {
+            sub.dies.delete(msg.dieId);
+            removeCursorForSocket(sub, msg.dieId);
+          }
           return;
         case "status":
           sub.dieId = msg.dieId ?? null;
@@ -182,21 +255,153 @@ export function attachWebSocketBroadcaster(
             tool: sub.tool
           }, socket);
           return;
+        case "cursor:move":
+          void handleCursorMove(sub, msg);
+          return;
+        case "cursor:leave":
+          if (typeof msg.dieId === "string") removeCursorForSocket(sub, msg.dieId);
+          return;
         case "ping":
           send(socket, { type: "pong" });
           return;
       }
     });
 
-    socket.on("close", () => {
-      subscriptions.delete(socket);
+    const handleDisconnect = () => {
+      // close and error may both fire for one socket; process once.
+      if (!subscriptions.delete(socket)) return;
+      removeAllCursorsForSocket(sub);
       broadcastOfflineOnce(sub);
-    });
-    socket.on("error", () => {
-      subscriptions.delete(socket);
-      broadcastOfflineOnce(sub);
-    });
+    };
+    socket.on("close", handleDisconnect);
+    socket.on("error", handleDisconnect);
   });
+
+  async function handleCursorMove(
+    sub: Subscription,
+    msg: { dieId: string; x: number; y: number }
+  ): Promise<void> {
+    if (typeof msg.dieId !== "string" || msg.dieId.length === 0 || msg.dieId.length > MAX_DIE_ID_CHARS) {
+      return;
+    }
+    if (
+      typeof msg.x !== "number" ||
+      typeof msg.y !== "number" ||
+      !Number.isFinite(msg.x) ||
+      !Number.isFinite(msg.y) ||
+      Math.abs(msg.x) > MAX_CURSOR_COORD ||
+      Math.abs(msg.y) > MAX_CURSOR_COORD
+    ) {
+      return;
+    }
+    // Access model: a client may publish a cursor only for a die it is
+    // subscribed to, and the die must exist in the active data root.
+    if (!sub.dies.has(msg.dieId)) return;
+    const now = Date.now();
+    if (now - sub.lastCursorAt < CURSOR_MIN_INTERVAL_MS) return;
+    sub.lastCursorAt = now;
+    if (options.dataRoot) {
+      try {
+        await readDieRecord(options.dataRoot, msg.dieId);
+      } catch {
+        return;
+      }
+      // The socket may have gone away or unsubscribed while the disk read ran.
+      if (!subscriptions.has(sub.socket) || !sub.dies.has(msg.dieId)) return;
+    }
+
+    const entry: CursorEntry = {
+      dieId: msg.dieId,
+      clientId: sub.cursorKey,
+      userId: sub.userId,
+      username: sub.username,
+      x: msg.x,
+      y: msg.y,
+      socket: sub.socket,
+      expiresAt: Date.now() + cursorTtlMs
+    };
+    let dieCursors = cursors.get(msg.dieId);
+    if (!dieCursors) {
+      dieCursors = new Map();
+      cursors.set(msg.dieId, dieCursors);
+    }
+    dieCursors.set(entry.clientId, entry);
+    broadcastCursor(
+      entry,
+      {
+        type: "cursor:move",
+        dieId: entry.dieId,
+        clientId: entry.clientId,
+        userId: entry.userId,
+        username: entry.username,
+        x: entry.x,
+        y: entry.y
+      },
+      sub.socket
+    );
+  }
+
+  /** Send currently live cursors of `dieId` to one freshly subscribed socket. */
+  function sendCursorsForDie(socket: WebSocket, sub: Subscription, dieId: string) {
+    const dieCursors = cursors.get(dieId);
+    if (!dieCursors) return;
+    const now = Date.now();
+    for (const entry of dieCursors.values()) {
+      if (entry.expiresAt <= now) continue;
+      if (sub.clientId && entry.clientId === sub.clientId) continue;
+      send(socket, {
+        type: "cursor:move",
+        dieId: entry.dieId,
+        clientId: entry.clientId,
+        userId: entry.userId,
+        username: entry.username,
+        x: entry.x,
+        y: entry.y
+      });
+    }
+  }
+
+  /** Broadcast a cursor update to die subscribers, skipping the origin tab. */
+  function broadcastCursor(entry: CursorEntry, msg: ServerMessage, skipSocket: WebSocket | null) {
+    for (const sub of subscriptions.values()) {
+      if (!sub.dies.has(entry.dieId)) continue;
+      if (sub.socket === skipSocket) continue;
+      if (entry.clientId === sub.cursorKey) continue;
+      send(sub.socket, msg);
+    }
+  }
+
+  function removeCursorEntry(dieId: string, clientKey: string, socket: WebSocket): CursorEntry | null {
+    const dieCursors = cursors.get(dieId);
+    if (!dieCursors) return null;
+    const entry = dieCursors.get(clientKey);
+    if (!entry || entry.socket !== socket) return null;
+    dieCursors.delete(clientKey);
+    if (dieCursors.size === 0) cursors.delete(dieId);
+    return entry;
+  }
+
+  function removeCursorForSocket(sub: Subscription, dieId: string) {
+    const entry = removeCursorEntry(dieId, sub.cursorKey, sub.socket);
+    if (!entry) return;
+    broadcastCursor(entry, { type: "cursor:leave", dieId, clientId: entry.clientId }, sub.socket);
+  }
+
+  function removeAllCursorsForSocket(sub: Subscription) {
+    for (const dieId of [...cursors.keys()]) removeCursorForSocket(sub, dieId);
+  }
+
+  function sweepExpiredCursors() {
+    const now = Date.now();
+    for (const [dieId, dieCursors] of [...cursors.entries()]) {
+      for (const [key, entry] of [...dieCursors.entries()]) {
+        if (entry.expiresAt > now) continue;
+        dieCursors.delete(key);
+        broadcastCursor(entry, { type: "cursor:leave", dieId, clientId: entry.clientId }, null);
+      }
+      if (dieCursors.size === 0) cursors.delete(dieId);
+    }
+  }
 
   /** user/offline only when this socket was the user's LAST connection —
    *  other sockets of the same user keep them online. */
@@ -285,6 +490,8 @@ export function attachWebSocketBroadcaster(
       return getOnlineUsersList();
     },
     async close() {
+      clearInterval(cursorSweepTimer);
+      cursors.clear();
       await new Promise<void>((resolve) => wss.close(() => resolve()));
     }
   };

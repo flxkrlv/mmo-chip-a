@@ -437,6 +437,8 @@ interface PreferencesState {
    *  "+"/"-"/"0" keyboard zoom is never blocked. Canvas-internal zoom is
    *  unaffected either way. */
   browserWheelZoomEnabled: boolean;
+  /** Die viewer: show and publish ephemeral remote cursors. Default true. */
+  remoteCursorsVisible: boolean;
 }
 
 interface PreferencesActions {
@@ -626,6 +628,8 @@ interface PreferencesActions {
   setNgspiceMode: (v: "wasm" | "server") => void;
   setNgspicePath: (v: string) => void;
   setBrowserWheelZoomEnabled: (v: boolean) => void;
+  /** Toggle showing and publishing ephemeral remote cursors in Die Viewer. */
+  setRemoteCursorsVisible: (v: boolean) => void;
   /** Set the specific capacitance per unit area [fF/μm²] used
    *  for every capacitor. */
   setCapDensity: (density: number) => void;
@@ -676,6 +680,7 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
         cellShowShapes: true,
         cellSnapToGuides: false,
         browserWheelZoomEnabled: false,
+        remoteCursorsVisible: true,
         guidesHidden: false,
         guidesLocked: false,
         cellsLocked: false,
@@ -1195,6 +1200,7 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
         setNgspiceMode: (v) => set({ ngspiceMode: v }),
         setNgspicePath: (v) => set({ ngspicePath: v }),
         setBrowserWheelZoomEnabled: (v) => set({ browserWheelZoomEnabled: v }),
+        setRemoteCursorsVisible: (v) => set({ remoteCursorsVisible: v }),
         setCapDensity: (density) =>
           set({ capDensity: effectiveCapDensity(density) }),
       }),
@@ -1337,6 +1343,7 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
           ngspiceMode: state.ngspiceMode,
           ngspicePath: state.ngspicePath,
           browserWheelZoomEnabled: state.browserWheelZoomEnabled,
+          remoteCursorsVisible: state.remoteCursorsVisible,
         })
       }
     )
