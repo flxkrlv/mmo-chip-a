@@ -1,8 +1,8 @@
 # План избирательной интеграции contrib-кода MMO-CHIP-A (Gate 0)
 
 - **Дата:** 2026-12-22
-- **Статус:** Gate 0 утверждён с уточнениями; Gate 0.1 и Gate 1 завершены. Gate 2 разрешён и выполняется по пакетам; G2.1 (F002), G2.2 (F016/F024), G2.3 (F045/F058), G2.7 (F040) и G2.8 (F039, только обычные комментарии) завершены; карандашные заметки Deferred; G2.4–G2.6 требуют отдельного технического согласования до реализации.
-- **Текущий этап:** Gate 0.1 завершён; Gate 1 завершён (F030, F033, F018, F051). Gate 2 выполняется: G2.1 (F002), G2.2 (F016, F024), G2.3 (F045, F058), G2.7 (F040), G2.8 (F039, comments-only) завершены; далее G2.4–G2.6 ждут утверждения технического документа, G2.12/F025 — финальная консолидация. Gate 3–5 остаются в roadmap и не разрешены к реализации.
+- **Статус:** Gate 0 утверждён с уточнениями; Gate 0.1 и Gate 1 завершены. Gate 2 разрешён и выполняется по пакетам; G2.1 (F002), G2.2 (F016/F024), G2.3 (F045/F058), G2.7 (F040) и G2.8 (F039, только обычные комментарии) завершены; карандашные заметки Deferred; G2.4 сокращён и утверждён (`rulerColor` default `#ffd966`, F035–F037 Deferred), G2.5 (Circle) и G2.6 (Text + native GDSII TEXT) утверждены с уточнениями.
+- **Текущий этап:** Gate 0.1 завершён; Gate 1 завершён (F030, F033, F018, F051). Gate 2 выполняется: G2.1 (F002), G2.2 (F016, F024), G2.3 (F045, F058), G2.7 (F040), G2.8 (F039, comments-only) завершены; далее G2.4 (F038 reduced) → G2.5 (Circle) → G2.6 (Text) → G2.12/F025. F035–F037 Deferred. Gate 3–5 остаются в roadmap и не разрешены к реализации.
 - **Ветка:** `integration/analog-re-wip` (отведена от базовой ревизии, коммитов сверх базы нет)
 - **Базовый HEAD:** `9e4b07613a2e5278dc0e942b197a0cf33937f02c`
 - **Версия проекта:** `2.0.0`
@@ -131,7 +131,7 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 | F045 виджеты | `NumberField`, `NumericInput`, `numericWheel`, `AppTooltip` в текущем коде отсутствуют; компоненты автономны и совместимы с текущими CSS-токенами. |
 | F058 малые UX-правки | Набор частично зависит от отклонённых F015/F031/F032 и от продуктового решения по viewport. Переносится только совместимое подмножество; `hasBaseImage`, темы и fit-to-screen по умолчанию не переносятся без отдельного решения. |
 | F038 draft UX | Целевые файлы и хуки в текущем коде есть в упрощённом виде; изменения точечные, схема аннотаций не меняется. |
-| F035–F037 RE-инструменты | Алгоритмы `analogConductors`, `analogShapeActions`, `analogShapeIds` отсутствуют и совместимы с текущей моделью `analogLayers`. Альтернативная модель рисования слоёв, фиксированная область 40000 и GDS-хунки отклоняются. Переносятся только совместимые геометрические/связностные/редакторные помощники. |
+| F035–F037 RE-инструменты | Отложены (Deferred): в Die Viewer нет UI/selection для `analogLayers`, свободное рисование техслоёв и электрические изменения не утверждены; библиотеки и тесты «на будущее» не переносятся. Альтернативная модель рисования слоёв, фиксированная область 40000 и GDS-хунки отклоняются. |
 | F040 net labels | `labelSlots.ts` отсутствует. `nets.ts`, `style.ts`, `dieAnnotations.ts` требуют ручного отделения GDS-хунков текущего GDSII. Совместимо с текущими предпочтениями при добавлении ключей через F032. |
 | F039 notes/pencil | В текущем коде уже есть `CommentAnnotation` и comments overlay. У контрибьютора заметки хранятся как обычные `CommentAnnotation` с текстовыми префиксами `noteText:` и `notePencil:`. Изменения схемы `DieAnnotations`, backend и формата проекта не требуются. |
 | F025 тесты | Тесты алгоритмов и API переносятся вместе с пакетами; список тестов backend расширяется, а не заменяется. Обновлённые тесты контрибьютора под image-only/layout не переносятся. |
@@ -201,10 +201,10 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 | F032 | Расширение `preferences.ts` (~30 ключей) | ADAPT (частично) | PASS выборочно: ключи добавляются группами под активные пакеты с сохранением текущих дефолтов и миграций | Approved | — | тесты загрузки старых prefs, сериализации и отсутствия новых ключей | Не переносить полный набор ключей; не менять текущие дефолты |
 | F033 | Grid snap, калибровка масштаба, GridOverlay | ADAPT | PASS: использовать `umPerPx` и координаты изображения; без F034; независимые Show Grid / Snap to Grid / Grid Step | Done | коммит F033 в текущей ветке | `gridSnap.test.ts`; `scale.test.ts`; `preferences.grid.test.ts`; дробный шаг, px/µm fallback, Alt-bypass, независимые toggles, pan/zoom без сдвига координат; frontend 590 тестов и production build зелёные | Не вводить `WORK_AREA_ORIGIN=20000`/`40000`; не менять координаты аннотаций и электрическую связность |
 | F034 | Фиксированная рабочая область 40000×40000 и оси | REJECT | Отклонено: меняет систему координат и совместимость с ML/GDS/аннотациями | Rejected | — | — | Не переносить |
-| F035 | RE conductors (связность металлов/сетей) | ADAPT | PASS для алгоритма; только совместимая геометрия по текущим `analogLayers` | Pending | — | `analogConductors.test.ts`, тесты слияния сетей и допусков, нагрузочный тест | Без O(n²) без ограничений; без новой модели слоёв и F034 |
-| F036 | RE shape actions: move/paste/orient/copy | ADAPT | PASS для `analogShapeActions`/`analogShapeIds`; только текущая модель фигур и undo | Pending | — | `analogShapeActions.test.ts`, тесты paste/orient/ids, undo/redo | Без альтернативной layer-drawing модели; при необходимости менять схему — остановка |
-| F037 | Улучшения analog draw/wire tools | ADAPT | Частично PASS: ортогональные привязки, проводники, выбор слоёв; без F034 и GDS-хуков | Pending | — | тесты построения сегментов, snap/merge, ручной smoke инструментов | Не ломать текущие wire/analog-инструменты и GDS/ERC/N2N |
-| F038 | Draft readout, ruler colors, polygon/draft UX | ADOPT | PASS: точечные изменения совместимы с текущими файлами | Pending | — | unit для чистых расчётов readout; ручной UX-чеклист draft/ruler/delete/Esc | Зависит от F030 и ключа `rulerColor` из F032 |
+| F035 | RE conductors (связность металлов/сетей) | ADAPT / DEFER | Deferred: нет UI/selection для `analogLayers`; свободное рисование техслоёв и электрические изменения не утверждены; `analogConductors.ts` не переносится | Deferred | — | — | Не переносить; без новой модели слоёв, без автослияния сетей и F034 |
+| F036 | RE shape actions: move/paste/orient/copy | ADAPT / DEFER | Deferred: `analogShapeIds.ts`/`analogShapeActions.ts` не переносятся без реального использования в UI; чистые геометрические helper'ы для Circle/Text извлекаются узко отдельно | Deferred | — | — | Не добавлять библиотеки/тесты «на будущее»; без альтернативной layer-drawing модели |
+| F037 | Улучшения analog draw/wire tools | ADAPT / DEFER | Deferred: свободное рисование техслоёв в Die Viewer и wire-tool изменения не утверждены; F035/F036 Deferred | Deferred | — | — | Не активировать `analogRect`/`analogPoly`/`useAnalogDrawTool`; не ломать текущие wire/analog-инструменты и GDS/ERC/N2N |
+| F038 | Draft readout, ruler colors, polygon/draft UX | ADOPT (reduced) | PASS: сокращённый объём — `DraftReadout`, `rulerColor` default `#ffd966`, DPR `RulerOverlay`, проверка согласованности ruler color UI/annotated export; `PolyDraftOverlay` только при реальном использовании; без `note:`/`analog:` delete | Approved (reduced) | — | unit readout/color/prefs; ручной UX-чеклист draft/ruler; проверка UI ↔ annotated render | Зависит от F030; не менять текущий визуальный стиль и электрическую модель |
 | F039 | Текстовые и карандашные заметки | ADAPT (частично) / DEFER | Карандашные заметки и сериализация структур в `noteText:`/`notePencil:` отклонены; обычные комментарии уже существуют и проверяются без новой подсистемы | Done (comments-only) / Deferred (pencil) | G2.8: без изменений кода, проверка | обычные комментарии и их round-trip (fixture test); `gdsExport.test.ts` подтверждает отсутствие comments в GDS-геометрии; префиксы `noteText:`/`notePencil:` в коде отсутствуют | Не использовать префиксы как контейнер; не добавлять новую подсистему; не экспортировать комментарии в GDSII |
 | F040 | Net label collision manager и рендер сетей | ADOPT | PASS с ручным отделением GDS-хуков в `dieAnnotations.ts`; `labelSlots.ts` перенесён с защитными лимитами; GDS/электрика не затронуты | Done | коммит G2.7 в текущей ветке | `labelSlots.test.ts` (7), `nets.test.ts` (24: LOD/zoom, null/empty, slots, детерминизм, cap), `AnnotationLayer.test.ts` (общий grid + reset), `preferences.netLabel.test.ts`; targeted 35 тестов, frontend 79 файлов/647 тестов, backend 201 pass/1 skip, analog extraction 18 pass/4 skip, tsc/build/fixture round-trip зелёные | GDSII-текст, `getJunctionsOnly` defaults, `dieAnnotations` analog/GDS, metal7–12, halo и net-layer hide не менялись; `NetlistDraw` не применим к размещению подписей в Die Viewer и не изменялся |
 | F041 | Порядок слоёв и конвейер аннотаций | ADOPT | Отложено: не входит в утверждённые гейты; затрагивает z-order | Deferred | — | — | Не переносить |
@@ -293,9 +293,9 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 
 ### Gate 2 — функциональные улучшения CAD/RE
 
-Состав: F002, F016, F024, F045, F038, F035, F036, F037, F040, F039, F058, F025.
+Состав: F002, F016, F024, F045, F038, F040, F039, F058, F025, плюс утверждённые G2.5 Circle и G2.6 Text/native GDSII TEXT. F035–F037 Deferred.
 
-Порядок: F002 → F016 → F024 → F045 → F038 → F035 → F036 → F037 → F040 → F039 → F058 → F025 (тесты пакетов идут вместе с кодом; F025 — финальная консолидация и регрессия).
+Порядок: F002 → F016 → F024 → F045 → G2.4/F038 (reduced) → G2.5 Circle → G2.6 Text → оставшиеся проверки Gate 2 → G2.12/F025 (тесты пакетов идут вместе с кодом; F025 — финальная консолидация и регрессия). F035–F037 не начинать. Проектные документы: `docs/gate2-geometry-proposal.md`, `docs/gate2-circle-text-proposal.md`.
 
 #### Пакет 2.1 — F002: BMP-декодер (Completed)
 
@@ -325,41 +325,35 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 - **Проверка:** targeted 10/10; frontend 77 файлов/632 теста; backend 202 теста (201 pass, 1 skip — vips CLI); `npm run build` (tsc + vite) чисто; fixture round-trip/ZIP export-import зелёные. Файлы extraction/netlist/ERC/N2N/GDSII не изменялись; электрическая модель не затронута.
 - **Ограничения:** `AppTooltip` исключён; wheel-шаг действует только на числовые поля и не перехватывает canvas-zoom; формат данных и `umPerPx` не менялись.
 
-#### Пакет 2.5 — F038: draft readout, ruler colors, draft UX
+#### Пакет 2.4 (G2.4) — F038: draft readout, ruler colors, draft UX (Approved, reduced)
 
-- **Зависимости:** F030 (eventKey), F032-ключ `rulerColor`.
-- **Файлы:** `frontend/src/components/dieViewer/DieViewerUI.tsx` (`DraftReadout`), `RulerOverlay.tsx` (`lightenColor`, `rulerColor`), `PolyDraftOverlay.tsx` (цвет/замкнутость/ширина), `RectDraftOverlay`/соответствующий оверлей, `useSelectionDelete.ts` (удаление analog/note), `useCellTool.ts` (автовыбор после добавления), `useMultiWireTool.ts` (Esc cancel), `useUndoRedoHotkeys.ts` (уже через eventKey).
-- **Метод:** перенести точечные хунки; `DraftReadout` показывает координаты/ширину/длину/угол при рисовании в текущей системе координат; цвета ruler берутся из нового ключа prefs с дефолтом; выделение/удаление расширяется только на уже существующие типы фигур/заметок; не менять схему аннотаций.
-- **Тесты:** юнит-тесты чистых функций readout/цвета, ручной чеклист: рисование poly/rect/line, Esc, Delete, автовыбор ячейки, ruler selected color; регрессия undo/redo.
-- **Критерии приёмки:** новые UX-мелочи работают на текущих инструментах; GDS/ERC/N2N не затронуты.
-- **Риски:** мелкие визуальные регрессии, конфликт `useUndoRedoHotkeys.ts`. Митигация: smoke и точечный diff.
+- **Документ:** `docs/gate2-geometry-proposal.md` (утверждён с сокращением).
+- **Объём:** `DraftReadout` в `StatusBar`; `rulerColor` в prefs с **сохранённым дефолтом `#ffd966`**; `RulerOverlay` цвет + DPR scaling; проверка согласованности цвета ruler UI ↔ annotated image export без изменения текущего визуального стиля; `PolyDraftOverlay` расширять только при реальном использовании; без новых веток `note:`/`analog:` в `useSelectionDelete`.
+- **Ограничения:** электрическая модель, extraction/netlist/ERC/N2N/GDSII и `analogLayers`-UI не меняются; никаких новых библиотек/тестов «на будущее».
+- **Проверка:** unit readout/color/prefs; ручной чеклист draft/ruler; полный frontend/backend/build/fixture round-trip.
 
-#### Пакет 2.6 — F035: RE conductors (совместимая геометрия и связность)
+#### Пакеты 2.5–2.8 — F035–F037: Deferred
 
-- **Зависимости:** текущие `analogLayers`/`LayerType` и функции `nets.ts`; без F034.
-- **Файлы:** новый `frontend/src/lib/analogConductors.ts`, `frontend/src/lib/analogConductors.test.ts`; интеграция в `frontend/src/renderer/annotations/nets.ts` (не-GDS часть) и в `useWireTool.ts` на этапе F037; при необходимости `state/dieViewer.ts` только для выбора/слияния сетей.
-- **Метод:** перенести `AnalogConductor`, `buildAnalogConductors`, `findNearestAnalogConductor`, `netTouchesConductor`, `mergeNetsTouchingConductors`, `polygonsTouch`/`segmentsNear`; использовать существующие типы фигур и слоёв текущей модели. Добавить ограничение сложности/пространственный индекс или лимит пар для больших наборов; не менять формат хранения сетей. Слияние сетей выполнять через существующие действия редактирования аннотаций.
-- **Тесты:** перенести `analogConductors.test.ts`; добавить допуски касания/близости, разные слои, пустой набор, большое число сегментов; проверить, что слияние не затрагивает чужие сети/ячейки.
-- **Критерии приёмки:** проводники строятся из текущих `analogLayers`; ложные слияния ограничены допуском; производительность на разумном наборе приемлема; данные не мигрируются.
-- **Риски:** O(n²), ложные слияния из-за bbox. Митигация: пространственная индексация/лимиты, тесты допусков.
+- **Решение:** не переносить `analogConductors.ts`, `analogShapeIds.ts`, `analogShapeActions.ts`; не активировать `analogRect`/`analogPoly`/`useAnalogDrawTool`/wire-tool изменения и UI `analogLayers`. Причина: соответствующего UI/selection в Die Viewer нет, свободное рисование техслоёв и электрические изменения не утверждены; автоматическое слияние сетей запрещено.
+- **Будущее:** при появлении отдельного одобренного UI-пакета — новое согласование. Узкие чистые геометрические helper'ы для Circle/Text извлекаются только под конкретное использование.
 
-#### Пакет 2.7 — F036: RE shape actions и стабильные id
+#### Пакет G2.5 — Circle Tool в Cell RE (Approved)
 
-- **Зависимости:** F035 (для операций с conductor/net), текущие `analogLayers` и undo/redo.
-- **Файлы:** новые `frontend/src/lib/analogShapeActions.ts`, `analogShapeIds.ts`, `analogShapeActions.test.ts`; правки `frontend/src/components/dieViewer/shapeEdit.ts` (ручки/перетаскивание/масштабирование в рамках текущих фигур); точечная интеграция в `state/dieViewer.ts` и `InspectorPanel.tsx` только для move/copy/paste/orient/delete и id; без альтернативной модели рисования слоёв.
-- **Метод:** перенести чистые функции `analogShapeItems`, `translateAnalogShapes`, `buildMoveAnalogShapesAction`, `buildPasteAnalogShapesAction`, `buildOrientAnalogShapesAction`, `analogWidthPx`, генерацию/валидацию id. Действия должны использовать существующий механизм undo/redo; если текущие `AnnotationAction` не покрывают аналоговые фигуры — расширить локальный тип действий без изменения `annotations.json`; при необходимости изменить схему — остановиться и запросить согласование. Вставка клонирует с новыми id; поворот/отражение вокруг центра; поддержка текста/путей в пределах текущих фигур.
-- **Тесты:** перенести `analogShapeActions.test.ts`; добавить paste/orient/ids, undo/redo round-trip, коллизии id, фигуры без ширины; smoke drag-ручек.
-- **Критерии приёмки:** move/paste/orient/copy работают и отменяются; id уникальны; схема аннотаций не меняется; текущие GDS/ERC функции не затронуты.
-- **Риски:** конфликт с текущими правками `state/dieViewer.ts`/`InspectorPanel.tsx`, некорректные undo-действия. Митигация: чистые функции + минимальная интеграция, тесты действий.
+- **Документ:** `docs/gate2-circle-text-proposal.md` §3 (утверждён с уточнениями).
+- **Объём:** существующий `LayerCircle`; toolbar + hotkey `C` через layout-independent механизм; drag и two-click; preview окружности + радиуса; Grid & Snap; Esc и cancel при смене инструмента/слоя; 2 handles (центр + радиус); числовой радиус в существующем Inspector; copy/paste/delete/undo/redo; save/load. Без изменений схемы/backend.
+- **Transforms:** без `sqrt(|sx*sy|)`; явные translate (центр), rotate (центр, радиус постоянный), mirror (центр, радиус постоянный), uniform scale (центр + радиус). Проверить реальный non-uniform scale workflow; при наличии — ограничить или представить отдельное решение до кодирования. Не эвристичить `mapShapePoints`. Минимальный радиус обосновать против точности координат/дробного шага сетки/калибровки, не хардкодить 1 px. Finite validation; отрицательные координаты допустимы.
+- **GDS:** исследовать адаптивную аппроксимацию (радиус, физический масштаб, DBU, tolerance, vertex limit, rounding); не менять shared `shapeToPolygon` без анализа потребителей и не менять extraction в G2.5; при материальном расхождении GDS/extraction — документировать и запросить согласование; без новых circular/ring recognition rules.
+- **Проверка:** unit geometry/transforms/tool/clipboard/GDS; smoke Cell RE; extraction/ERC/N2N/GDS regressions; fixture/ZIP round-trip.
 
-#### Пакет 2.8 — F037: улучшения analog draw/wire tools (совместимая часть)
+#### Пакет G2.6 — Text Tool в Cell RE + native GDSII TEXT (Approved)
 
-- **Зависимости:** F033 (snap), F035 (проводники), F036 (shape actions), F038 (часть UX черновиков).
-- **Файлы:** `frontend/src/components/dieViewer/useAnalogDrawTool.ts`, `useWireTool.ts`, новый/адаптированный `WireLayerSelect.tsx`, точечные правки `DeviceInspector.tsx`/`InspectorPanel.tsx`, `DieToolbar.tsx` (минимальные кнопки инструментов и выбора слоя).
-- **Метод:** переносить по частям: (а) ортогональная/перпендикулярная привязка, `snapWorldPoint`, привязка к проводникам и слияние сетей в `useWireTool`; (б) `WireLayerSelect` со всеми доступными слоями текущей модели; (в) инструменты rect/circle/path/poly/text в `useAnalogDrawTool` только если они выражаются текущими `analogLayers` без новой модели слоёв; (г) свойства в инспекторе в объёме, нужном инструментам. Убрать `WORK_AREA_ORIGIN`/`WORK_AREA_SIZE`, GDS-хуки и зависимости от F015. Сохранить текущие wire/analog-инструменты и их тесты. Если конкретный инструмент требует изменения модели данных — исключить его и зафиксировать в отчёте пакета, не меняя схему.
-- **Тесты:** unit-тесты чистых функций построения сегментов/создания фигур/выбора слоя; smoke: рисование каждого поддержанного инструмента, привязка к сетке/проводнику, слияние сетей, отмена, отсутствие регрессий текущих инструментов.
-- **Критерии приёмки:** поддержанные инструменты работают в текущей координатной системе; новые фигуры сохраняются в существующих `analogLayers`; GDS/ERC/N2N/NetlistDraw не затронуты.
-- **Риски:** сложность слияния hooks и `DieToolbar`; регрессии существующих инструментов. Митигация: дробление на подкоммиты/пакеты, smoke и тесты чистых функций.
+- **Документ:** `docs/gate2-circle-text-proposal.md` §4 (утверждён с уточнениями).
+- **Схема:** `LayerText`, `CellTexts`, optional `CellType.texts` отдельно от `LayerShape`/`CellLayers`; `heightUm` — nominal physical text size, единственный масштаб `umPerPx`, без `heightPx`; preview-only fallback при отсутствии калибровки; printable ASCII 1..512; angle/mirror/font/align/valign.
+- **Cell RE:** hotkey `T`, Text button, выбор слоя, click-to-place, компактный параметрический редактор, select/move/edit/delete, Grid & Snap, undo/redo, save/load, текущий стиль Cell RE. Copy/paste текстов **обязателен** — обратно совместимое расширение clipboard; тесты same/other cell, новые id, params/layer, undo/redo, старый payload. Без contributor `gdsText:`/`CommentAnnotation`.
+- **Die Viewer:** без инструмента создания/редактирования техтекста; `CellType.texts` рендерятся в placed instances с учётом position/scale/rotation/mirror, видимости слоёв, zoom/pan и производительности; без отдельного `DieAnnotations`-хранилища.
+- **GDSII:** расширить `gdsWriter.ts`/`gdsExport.ts`: TEXT/LAYER/TEXTTYPE/PRESENTATION/STRANS/MAG/ANGLE/XY/STRING/ENDEL; `TEXTTYPE` из `GdsLayerMap.datatype`; **STRANS всегда явно** даже при mirror=false/angle=0; проверить порядок записей и MAG semantics в KLayout; не обещать одинаковую physical glyph height во всех viewers, различать nominal size/font display height/cap height/actual bbox; проверить scale-once (per-scale structure + SREF, без double scaling) и orientation/mirror Cell RE Y-down ↔ GDSII Y-up; обновить `docs/gdsii-core-audit.md` (native TEXT принят, contributor markers rejected).
+- **KLayout mandatory до коммита:** все align/valign, font 0–3, mirror, angle 0/90/180/270, несколько nominal sizes, anchor, layer/TEXTTYPE, повторные/scaled/rotated/mirrored instances, text-only structures, Circle+Text в одной Cell; инспекция свойств через KLayout API/inspector; отдельный binary GDSII TEXT structure test. Не коммитить непроверенную семантику.
+- **Проверка:** доказать неизменность electrical результатов (extraction/netlist/ERC/N2N) для Text; проекты без Text — неизменность GDSII output (кроме осознанно затронутых мест зафиксировать); backend/fixture round-trip `texts`; ZIP/old projects; полный набор тестов/typecheck/build.
 
 #### Пакет 2.9 — F040: labelSlots и рендер сетей (Completed)
 
@@ -513,7 +507,9 @@ node --import tsx "$env:LOCALAPPDATA\Temp\opencode\mmo-audit\make-fixtures.mjs"
 | Gate 1 F051 | эфемерные WS-события курсоров | курсоры не пишутся в проект; presence и аннотации не ломаются; fixture round-trip |
 | Gate 2 F002/F016/F024 | импорт BMP, имена новых папок, пути временных файлов | существующие PNG/JPEG/WebP/TIFF/QOI проекты открываются; ZIP export/import; fixture round-trip; `data/dies` не меняется |
 | Gate 2 F045/F038 | UI-виджеты и prefs | существующие значения и миграции prefs; визуальный smoke |
-| Gate 2 F035–F037 | чтение/запись существующих `analogLayers` и сетей | аннотации v2 без новых обязательных полей; undo/redo; fixture round-trip; GDSII/ERC/N2N тесты |
+| Gate 2 F035–F037 | Deferred — код не переносится | существующие `analogLayers`/сети не меняются; fixture round-trip; GDSII/ERC/N2N тесты остаются зелёными |
+| Gate 2 G2.5 Circle | Cell RE tool, схема без изменений, GDS-аппроксимация | старые проекты без circle не меняют GDSII output; fixture/ZIP round-trip; extraction/ERC/N2N тесты |
+| Gate 2 G2.6 Text | новый optional `CellType.texts`, GDS TEXT | старые проекты без `texts` читаются без миграции и дают прежний GDSII output; electrical результаты не меняются; backend/fixture round-trip |
 | Gate 2 F040 | рендер сетей/подписей | GDSII-текст и экспорт не затронуты; старые аннотации рендерятся |
 | Gate 2 F039 | комментарии с префиксами в `CommentAnnotation` | схема не меняется; старые комментарии не перехватываются; round-trip |
 | Gate 2 F058 | поведение страниц | smoke всех текущих страниц; никаких изменений формата |
@@ -568,7 +564,7 @@ node --import tsx "$env:LOCALAPPDATA\Temp\opencode\mmo-audit\make-fixtures.mjs"
 2. **Baseline:** выделен Gate 0.1 для трёх падений backend; причины установлены, тесты не ослабляются, продуктовая семантика не меняется.
 3. **F058:** текущее поведение viewport сохраняется; fit-to-screen по умолчанию не переносится.
 4. **F024:** только независимые исправления: Unicode-slugify, checkpoint path, MCP ruler colors/docs, zero-byte tiles, с проверкой актуальности каждого.
-5. **F035–F037:** только архитектурно совместимые геометрические и редакторные помощники; свободное рисование техслоёв в Die Viewer не переносится. Circle и Text для Cell RE рассматриваются отдельно (Gate 2.4.1/2.4.2) с предварительным анализом модели и GDSII Export. Автоматическое слияние электрических сетей и изменение правил связности запрещены без отдельного согласования.
+5. **F035–F037:** Deferred — свободное рисование техслоёв в Die Viewer и связанные `analogConductors.ts`/`analogShapeIds.ts`/`analogShapeActions.ts` не переносятся. Circle (G2.5) и Text/native GDSII TEXT (G2.6) для Cell RE утверждены отдельно с уточнениями (см. `docs/gate2-circle-text-proposal.md`). Автоматическое слияние электрических сетей и изменение правил связности запрещены без отдельного согласования.
 6. **F032:** только необходимые prefs-ключи вместе с функциями; текущие дефолты и совместимость старых настроек сохраняются.
 7. **F031:** минимальные light/dark на текущих CAD-токенах; тёмная тема — эталон и дефолт; без визуального стиля контрибьютора.
 8. **Фикстуры:** бинарные данные вне репозитория; генератор и воспроизводимый регрессионный тест переносятся в Gate 0.1.
