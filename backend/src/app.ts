@@ -32,6 +32,10 @@ import { resolveProjectDir } from "./projectLayout.js";
 import { createTileScheduler } from "./tileScheduler.js";
 import type { AnnotationBroadcaster } from "./ws.js";
 import { requireAuth, isAuthEnabled } from "./auth/middleware.js";
+import {
+  createJsonCompressionMiddleware,
+  createStaticCompressionMiddleware
+} from "./httpCompression.js";
 
 export function createApp(config: {
   dataRoot: string;
@@ -58,6 +62,7 @@ export function createApp(config: {
 
   app.use(cors() as unknown as express.RequestHandler);
   app.use(express.json({ limit: "50mb" }));
+  app.use(createJsonCompressionMiddleware());
 
   // Auth middleware (applied to all /api/* except public paths)
   app.use("/api", (request, response, next) => {
@@ -196,6 +201,7 @@ export function createApp(config: {
           if (error && !response.headersSent) response.status(500).send("frontend dist missing");
         });
       };
+      app.use(createStaticCompressionMiddleware(frontendDist));
       app.use(express.static(frontendDist, { index: false, maxAge: "1h" }));
       app.use((request, response, next) => {
         if (request.method !== "GET" && request.method !== "HEAD") return next();

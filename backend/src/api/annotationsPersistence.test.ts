@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { promises as fs } from "node:fs";
-import { createServer, type Server } from "node:http";
+import { createServer, request as httpRequest, type Server } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test, { afterEach } from "node:test";
@@ -162,6 +162,68 @@ test("annotations GET returns rev ETag, Cache-Control and 304 on match", async (
     .get(`/api/dies/${dieId}/annotations`)
     .set("If-None-Match", 'W/"rev-2"');
   assert.equal(newEtag.status, 304);
+});
+
+function rawGet(
+  port: number,
+  urlPath: string,
+  headers: Record<string, string> = {}
+): Promise<{ status: number; headers: Record<string, string | string[] | undefined>; body: Buffer }> {
+  return new Promise((resolve, reject) => {
+    const req = httpRequest(
+      { host: "127.0.0.1", port, path: urlPath, method: "GET", headers },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (chunk: Buffer) => chunks.push(chunk));
+        res.on("end", () =>
+          resolve({
+            status: res.statusCode ?? 0,
+            headers: res.headers,
+            body: Buffer.concat(chunks)
+          })
+        );
+      }
+    );
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+test("compressed annotations GET keeps weak ETag and 304 without body", async () => {
+  const { dataRoot, dieId, port } = await createHarness();
+  await writeAnnotations(dataRoot, dieId, {
+    version: 2,
+    rev: 0,
+    nets: [],
+    cellTypes: [],
+    cells: [],
+    grids: [],
+    comments: Array.from({ length: 40 }, (_, i) => ({
+      id: `c-${i}`,
+      x: i,
+      y: i,
+      text: "a long annotation comment that pushes the body over the threshold"
+    }))
+  } as never);
+
+  const compressed = await rawGet(port, `/api/dies/${dieId}/annotations`, {
+    "Accept-Encoding": "br, gzip"
+  });
+  assert.equal(compressed.status, 200);
+  assert.equal(compressed.headers["content-encoding"], "br");
+  assert.equal(compressed.headers.etag, 'W/"rev-1"');
+  assert.equal(compressed.headers["cache-control"], "no-cache");
+  assert.match(String(compressed.headers.vary), /Accept-Encoding/i);
+  assert.equal(Number(compressed.headers["content-length"]), compressed.body.length);
+  assert.ok(compressed.body.length > 0);
+
+  const notModified = await rawGet(port, `/api/dies/${dieId}/annotations`, {
+    "Accept-Encoding": "gzip",
+    "If-None-Match": 'W/"rev-1"'
+  });
+  assert.equal(notModified.status, 304);
+  assert.equal(notModified.body.length, 0);
+  assert.equal(notModified.headers.etag, 'W/"rev-1"');
 });
 
 test("analog-layers PUT bumps rev under lock and broadcasts to other tabs only", async () => {
