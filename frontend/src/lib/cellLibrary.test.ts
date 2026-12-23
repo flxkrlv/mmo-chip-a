@@ -20,6 +20,7 @@ import {
   placeableTypes,
   remoteInstances,
   routeLibraryAction,
+  toOwnerFrame,
   withLibraryTypes
 } from "./cellLibrary";
 
@@ -369,4 +370,32 @@ test("a type's instances on the library's other dies, with their pixel ratio", (
   // From A: B's instance of A's type.
   const fromA = buildLibraryView("A", dies, annA, new Map([["B", annB]]));
   assert.deepEqual(remoteInstances(fromA, annA, "nand").map((r) => [r.cell.id, r.dieId, r.ratio]), [["b1", "B", 1 / 1.5]]);
+});
+
+test("shared type texts scale with the type and map back into the owner frame", () => {
+  const text = {
+    id: "tx", x: 10, y: 20, text: "VDD", heightUm: 4, angle: 90 as const,
+    mirror: true, font: 2 as const, align: "center" as const, valign: "middle" as const
+  };
+  const owner: CellType = {
+    id: "txtype", name: "TXT", cropRect: { x: 1, y: 2, width: 40, height: 20 },
+    texts: { metal1: [text] }
+  };
+  const scaled = scaleCellType(owner, 1.5);
+  assert.deepEqual(scaled.cropRect, { x: 1.5, y: 3, width: 60, height: 30 });
+  assert.deepEqual(scaled.texts?.metal1?.[0], {
+    ...text, x: 15, y: 30, heightUm: 6
+  });
+  const foreign = {
+    type: owner, ownerDieId: "A", ownerName: "die A", ratio: 1.5, scaled, offered: true
+  };
+  // Untouched texts come back as the owner's exact object.
+  assert.equal(toOwnerFrame(scaled, foreign).texts, owner.texts);
+  // Editing in this die's pixels converts only the changed text.
+  const edited = {
+    ...scaled,
+    texts: { metal1: [{ ...scaled.texts!.metal1![0], x: 24, heightUm: 9 }] }
+  };
+  const back = toOwnerFrame(edited, foreign);
+  assert.deepEqual(back.texts?.metal1?.[0], { ...text, x: 16, heightUm: 6 });
 });

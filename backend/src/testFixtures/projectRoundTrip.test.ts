@@ -167,7 +167,43 @@ test("ZIP export/import round-trip preserves DIE, images, annotations and prefer
       {
         id: "ct-inv",
         name: "Inverter",
-        cropRect: { x: 0, y: 0, width: 64, height: 64 }
+        cropRect: { x: 0, y: 0, width: 64, height: 64 },
+        layers: {
+          metal1: [
+            { id: "circle-1", kind: "circle", x: 30, y: 32, radius: 6 },
+            { id: "rect-1", kind: "rect", x: 8, y: 8, width: 12, height: 10 }
+          ]
+        },
+        texts: {
+          metal1: [
+            {
+              id: "text-1",
+              x: 10,
+              y: 12,
+              text: "INV",
+              heightUm: 2.5,
+              angle: 90,
+              mirror: true,
+              font: 2,
+              align: "center",
+              valign: "middle"
+            }
+          ],
+          metal2: [
+            {
+              id: "text-2",
+              x: 50,
+              y: 54,
+              text: "A",
+              heightUm: 5,
+              angle: 0,
+              mirror: false,
+              font: 0,
+              align: "left",
+              valign: "bottom"
+            }
+          ]
+        }
       }
     ],
     cells: [{ id: "cell-inv-1", cellTypeId: "ct-inv", x: 32, y: 48 }],
@@ -265,6 +301,14 @@ test("ZIP export/import round-trip preserves DIE, images, annotations and prefer
   assert.equal(annotations.rev, sourceAnnotations.rev);
   assert.deepEqual(annotations.nets, sourceAnnotations.nets);
   assert.deepEqual(annotations.cellTypes, sourceAnnotations.cellTypes);
+  assert.deepEqual(annotations.cellTypes[0]?.layers?.metal1?.[0], {
+    id: "circle-1",
+    kind: "circle",
+    x: 30,
+    y: 32,
+    radius: 6
+  });
+  assert.deepEqual(annotations.cellTypes[0]?.texts, sourceAnnotations.cellTypes[0]?.texts);
   assert.deepEqual(annotations.cells, sourceAnnotations.cells);
   assert.deepEqual(annotations.comments, sourceAnnotations.comments);
   assert.deepEqual(annotations.rulers, sourceAnnotations.rulers);

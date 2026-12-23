@@ -1,8 +1,8 @@
 # План избирательной интеграции contrib-кода MMO-CHIP-A (Gate 0)
 
 - **Дата:** 2026-12-22
-- **Статус:** Gate 0 утверждён с уточнениями; Gate 0.1 и Gate 1 завершены. Gate 2 разрешён и выполняется по пакетам; G2.1 (F002), G2.2 (F016/F024), G2.3 (F045/F058), G2.7 (F040) и G2.8 (F039, только обычные комментарии) завершены; карандашные заметки Deferred; G2.4 сокращён и утверждён (`rulerColor` default `#ffd966`, F035–F037 Deferred), G2.5 (Circle) и G2.6 (Text + native GDSII TEXT) утверждены с уточнениями.
-- **Текущий этап:** Gate 0.1 завершён; Gate 1 завершён (F030, F033, F018, F051). Gate 2 выполняется: G2.1 (F002), G2.2 (F016, F024), G2.3 (F045, F058), G2.7 (F040), G2.8 (F039, comments-only) завершены; далее G2.4 (F038 reduced) → G2.5 (Circle) → G2.6 (Text) → G2.12/F025. F035–F037 Deferred. Gate 3–5 остаются в roadmap и не разрешены к реализации.
+- **Статус:** Gate 0 утверждён с уточнениями; Gate 0.1 и Gate 1 завершены. Gate 2 завершён: G2.1 (F002), G2.2 (F016/F024), G2.3 (F045/F058), G2.7 (F040), G2.8 (F039, только обычные комментарии), G2.4 (F038 reduced), G2.5 (Circle), G2.6 (Text + native GDSII TEXT) и G2.12/F025 выполнены; карандашные заметки и F035–F037 Deferred.
+- **Текущий этап:** Gate 0.1, Gate 1 и Gate 2 завершены. Итоговый отчёт: `docs/gate2-final-report.md`; локальная демонстрация: `docs/gate2-local-demo.md`. Gate 3–5 остаются в roadmap и не разрешены к реализации.
 - **Ветка:** `integration/analog-re-wip` (отведена от базовой ревизии, коммитов сверх базы нет)
 - **Базовый HEAD:** `9e4b07613a2e5278dc0e942b197a0cf33937f02c`
 - **Версия проекта:** `2.0.0`
@@ -191,7 +191,7 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 | F022 | ML offset, overlay<die, live downscale, cache delete | ADAPT | Отложено: бэклог ML; требуется ревизия координат | Deferred | — | — | Не переносить |
 | F023 | Отмена decode и устойчивость ML sidecar | ADAPT | Отложено: бэклог ML; кодировка Python-файлов | Deferred | — | — | Не переносить |
 | F024 | Адаптация импорта/хранилищ/данных DIE | ADAPT | Частично PASS: только независимые фиксы (Unicode slugify, percent-encoding `X-Filename`, checkpoint path, MCP ruler colors/docs, zero-byte tiles); layout/image-only/ImageLibrary части отклонены | Done | коммит G2.2 в текущей ветке | `importer.test.ts` (Unicode-имя оригинала), `projectIO.test.ts` (Unicode ZIP export/import и filename header), `mcp.test.ts` (цвета линеек, 38/39 tool names), `tileScheduler.test.ts` (zero-byte tiles); backend 201 pass/1 skip, frontend 622 теста, production build и fixture round-trip зелёные | Не менять layout; не добавлять Image Library; не переносить `updateUser` и миграции |
-| F025 | Тесты и test-скрипт | ADAPT | PASS: тесты переносятся с пакетами; текущий список тестов не заменять; генератор фикстур и round-trip тест — в Gate 0.1 | In Progress | Gate 0.1: fixture round-trip добавлен | регистрация новых backend-тестов, все frontend-тесты, воспроизводимый fixture round-trip без абсолютных путей | Не переносить обновлённые тесты под image-only/layout; тесты baseline не ослаблять |
+| F025 | Тесты и test-скрипт | ADAPT | PASS: тесты переносятся с пакетами; текущий список тестов не заменять; генератор фикстур и round-trip тест — в Gate 0.1 | Done | Gate 0.1: fixture round-trip; G2.12: `backend/package.json` расширен 5 тестами | backend 37 файлов/313 тестов (306 pass, 7 skip — vips CLI, lm2937 fixture, clipper и др. предсуществующие), frontend 85 файлов/697 тестов, typecheck/build чисто, fixture-регенерация и ZIP round-trip (`fixture-manifest.json`) зелёные | Не переносить обновлённые тесты под image-only/layout; тесты baseline не ослаблять |
 | F026 | Desktop: переиспользование запущенного sidecar | ADOPT | Отложено: не входит в утверждённые гейты | Deferred | — | — | Не переносить |
 | F027 | Локальный лаунчер `start-local.mjs`/`start-app.bat` | ADAPT | Отложено: не входит в утверждённые гейты | Deferred | — | — | Не переносить; bat с захардкоженным Node непригоден |
 | F028 | Документация `docs/local-run.ru.md` | ADAPT | Отложено: не входит в утверждённые гейты | Deferred | — | — | Не переносить |
@@ -325,35 +325,35 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 - **Проверка:** targeted 10/10; frontend 77 файлов/632 теста; backend 202 теста (201 pass, 1 skip — vips CLI); `npm run build` (tsc + vite) чисто; fixture round-trip/ZIP export-import зелёные. Файлы extraction/netlist/ERC/N2N/GDSII не изменялись; электрическая модель не затронута.
 - **Ограничения:** `AppTooltip` исключён; wheel-шаг действует только на числовые поля и не перехватывает canvas-zoom; формат данных и `umPerPx` не менялись.
 
-#### Пакет 2.4 (G2.4) — F038: draft readout, ruler colors, draft UX (Approved, reduced)
+#### Пакет 2.4 (G2.4) — F038: draft readout, ruler colors, draft UX (Completed, commit `838eb44`)
 
 - **Документ:** `docs/gate2-geometry-proposal.md` (утверждён с сокращением).
 - **Объём:** `DraftReadout` в `StatusBar`; `rulerColor` в prefs с **сохранённым дефолтом `#ffd966`**; `RulerOverlay` цвет + DPR scaling; проверка согласованности цвета ruler UI ↔ annotated image export без изменения текущего визуального стиля; `PolyDraftOverlay` расширять только при реальном использовании; без новых веток `note:`/`analog:` в `useSelectionDelete`.
+- **Проверка:** unit readout/color/prefs; ручной чеклист draft/ruler; полный frontend/backend/build/fixture round-trip. Дополнительно исправлено зависание при низком zoom (`96d967a`, clamp net bounds в grid queries): бенчмарк ~24 мс на 28 тайлах для fixture 839 nets; браузерный repro исходного зависания не выполнялся.
 - **Ограничения:** электрическая модель, extraction/netlist/ERC/N2N/GDSII и `analogLayers`-UI не меняются; никаких новых библиотек/тестов «на будущее».
-- **Проверка:** unit readout/color/prefs; ручной чеклист draft/ruler; полный frontend/backend/build/fixture round-trip.
 
 #### Пакеты 2.5–2.8 — F035–F037: Deferred
 
 - **Решение:** не переносить `analogConductors.ts`, `analogShapeIds.ts`, `analogShapeActions.ts`; не активировать `analogRect`/`analogPoly`/`useAnalogDrawTool`/wire-tool изменения и UI `analogLayers`. Причина: соответствующего UI/selection в Die Viewer нет, свободное рисование техслоёв и электрические изменения не утверждены; автоматическое слияние сетей запрещено.
 - **Будущее:** при появлении отдельного одобренного UI-пакета — новое согласование. Узкие чистые геометрические helper'ы для Circle/Text извлекаются только под конкретное использование.
 
-#### Пакет G2.5 — Circle Tool в Cell RE (Approved)
+#### Пакет G2.5 — Circle Tool в Cell RE (Completed, commit `8e899f7`)
 
 - **Документ:** `docs/gate2-circle-text-proposal.md` §3 (утверждён с уточнениями).
 - **Объём:** существующий `LayerCircle`; toolbar + hotkey `C` через layout-independent механизм; drag и two-click; preview окружности + радиуса; Grid & Snap; Esc и cancel при смене инструмента/слоя; 2 handles (центр + радиус); числовой радиус в существующем Inspector; copy/paste/delete/undo/redo; save/load. Без изменений схемы/backend.
-- **Transforms:** без `sqrt(|sx*sy|)`; явные translate (центр), rotate (центр, радиус постоянный), mirror (центр, радиус постоянный), uniform scale (центр + радиус). Проверить реальный non-uniform scale workflow; при наличии — ограничить или представить отдельное решение до кодирования. Не эвристичить `mapShapePoints`. Минимальный радиус обосновать против точности координат/дробного шага сетки/калибровки, не хардкодить 1 px. Finite validation; отрицательные координаты допустимы.
-- **GDS:** исследовать адаптивную аппроксимацию (радиус, физический масштаб, DBU, tolerance, vertex limit, rounding); не менять shared `shapeToPolygon` без анализа потребителей и не менять extraction в G2.5; при материальном расхождении GDS/extraction — документировать и запросить согласование; без новых circular/ring recognition rules.
-- **Проверка:** unit geometry/transforms/tool/clipboard/GDS; smoke Cell RE; extraction/ERC/N2N/GDS regressions; fixture/ZIP round-trip.
+- **Transforms:** без `sqrt(|sx*sy|)`; явные translate (центр), rotate (центр, радиус постоянный), mirror (центр, радиус постоянный), uniform scale (центр + радиус); non-uniform circles fail closed; `mapShapePoints` без эвристик; `MIN_CIRCLE_RADIUS_PX = 1e-3`; finite validation; отрицательные координаты допустимы.
+- **GDS:** адаптивная аппроксимация только для явного `LayerCircle`; via остаются общим 16-сегментным `shapeToPolygon`; extraction не менялся; circular/ring recognition rules не добавлялись.
+- **Проверка:** unit geometry/transforms/tool/clipboard/GDS; smoke Cell RE; extraction/ERC/N2N/GDS regressions; fixture/ZIP round-trip — всё зелёное. Проекты без Circle дают идентичный GDSII-вывод.
 
-#### Пакет G2.6 — Text Tool в Cell RE + native GDSII TEXT (Approved)
+#### Пакет G2.6 — Text Tool в Cell RE + native GDSII TEXT (Completed, коммит G2.6 в текущей ветке)
 
-- **Документ:** `docs/gate2-circle-text-proposal.md` §4 (утверждён с уточнениями).
-- **Схема:** `LayerText`, `CellTexts`, optional `CellType.texts` отдельно от `LayerShape`/`CellLayers`; `heightUm` — nominal physical text size, единственный масштаб `umPerPx`, без `heightPx`; preview-only fallback при отсутствии калибровки; printable ASCII 1..512; angle/mirror/font/align/valign.
-- **Cell RE:** hotkey `T`, Text button, выбор слоя, click-to-place, компактный параметрический редактор, select/move/edit/delete, Grid & Snap, undo/redo, save/load, текущий стиль Cell RE. Copy/paste текстов **обязателен** — обратно совместимое расширение clipboard; тесты same/other cell, новые id, params/layer, undo/redo, старый payload. Без contributor `gdsText:`/`CommentAnnotation`.
-- **Die Viewer:** без инструмента создания/редактирования техтекста; `CellType.texts` рендерятся в placed instances с учётом position/scale/rotation/mirror, видимости слоёв, zoom/pan и производительности; без отдельного `DieAnnotations`-хранилища.
-- **GDSII:** расширить `gdsWriter.ts`/`gdsExport.ts`: TEXT/LAYER/TEXTTYPE/PRESENTATION/STRANS/MAG/ANGLE/XY/STRING/ENDEL; `TEXTTYPE` из `GdsLayerMap.datatype`; **STRANS всегда явно** даже при mirror=false/angle=0; проверить порядок записей и MAG semantics в KLayout; не обещать одинаковую physical glyph height во всех viewers, различать nominal size/font display height/cap height/actual bbox; проверить scale-once (per-scale structure + SREF, без double scaling) и orientation/mirror Cell RE Y-down ↔ GDSII Y-up; обновить `docs/gdsii-core-audit.md` (native TEXT принят, contributor markers rejected).
-- **KLayout mandatory до коммита:** все align/valign, font 0–3, mirror, angle 0/90/180/270, несколько nominal sizes, anchor, layer/TEXTTYPE, повторные/scaled/rotated/mirrored instances, text-only structures, Circle+Text в одной Cell; инспекция свойств через KLayout API/inspector; отдельный binary GDSII TEXT structure test. Не коммитить непроверенную семантику.
-- **Проверка:** доказать неизменность electrical результатов (extraction/netlist/ERC/N2N) для Text; проекты без Text — неизменность GDSII output (кроме осознанно затронутых мест зафиксировать); backend/fixture round-trip `texts`; ZIP/old projects; полный набор тестов/typecheck/build.
+- **Документ:** `docs/gate2-circle-text-proposal.md` §4 (утверждён с уточнениями); KLayout-валидация: `docs/gate2-text-klayout-validation.md`.
+- **Схема:** `LayerText`, `CellTexts`, optional `CellType.texts` отдельно от `LayerShape`/`CellLayers`; `heightUm` — nominal physical text size, единственный масштаб `umPerPx`, без `heightPx`; preview-only fallback `TEXT_PREVIEW_HEIGHT_PX = 14` при отсутствии калибровки; printable ASCII 1..512; angle/mirror/font/align/valign; дефолты `text=""`, `heightUm=10`, `angle=0`, `mirror=false`, `font=0`, `align="left"`, `valign="bottom"`.
+- **Cell RE:** hotkey `T`, Text button, выбор слоя, click-to-place, компактный `CellRETextEditor`, select/move/edit/delete, Grid & Snap, undo/redo, save/load, текущий стиль Cell RE. Copy/paste текстов — обратно совместимое расширение clipboard (`texts?`); старый payload читается; тесты same/other cell, новые id, params/layer, undo/redo. Без contributor `gdsText:`/`CommentAnnotation`.
+- **Die Viewer:** без инструмента создания/редактирования техтекста; `CellType.texts` рендерятся в placed instances с учётом position/scale/rotation/mirror, видимости слоёв, zoom/pan; text-only cell рендерится текстом, без solid block; без отдельного `DieAnnotations`-хранилища.
+- **GDSII:** `gdsWriter.ts`/`gdsExport.ts` пишут `TEXT`/`LAYER`/`TEXTTYPE`/`PRESENTATION`/`STRANS`/`MAG`/`ANGLE`/`XY`/`STRING`/`ENDEL`; `TEXTTYPE` из `GdsLayerMap.datatype`; `STRANS`/`MAG`/`ANGLE` всегда явно; порядок элементов структуры boundaries → paths → texts → references; scale-once (per-scale structures + SREF mag 1); `docs/gdsii-core-audit.md` обновлён (native TEXT принят, contributor markers rejected). Nominal size не выдается за одинаковую physical glyph height во всех viewers.
+- **KLayout (mandatory):** KLayout 0.29.0 (`pya`, API/inspector, raw binary records) — все 9 align/valign, font 0–3, mirror, angle 0/90/180/270, несколько nominal sizes, anchors, layer/TEXTTYPE, repeated/scaled/rotated/mirrored instances, text-only structures, Circle+Text в одной Cell; отдельный raw binary TEXT structure test. PASS: 32 native TEXT/32 flattened instance texts, 2 raw binary TEXT elements.
+- **Проверка:** electrical invariance (`cellTextsElectrical.test.ts`): extraction/devices/ERC/netlist идентичны с texts и без; проекты без Text — побайтово идентичный record stream GDSII (кроме timestamp tags) против `8e899f7`; backend/fixture round-trip `texts` и ZIP; headless Edge smoke Cell RE/Die Viewer/GDS Export; frontend 85 файлов/697 тестов, backend 37 файлов/313 тестов (306 pass, 7 skip), typecheck/build чисто.
 
 #### Пакет 2.9 — F040: labelSlots и рендер сетей (Completed)
 
@@ -383,14 +383,13 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 - **Проверка:** frontend 77 файлов/632 теста; backend 201 pass/1 skip; `npm run build` и fixture round-trip зелёные; поведение viewport и формат данных не менялись.
 - **Ограничения:** `hasBaseImage`, темы, токены F031 и fit-to-screen требуют отдельного решения.
 
-#### Пакет 2.12 — F025: тесты и регрессионная консолидация
+#### Пакет 2.12 — F025: тесты и регрессионная консолидация (Completed)
 
 - **Зависимости:** все пакеты Gate 2.
-- **Файлы:** `backend/package.json` (только добавление новых test-файлов в существующий список, не замена), новые/адаптированные тестовые файлы из пакетов, новый регрессионный тест совместимости на базе fixture-генератора; при необходимости `backend/src/contributorCompat.test.ts`.
-- **Метод:** включить в backend test-скрипт новые тесты `image/bmp.test.ts`, `api/overlayImages.test.ts`, `api/tiles.test.ts` и другие добавленные; frontend `vitest` обнаружит новые тесты автоматически; перенести `make-fixtures.mjs` в тест, который генерирует небольшой проект во временном каталоге (без коммита бинарных фикстур), проверяет annotations v2, комментарии, линейки, сети, ячейки, overlay, ZIP export/import round-trip и prefs. Не переносить обновлённые тесты контрибутора под image-only/layout. Зафиксировать baseline-падения отдельно.
-- **Тесты/команды:** `npm test -w frontend`; `npm test -w backend` (с очищенным `JWT_SECRET`); `npm run build`; fixture-регенерация и сверка с `fixture-manifest.json`.
-- **Критерии приёмки:** все новые тесты проходят; отсутствуют новые падения относительно baseline; build чистый; отчёт по тестам приложен.
-- **Риски:** хрупкость списка тестов в `backend/package.json`; флаки. Митигация: минимальные правки списка, изоляция временных каталогов, очистка sharp-кэша/open handles.
+- **Файлы:** `backend/package.json` (только добавление новых test-файлов в существующий список, не замена), новые/адаптированные тестовые файлы из пакетов, `backend/src/testFixtures/projectRoundTrip.test.ts` (fixture-генератор + ZIP round-trip, включая `LayerCircle` и `texts`).
+- **Метод:** backend test-скрипт расширен 5 ранее пропущенными проходящими файлами (`src/lib/compareByName.test.ts`, `src/lib/compareByName.comprehensive.test.ts`, `src/lib/normalizeNetlist.test.ts`, `src/mcp/userPrompt.test.ts`, `src/analog-extraction.test.ts`); frontend `vitest` обнаруживает новые тесты автоматически; `projectRoundTrip.test.ts` генерирует проект во временном каталоге, проверяет annotations v2, комментарии, линейки, сети, ячейки, overlay, ZIP export/import round-trip, prefs, circle и texts. Обновлённые тесты контрибутора под image-only/layout не переносились; baseline-падения не маскировались.
+- **Тесты/команды:** `npm test -w frontend` — 85 файлов/697 тестов; `npm test -w backend` (с очищенным `JWT_SECRET`) — 37 файлов/313 тестов: 306 pass, 7 skip (vips CLI, lm2937 fixture, clipper и др. предсуществующие), 0 fail; `npx tsc --noEmit -p frontend/tsconfig.json` чисто; `npm run build -w frontend`/`-w backend` чисто (только известные dynamic-import/chunk-size предупреждения); fixture-регенерация и сверка с `fixture-manifest.json` — все проверки `true`.
+- **Критерии приёмки:** все новые тесты проходят; отсутствуют новые падения относительно baseline; build чистый; отчёт по тестам приложен (`docs/gate2-final-report.md`).
 
 ### Gate 3 — производительность, кеш, транспорт, загрузка
 

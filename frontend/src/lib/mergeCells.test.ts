@@ -8,9 +8,11 @@ import {
   buildFlipCellTypeAction,
   buildMarkMatchedAction,
   buildRotateCellTypeAction,
+  flippedCellType,
   orientOf,
   orientOnDie,
   rotateView,
+  rotatedCellType,
   type Orient
 } from "./mergeCells";
 
@@ -253,6 +255,30 @@ test("a type without members has nothing to turn", () => {
   const { annotations, cellType } = fixture();
   const empty = { ...annotations, cells: [] };
   assert.equal(buildRotateCellTypeAction(empty, cellType, 90), null);
+});
+
+test("rotating and mirroring a type carries its texts onto the same die pixels", () => {
+  const base: CellType = {
+    id: "t", name: "T", cropRect: { x: 0, y: 0, width: W, height: H },
+    texts: { metal1: [
+      { id: "tx", x: 3, y: 4, text: "A", heightUm: 2, angle: 90, mirror: false, font: 0, align: "left", valign: "bottom" },
+      { id: "ty", x: 8, y: 5, text: "B", heightUm: 2, angle: 0, mirror: true, font: 3, align: "right", valign: "top" }
+    ] }
+  };
+  const cw = rotatedCellType(base, 90);
+  assert.deepEqual(cw.texts?.metal1?.[0], { ...base.texts!.metal1![0], x: H - 4, y: 3, angle: 0 });
+  assert.deepEqual(cw.texts?.metal1?.[1], { ...base.texts!.metal1![1], x: H - 5, y: 8, angle: 270 });
+  assert.deepEqual(rotatedCellType(cw, -90).texts, base.texts);
+
+  const fh = flippedCellType(base, "h");
+  assert.deepEqual(fh.texts?.metal1?.[0], { ...base.texts!.metal1![0], x: W - 3, y: 4, angle: 90, mirror: true });
+  assert.deepEqual(fh.texts?.metal1?.[1], { ...base.texts!.metal1![1], x: W - 8, y: 5, angle: 180, mirror: false });
+  assert.deepEqual(flippedCellType(fh, "h").texts, base.texts);
+
+  const fv = flippedCellType(base, "v");
+  assert.deepEqual(fv.texts?.metal1?.[0], { ...base.texts!.metal1![0], x: 3, y: H - 4, angle: 270, mirror: true });
+  assert.deepEqual(fv.texts?.metal1?.[1], { ...base.texts!.metal1![1], x: 8, y: H - 5, angle: 0, mirror: false });
+  assert.deepEqual(flippedCellType(fv, "v").texts, base.texts);
 });
 
 test("orientOnDie turns and mirrors the instance as the die shows it", () => {

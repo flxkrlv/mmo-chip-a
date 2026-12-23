@@ -16,13 +16,13 @@
 
 | Файл | Что делает | Решение |
 |---|---|---|
-| `frontend/src/lib/export/gdsWriter.ts` | TypeScript без импортов: record header с padding, big-endian `INT2`/`INT4`, `BIT_ARRAY`, ASCII, base-16 `REAL8`, даты, `HEADER`/`BGNLIB`/`LIBNAME`/`UNITS`, структуры, `BOUNDARY`, `TEXT`, финальные записи. `GdsLibrary` не знает MMO-CHIP-A. | Перенести record primitives, REAL8, библиотечный/структурный каркас и `BOUNDARY`, после проверки происхождения. Добавить `SREF`/`SNAME` и `STRANS`/`ANGLE`/`MAG` для ссылок, единый контракт единиц, проверки чисел/размеров и ссылок. Стороннее `TEXT` для задачи не требуется. |
+| `frontend/src/lib/export/gdsWriter.ts` | TypeScript без импортов: record header с padding, big-endian `INT2`/`INT4`, `BIT_ARRAY`, ASCII, base-16 `REAL8`, даты, `HEADER`/`BGNLIB`/`LIBNAME`/`UNITS`, структуры, `BOUNDARY`, `TEXT`, финальные записи. `GdsLibrary` не знает MMO-CHIP-A. | Перенести record primitives, REAL8, библиотечный/структурный каркас и `BOUNDARY`, после проверки происхождения. Добавить `SREF`/`SNAME` и `STRANS`/`ANGLE`/`MAG` для ссылок, единый контракт единиц, проверки чисел/размеров и ссылок. Стороннюю модель `TEXT` не переносить; нативный GDSII `TEXT` для `CellType.texts` согласован отдельно в G2.6 (см. ниже). |
 | `frontend/src/lib/export/gdsExport.ts` | `buildGdsFromRings` переводит px → µm → DBU, отражает Y относительно bottom, очищает кольца, собирает **одну** структуру. `buildSelectedGds` — выделенные слои RE Cell. Есть санитайзер имён и Blob download. | Адаптировать идею очистки/проверки контура и ограничения имени; выделить логическую сборку `TOP` и локальных структур. Вместо отдельного RE-экспорта использовать штатный вход Die Viewer. |
 | `frontend/src/lib/export/gdsAll.ts` | Собирает локальные `CellType.layers`, применяет orientation и преобразование `bounds` ко всем копиям, превращает их в кольца die; также собирает `analogLayers`, рёбра nets, via/trace и UI-сущности. Сегменты — прямоугольники, joins — квадраты, point via — квадрат. | Не переносить сборщик. Сохранить только идею конвертации форм через уже имеющийся `shapeToPolygon`; использовать точную семантику текущего renderer и физические типы из плана. |
 | `frontend/src/lib/export/gdsLayers.ts`, `gdsColors.ts` | Статическая нумерация `LayerType` и datatype 0, список маркеров/вспомогательных контуров, отдельная палитра и эвристики имён. `gdsAll` выделяет дополнительные свободные номера. | Использовать список физических/служебных слоёв как материал аудита. Нумерацию и палитру заменить редактируемым профилем из текущего stack/process/colors. |
 | `frontend/src/lib/export/gdsLyp.ts` | Сериализация XML и escaping имён; `<source>number/0</source>`, одинаковые fill/frame, видимость всегда `true`, выход в Blob. Цвет вне `#rgb/#rrggbb` фактически пропускается почти как есть. | Переиспользовать escaping и форму XML, согласовать порядок, datatype, валидные цвета и видимость с тем же snapshot Layer Map, что и GDS. Проверить через KLayout. |
 | `frontend/src/components/dieViewer/GdsExportDialog.tsx`, `frontend/src/routes/{DieViewerPage,RECellPage}.tsx` | Группы, enable, имя, цвет, порядок, номера, два скачивания; отдельный экспорт выделенных фигур в RE Cell. Нет сохранения карт, валидации калибровки и сводки иерархии. | Взять идеи таблицы и предупреждений, диалог реализовать в текущем UI. |
-| `frontend/src/lib/export/gdsText.ts`, `GdsTextPopover.tsx`, `GdsTextPreviewOverlay.tsx` | Отдельный workflow; GDS-текст кодируется в особом `LayerPoint.customName`. | Вне объёма. Не переносить frontend UI, модель меток или тесты TEXT. |
+| `frontend/src/lib/export/gdsText.ts`, `GdsTextPopover.tsx`, `GdsTextPreviewOverlay.tsx` | Отдельный workflow; GDS-текст кодируется в особом `LayerPoint.customName`. | Вне объёма. Не переносить frontend UI, модель меток или тесты TEXT. Маркеры `gdsText:` и их распознавание отклоняются и в G2.6; тексты хранятся отдельно в `CellType.texts` (`LayerText`), а не в `LayerPoint.customName`. |
 
 ## Что нужно исправить в ядре и адаптере
 
@@ -99,3 +99,21 @@
   должна включать и синтетические эталоны, и визуальное сравнение
   нескольких живых проектов, как описано в
   [техническом плане](bunnygs-neteditorlite-integration-plan.md).
+
+## G2.6 — нативный GDSII TEXT (согласовано)
+
+- Нативный GDSII `TEXT` для `CellType.texts` согласован и реализован в
+  G2.6: запись `TEXT` → `LAYER` → `TEXTTYPE` → `PRESENTATION` →
+  `STRANS` → `MAG` → `ANGLE` → `XY` → `STRING` → `ENDEL`, без
+  `DATATYPE`. `STRANS`, `MAG` и `ANGLE` пишутся всегда явно;
+  `PRESENTATION = (font << 4) | (valign << 2) | align`; `TEXTTYPE` берётся
+  из `GdsLayerMap.datatype`. Порядок элементов структуры: boundaries →
+  paths → texts → references.
+- Семантика подтверждена KLayout 0.29.0 (бинарные записи, API, иерархия):
+  `testdata/gdsii/textValidation.ts` и
+  `testdata/gdsii/check_text_klayout.py`. Проекты без `texts` дают
+  идентичный GDSII-вывод (кроме временных меток).
+- Отдельный `gdsText:`-workflow контрибьютора по-прежнему отклонён:
+  никаких `LayerPoint.customName`-маркеров, `CommentAnnotation` или
+  `GdsText*` компонентов. Тексты — только `LayerText` в `CellType.texts`,
+  и они не участвуют в extraction, netlist, ERC и N2N.

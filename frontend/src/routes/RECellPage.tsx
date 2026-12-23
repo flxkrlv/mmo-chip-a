@@ -12,6 +12,7 @@ import type {
   Cell,
   ForcedDiffusionType,
   LayerShape,
+  LayerText,
   LayerType,
   ShapeLabel
 } from "shared";
@@ -48,8 +49,21 @@ import {
   PASTE_OFFSET,
   resolveActiveCell,
   selectedShapes,
-  snapshotForClipboard
+  snapshotForClipboard,
+  snapshotTextsForClipboard
 } from "../lib/cellRE";
+import {
+  buildInsertTextsAction,
+  buildRemoveTextsAction,
+  buildUpsertTextAction,
+  textBounds,
+  textHeightPx,
+  translateText
+} from "../lib/cellTexts";
+import {
+  CellRETextEditor,
+  type CellRETextEditorState
+} from "../components/cellRE/CellRETextEditor";
 import {
   buildFlipShapesAction,
   buildInsertShapesAction,
@@ -180,6 +194,7 @@ function RE({ dieId }: { dieId: string }) {
   const activeTool = useCellREStore((s) => s.activeTool);
   const activeLayer = useCellREStore((s) => s.activeLayer);
   const selectedShapeIds = useCellREStore((s) => s.selectedShapeIds);
+  const selectedTextIds = useCellREStore((s) => s.selectedTextIds);
   const clipboard = useCellREStore((s) => s.clipboard);
   const canvasTab = useCellREStore((s) => s.canvasTab);
   const activeDomainId = useCellREStore((s) => s.activeDomainId);
@@ -188,6 +203,7 @@ function RE({ dieId }: { dieId: string }) {
   const setActiveTool = useCellREStore((s) => s.setActiveTool);
   const setActiveLayer = useCellREStore((s) => s.setActiveLayer);
   const setSelectedShapeIds = useCellREStore((s) => s.setSelectedShapeIds);
+  const setSelectedTextIds = useCellREStore((s) => s.setSelectedTextIds);
   const setClipboard = useCellREStore((s) => s.setClipboard);
   const setCanvasTab = useCellREStore((s) => s.setCanvasTab);
 
@@ -203,6 +219,7 @@ function RE({ dieId }: { dieId: string }) {
   const [menu, setMenu] = useState<ReContextMenuState | null>(null);
   const [typeMenu, setTypeMenu] = useState<CellTypeContextMenuState | null>(null);
   const [shapeMenu, setShapeMenu] = useState<ShapeContextMenuState | null>(null);
+  const [textEditor, setTextEditor] = useState<CellRETextEditorState | null>(null);
   // What the canvas cursor is currently over. Page-local because two
   // consumers want it (status bar + right-panel row highlight) and both
   // are in this subtree.
@@ -224,7 +241,15 @@ function RE({ dieId }: { dieId: string }) {
   // selection from a previous session would just confuse on return.
   useEffect(() => {
     setSelectedShapeIds(new Set());
-  }, [canvasTab, setSelectedShapeIds]);
+    setSelectedTextIds(new Set());
+    setTextEditor(null);
+  }, [canvasTab, setSelectedShapeIds, setSelectedTextIds]);
+
+  // A cell-type switch drops any open popover; its draft belongs to the
+  // previous type.
+  useEffect(() => {
+    setTextEditor(null);
+  }, [activeCellTypeId]);
 
   // Hover entity references net / transistor / domain ids that don't
   // outlive the current cell type — drop it when the active type changes
@@ -529,14 +554,25 @@ function RE({ dieId }: { dieId: string }) {
   // Shared by every tab of the app (see `state/cellRE`), so shapes copied in
   // one tab paste into any cell type of any die open in another.
   const doCopy = useCallback(() => {
-    if (!cellType || selectedShapeIds.size === 0) return;
+    if (!cellType || (selectedShapeIds.size === 0 && selectedTextIds.size === 0)) return;
     const items = snapshotForClipboard(cellType, selectedShapeIds);
-    if (items.length > 0) setClipboard({ dieId, cellTypeId: cellType.id, items });
-  }, [dieId, cellType, selectedShapeIds, setClipboard]);
+    const texts = snapshotTextsForClipboard(cellType, selectedTextIds);
+    if (items.length === 0 && texts.length === 0) return;
+    const payload: {
+      dieId: string;
+      cellTypeId: string;
+      items: typeof items;
+      texts?: typeof texts;
+    } = { dieId, cellTypeId: cellType.id, items };
+    if (texts.length > 0) payload.texts = texts;
+    setClipboard(payload);
+  }, [dieId, cellType, selectedShapeIds, selectedTextIds, setClipboard]);
 
   const doPaste = useCallback(() => {
     if (!cellType || !clipboard) return;
-    const items = clipboard.items;
+    const items = clipboard.items ?? [];
+    const clipTexts = clipboard.texts ?? [];
+    if (items.length === 0 && clipTexts.length === 0) return;
     // Default to pasting all into the active layer if it's a sensible target
     // (i.e. the active layer matches the source layer of every item), else
     // each item lands back in its original layer. Either way new ids. Back
@@ -546,7 +582,10 @@ function RE({ dieId }: { dieId: string }) {
     const offset =
       clipboard.dieId === dieId && clipboard.cellTypeId === cellType.id ? PASTE_OFFSET : 0;
     const uniformLayer =
-      items.every((c) => c.layer === activeLayer) ? activeLayer : null;
+      items.every((c) => c.layer === activeLayer) &&
+      clipTexts.every((c) => c.layer === activeLayer)
+        ? activeLayer
+        : null;
     // Anchor at the cursor (die-viewer behaviour): translate so the clipboard's
     // top-left lands under the pointer. Fall back to the offset above when the
     // cursor is unknown (e.g. pasting from the context menu).
@@ -561,37 +600,67 @@ function RE({ dieId }: { dieId: string }) {
         if (b.x < minX) minX = b.x;
         if (b.y < minY) minY = b.y;
       }
+      for (const item of clipTexts) {
+        const h = textHeightPx(item.text.heightUm ?? 10, annotations?.umPerPx);
+        const b = textBounds(item.text, h);
+        if (b.x < minX) minX = b.x;
+        if (b.y < minY) minY = b.y;
+      }
       if (Number.isFinite(minX) && Number.isFinite(minY)) {
         dx = Math.round(cursor.x) - minX;
         dy = Math.round(cursor.y) - minY;
       }
     }
-    // Group by destination layer.
+    // Group shapes and texts by destination layer.
     const byLayer = new Map<LayerType, LayerShape[]>();
     for (const item of items) {
       const layer = uniformLayer ?? item.layer;
       const shape = translateShape(item.shape, dx, dy);
-      let arr = byLayer.get(layer);
-      if (!arr) {
-        arr = [];
-        byLayer.set(layer, arr);
-      }
+      const arr = byLayer.get(layer) ?? [];
       arr.push(shape);
+      byLayer.set(layer, arr);
+    }
+    const textsByLayer = new Map<LayerType, LayerText[]>();
+    for (const item of clipTexts) {
+      const layer = uniformLayer ?? item.layer;
+      const text = translateText(item.text, dx, dy);
+      const arr = textsByLayer.get(layer) ?? [];
+      arr.push(text);
+      textsByLayer.set(layer, arr);
     }
     // Sequential inserts so each upsert sees the previous edit's CellType.
     let working = cellType;
     const newKeys = new Set<string>();
-    const actions = [];
+    const newTextKeys = new Set<string>();
+    const actions: AnnotationAction[] = [];
     for (const [layer, shapes] of byLayer) {
       const { action, insertedIds } = buildInsertShapesAction(working, layer, shapes);
       if (action.kind === "upsertCellType") working = action.cellType;
       actions.push(action);
       for (const id of insertedIds) newKeys.add(`${layer}:${id}`);
     }
+    for (const [layer, texts] of textsByLayer) {
+      const inserted = buildInsertTextsAction(working, layer, texts);
+      if (!inserted) continue;
+      const { action, insertedIds } = inserted;
+      if (action.kind === "upsertCellType") working = action.cellType;
+      actions.push(action);
+      for (const id of insertedIds) newTextKeys.add(`${layer}:${id}`);
+    }
     if (actions.length === 1) void dispatcher.dispatch(actions[0]);
-    else void dispatcher.dispatch({ kind: "batch", actions });
+    else if (actions.length > 1) void dispatcher.dispatch({ kind: "batch", actions });
     setSelectedShapeIds(newKeys);
-  }, [dieId, cellType, clipboard, activeLayer, dispatcher, setSelectedShapeIds]);
+    setSelectedTextIds(newTextKeys);
+  }, [
+    dieId,
+    cellType,
+    clipboard,
+    activeLayer,
+    annotations?.umPerPx,
+    dispatcher,
+    setSelectedShapeIds,
+    setSelectedTextIds
+  ]);
 
   // ── Shape-menu action handlers ────────────────────────────────────
   //
@@ -604,9 +673,10 @@ function RE({ dieId }: { dieId: string }) {
    *  PASTE_OFFSET, same layer, fresh ids) and switch the selection to the
    *  copies — same behaviour as Copy + Paste but skips the clipboard. */
   const doDuplicate = useCallback(() => {
-    if (!cellType || selectedShapeIds.size === 0) return;
+    if (!cellType || (selectedShapeIds.size === 0 && selectedTextIds.size === 0)) return;
     const snap = snapshotForClipboard(cellType, selectedShapeIds);
-    if (snap.length === 0) return;
+    const snapTexts = snapshotTextsForClipboard(cellType, selectedTextIds);
+    if (snap.length === 0 && snapTexts.length === 0) return;
     const byLayer = new Map<LayerType, LayerShape[]>();
     for (const item of snap) {
       const shape = translateShape(item.shape, PASTE_OFFSET, PASTE_OFFSET);
@@ -614,33 +684,104 @@ function RE({ dieId }: { dieId: string }) {
       arr.push(shape);
       byLayer.set(item.layer, arr);
     }
+    const textsByLayer = new Map<LayerType, LayerText[]>();
+    for (const item of snapTexts) {
+      const text = translateText(item.text, PASTE_OFFSET, PASTE_OFFSET);
+      const arr = textsByLayer.get(item.layer) ?? [];
+      arr.push(text);
+      textsByLayer.set(item.layer, arr);
+    }
     let working = cellType;
     const newKeys = new Set<string>();
-    const actions = [];
+    const newTextKeys = new Set<string>();
+    const actions: AnnotationAction[] = [];
     for (const [layer, shapes] of byLayer) {
       const { action, insertedIds } = buildInsertShapesAction(working, layer, shapes);
       if (action.kind === "upsertCellType") working = action.cellType;
       actions.push(action);
       for (const id of insertedIds) newKeys.add(shapeKey(layer, id));
     }
+    for (const [layer, texts] of textsByLayer) {
+      const inserted = buildInsertTextsAction(working, layer, texts);
+      if (!inserted) continue;
+      const { action, insertedIds } = inserted;
+      if (action.kind === "upsertCellType") working = action.cellType;
+      actions.push(action);
+      for (const id of insertedIds) newTextKeys.add(shapeKey(layer, id));
+    }
     if (actions.length === 1) void dispatcher.dispatch(actions[0]);
-    else void dispatcher.dispatch({ kind: "batch", actions });
+    else if (actions.length > 1) void dispatcher.dispatch({ kind: "batch", actions });
     setSelectedShapeIds(newKeys);
-  }, [cellType, selectedShapeIds, dispatcher, setSelectedShapeIds]);
+    setSelectedTextIds(newTextKeys);
+  }, [
+    cellType,
+    selectedShapeIds,
+    selectedTextIds,
+    dispatcher,
+    setSelectedShapeIds,
+    setSelectedTextIds
+  ]);
 
   /** Delete the current selection. Mirrors the Delete/Backspace path the
    *  canvas already handles, just driven from the menu. */
   const doDelete = useCallback(() => {
-    if (!cellType || selectedShapeIds.size === 0) return;
+    if (!cellType || (selectedShapeIds.size === 0 && selectedTextIds.size === 0)) return;
     const removals: Array<{ layer: LayerType; id: string }> = [];
     for (const k of selectedShapeIds) {
       const p = parseShapeKey(k);
       if (p) removals.push(p);
     }
-    const action = buildRemoveShapesAction(cellType, removals);
-    if (action) void dispatcher.dispatch(action);
+    const textRemovals: Array<{ layer: LayerType; id: string }> = [];
+    for (const k of selectedTextIds) {
+      const p = parseShapeKey(k);
+      if (p) textRemovals.push(p);
+    }
+    const actions: AnnotationAction[] = [];
+    let working = cellType;
+    const shapeAction = buildRemoveShapesAction(working, removals);
+    if (shapeAction) {
+      actions.push(shapeAction);
+      if (shapeAction.kind === "upsertCellType") working = shapeAction.cellType;
+    }
+    const textAction = buildRemoveTextsAction(working, textRemovals);
+    if (textAction) actions.push(textAction);
+    if (actions.length === 1) void dispatcher.dispatch(actions[0]);
+    else if (actions.length > 1) void dispatcher.dispatch({ kind: "batch", actions });
     setSelectedShapeIds(new Set());
-  }, [cellType, selectedShapeIds, dispatcher, setSelectedShapeIds]);
+    setSelectedTextIds(new Set());
+  }, [
+    cellType,
+    selectedShapeIds,
+    selectedTextIds,
+    dispatcher,
+    setSelectedShapeIds,
+    setSelectedTextIds
+  ]);
+
+  // Text editor popover commit paths. A new draft is inserted only on Save;
+  // Cancel leaves the cell type untouched.
+  const saveText = useCallback(
+    (layer: LayerType, text: LayerText) => {
+      if (!cellType) return;
+      const action = buildUpsertTextAction(cellType, layer, text);
+      if (action) void dispatcher.dispatch(action);
+      setSelectedShapeIds(new Set());
+      setSelectedTextIds(new Set([shapeKey(layer, text.id)]));
+      setTextEditor(null);
+    },
+    [cellType, dispatcher, setSelectedShapeIds, setSelectedTextIds]
+  );
+
+  const deleteText = useCallback(
+    (layer: LayerType, id: string) => {
+      if (!cellType) return;
+      const action = buildRemoveTextsAction(cellType, [{ layer, id }]);
+      if (action) void dispatcher.dispatch(action);
+      setSelectedTextIds(new Set());
+      setTextEditor(null);
+    },
+    [cellType, dispatcher, setSelectedTextIds]
+  );
 
   /** Set / clear `label` on every selected shape compatible with the menu's
    *  category. Only the METAL label group goes through here now — diffusion
@@ -1036,6 +1177,7 @@ function RE({ dieId }: { dieId: string }) {
                 layerHidden={layerHidden}
                 layerSelectable={layerSelectable}
                 selectedShapeIds={selectedShapeIds}
+                selectedTextIds={selectedTextIds}
                 hoveredShapeIds={imageHoverKeys}
                 // Dim only when the hover came from outside the canvas
                 // (right panel or schematic). The image-canvas cursor's
@@ -1045,6 +1187,16 @@ function RE({ dieId }: { dieId: string }) {
                 // is constantly flickering.
                 dimNonHovered={hoveredEntity != null}
                 onSelect={setSelectedShapeIds}
+                onSelectTexts={setSelectedTextIds}
+                onEditText={(target, clientX, clientY) =>
+                  setTextEditor({
+                    layer: target.layer,
+                    text: target.text,
+                    isNew: target.isNew,
+                    clientX,
+                    clientY
+                  })
+                }
                 dispatch={(action) => void dispatcher.dispatch(action)}
                 polyDraft={poly.points}
                 onPolyAddVertex={poly.addPoint}
@@ -1215,8 +1367,8 @@ function RE({ dieId }: { dieId: string }) {
           cellType ? `cell ${cellType.name}` : "no cell type",
           `tool: ${activeTool}`,
           hoverStatus ??
-            (selectedShapeIds.size > 0
-              ? `${selectedShapeIds.size} selected`
+            (selectedShapeIds.size + selectedTextIds.size > 0
+              ? `${selectedShapeIds.size + selectedTextIds.size} selected`
               : "—")
         ]}
       />
@@ -1307,6 +1459,14 @@ function RE({ dieId }: { dieId: string }) {
           />
         );
       })()}
+      {textEditor && cellType && (
+        <CellRETextEditor
+          state={textEditor}
+          onSave={saveText}
+          onCancel={() => setTextEditor(null)}
+          onDelete={deleteText}
+        />
+      )}
       <ShortcutsPanel open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </AppShell>
   );

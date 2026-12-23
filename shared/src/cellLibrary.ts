@@ -1,9 +1,11 @@
 import type {
   AnnotationRect,
   CellLayers,
+  CellTexts,
   CellType,
   DieSummary,
   LayerShape,
+  LayerText,
   LayerType
 } from "./types.js";
 
@@ -76,11 +78,26 @@ export function scaleLayers(layers: CellLayers, k: number): CellLayers {
   return out;
 }
 
+/** A layer text resized by `k` about the cell's origin: anchor and nominal
+ *  physical height scale together. Same id / parameters. */
+export function scaleText(t: LayerText, k: number): LayerText {
+  return { ...t, x: tidy(t.x * k), y: tidy(t.y * k), heightUm: tidy(t.heightUm * k) };
+}
+
+export function scaleTexts(texts: CellTexts, k: number): CellTexts {
+  const out: CellTexts = {};
+  for (const [layer, list] of Object.entries(texts) as Array<[LayerType, LayerText[] | undefined]>) {
+    if (list) out[layer] = list.map((t) => scaleText(t, k));
+  }
+  return out;
+}
+
 /** A cell type as it sits on a die whose pixels are `k` times the owner's:
- *  box and layer shapes scaled together. The same object when `k` is 1. */
+ *  box, layer shapes and texts scaled together. The same object when `k` is 1. */
 export function scaleCellType(ct: CellType, k: number): CellType {
   if (k === 1) return ct;
   const out: CellType = { ...ct, cropRect: scaleRect(ct.cropRect, k) };
   if (ct.layers) out.layers = scaleLayers(ct.layers, k);
+  if (ct.texts) out.texts = scaleTexts(ct.texts, k);
   return out;
 }

@@ -119,7 +119,8 @@ const TOOL_GROUPS: ToolGroup[] = [
       { kind: "polygon", icon: Ic.viaPolygon, label: "Draw layer polygon" },
       { kind: "circle", icon: Ic.cellCircle, label: "Draw layer circle" },
       { kind: "point", icon: Ic.viaPoint, label: "Place via/contact point" },
-      { kind: "polyline", icon: Ic.wire, label: "Draw polyline (resistor)" }
+      { kind: "polyline", icon: Ic.wire, label: "Draw polyline (resistor)" },
+      { kind: "text", icon: Ic.cellText, label: "Place text annotation" }
     ]
   }
 ];
@@ -379,6 +380,22 @@ export function CellREToolbar({
               }}
             />
           </div>
+        </>
+      )}
+      {activeTool === "text" && (
+        <>
+          <BigToolDivider />
+          <LayerChips
+            options={TOOL_LAYERS.text}
+            value={isInList(activeLayer, TOOL_LAYERS.text) ? activeLayer : TOOL_LAYERS.text[0]}
+            onChange={setActiveLayer}
+          />
+          <span
+            className="m"
+            style={{ fontSize: 10.5, color: "var(--ink3)", fontStyle: "italic" }}
+          >
+            click to place text; double-click a text to edit
+          </span>
         </>
       )}
       {activeTool === "point" && (

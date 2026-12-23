@@ -3,9 +3,10 @@ import type {
   CellType,
   DieAnnotations,
   LayerShape,
+  LayerText,
   LayerType
 } from "shared";
-import { parseShapeKey, type CellREClipboardItem } from "../state/cellRE";
+import { parseShapeKey, type CellREClipboardItem, type CellREClipboardText } from "../state/cellRE";
 
 /**
  * Cells-RE-page-specific glue. Generic LayerShape geometry / mutation / action
@@ -58,6 +59,21 @@ export function selectedShapes(
   return out;
 }
 
+/** The selected texts (keyed `${layer}:${id}`) as they stand in the cell type;
+ *  stale keys are skipped. */
+export function selectedTexts(
+  cellType: CellType,
+  selectedKeys: Iterable<string>
+): Array<{ layer: LayerType; text: LayerText }> {
+  const out: Array<{ layer: LayerType; text: LayerText }> = [];
+  for (const key of selectedKeys) {
+    const p = parseShapeKey(key);
+    const text = p ? cellType.texts?.[p.layer]?.find((t) => t.id === p.id) : undefined;
+    if (p && text) out.push({ layer: p.layer, text });
+  }
+  return out;
+}
+
 // ── Clipboard ────────────────────────────────────────────────────────
 
 /** Pixel offset applied to pasted shapes so a duplicate doesn't sit on top
@@ -81,6 +97,25 @@ export function snapshotForClipboard(
     for (const s of shapes) {
       if (selectedKeys.has(`${layer}:${s.id}`)) {
         out.push({ layer, shape: structuredClone(s) });
+      }
+    }
+  }
+  return out;
+}
+
+/** Deep-cloned snapshot of the selected texts for the clipboard. */
+export function snapshotTextsForClipboard(
+  cellType: CellType,
+  selectedKeys: Set<string>
+): CellREClipboardText[] {
+  const out: CellREClipboardText[] = [];
+  for (const [layer, texts] of Object.entries(cellType.texts ?? {}) as Array<
+    [LayerType, LayerText[] | undefined]
+  >) {
+    if (!texts) continue;
+    for (const t of texts) {
+      if (selectedKeys.has(`${layer}:${t.id}`)) {
+        out.push({ layer, text: structuredClone(t) });
       }
     }
   }

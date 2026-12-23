@@ -20,6 +20,7 @@ import {
 import type { AnnotationLayer, Annotation } from "../layers/AnnotationLayer";
 import { buildNetAnnotation, type NetLabelStyle } from "./nets";
 import { drawCellLayers } from "./shapes";
+import { drawCellTexts } from "./texts";
 import {
   CELL_COLOR,
   CELL_FILL_ALPHA,
@@ -138,6 +139,12 @@ export interface PopulateOptions {
   /** The die's library scale (pixels per library unit) — the default a
    *  cell is drawn at. A cell with its own `scale` deviates from it. */
   dieScale?: number;
+  /** Physical micrometres per source pixel. Cell texts are sized from this
+   *  (nominal `heightUm / umPerPx`); absent falls back to the preview size. */
+  umPerPx?: () => number | undefined;
+  /** Live per-layer visibility for cell text annotations (same keys as the
+   *  Cells-RE layer prefs). Absent means every layer is visible. */
+  cellLayerHidden?: () => Record<string, boolean>;
 }
 
 /**
@@ -171,12 +178,17 @@ export function populateAnnotationLayer(
   const cellTypeMap = new Map(annotations.cellTypes.map((ct) => [ct.id, ct]));
 
   const getIsTypeSelected = options.isTypeSelected;
+  const getUmPerPx = options.umPerPx ?? (() => annotations.umPerPx);
+  const getLayerHidden = options.cellLayerHidden ?? (() => ({}));
 
   for (const cell of annotations.cells) {
     const ct = cellTypeMap.get(cell.cellTypeId);
     if (!ct) continue;
     layer.add(
-      buildCellAnnotation(cell, ct, getCellColor, getCellShowShapes, getIsTypeSelected, options.dieScale)
+      buildCellAnnotation(
+        cell, ct, getCellColor, getCellShowShapes, getIsTypeSelected, options.dieScale,
+        getUmPerPx, getLayerHidden
+      )
     );
   }
 
@@ -239,7 +251,9 @@ export function buildCellAnnotation(
   getColor: () => string,
   getShowShapes: () => boolean,
   isTypeSelected?: (cellId: string) => boolean,
-  dieScale?: number
+  dieScale?: number,
+  getUmPerPx: () => number | undefined = () => undefined,
+  getLayerHidden: () => Record<string, boolean> = () => ({})
 ): Annotation {
   // The instance may be drawn at its own scale (see `cellInstanceScale`):
   // the box and the layers grow with it.
@@ -253,9 +267,12 @@ export function buildCellAnnotation(
   // The layers keep the type's own units; the canvas transform below
   // scales them with the instance.
   const layers = cellType.layers ?? {};
-  // A cell with no inner layer shapes has nothing to draw at high zoom — keep
-  // the solid block fill at every zoom so it stays visible.
-  const hasShapes = Object.values(layers).some((s) => s != null && s.length > 0);
+  const texts = cellType.texts;
+  // A cell with no inner layer shapes or texts has nothing to draw at high
+  // zoom — keep the solid block fill at every zoom so it stays visible.
+  // A text-only cell renders its text instead of falling back to the block.
+  const hasTexts = Object.values(texts ?? {}).some((t) => Array.isArray(t) && t.length > 0);
+  const hasShapes = hasTexts || Object.values(layers).some((s) => s != null && s.length > 0);
 
   return {
     id: `cell:${cell.id}`,
@@ -292,6 +309,16 @@ export function buildCellAnnotation(
         // strokes add noise without disambiguating anything (the cell box
         // itself carries the outline).
         drawCellLayers(ctx, layers, bounds, { outline: false });
+        // Text annotations live in the same canonical local frame, so the
+        // instance translate/rotate/mirror/scale above applies to them too.
+        if (hasTexts) {
+          const hidden = getLayerHidden();
+          drawCellTexts(ctx, texts, bounds, {
+            isHidden: (layer) => hidden[layer] === true,
+            umPerPx: getUmPerPx,
+            outline: false
+          });
+        }
         ctx.restore();
       } else {
         // Solid block so placement structure stays legible (when zoomed out,

@@ -400,11 +400,31 @@ export type LayerShape = LayerRect | LayerLine | LayerPoint | LayerCircle | Laye
 
 export type CellLayers = Partial<Record<LayerType, LayerShape[]>>;
 
+export type LayerTextAlign = "left" | "center" | "right";
+export type LayerTextVAlign = "top" | "middle" | "bottom";
+export type LayerTextFont = 0 | 1 | 2 | 3;
+
+export interface LayerText {
+  id: string;
+  x: number;
+  y: number;
+  text: string;
+  heightUm: number;
+  angle: 0 | 90 | 180 | 270;
+  mirror?: boolean;
+  font?: LayerTextFont;
+  align?: LayerTextAlign;
+  valign?: LayerTextVAlign;
+}
+
+export type CellTexts = Partial<Record<LayerType, LayerText[]>>;
+
 export interface CellType {
   id: string;
   name: string;
   cropRect: AnnotationRect;
   layers?: CellLayers;
+  texts?: CellTexts;
   /** True once promoted to a real, human-confirmed type via the merge-cells
    *  tool. Absent/false ⇒ an auto-created singleton placeholder (a cell that
    *  has only been labelled, not yet classified) - grouped under "Unmatched". */

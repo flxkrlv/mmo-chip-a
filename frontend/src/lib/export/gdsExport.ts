@@ -1,23 +1,25 @@
 import RBush from "rbush";
 import {
-  PROCESS_LAYERS, type Cell, type CellLayers, type CellType, type DieAnnotations,
-  type LayerShape, type LayerType, type MetalStack
+  PROCESS_LAYERS, type Cell, type CellLayers, type CellTexts, type CellType,
+  type DieAnnotations, type LayerShape, type LayerText, type LayerType, type MetalStack
 } from "shared";
 import { cellInstanceScale } from "../cellFootprint";
 import { applyOrientation, type Point } from "../geometry";
 import { shapeToPolygon } from "../extraction/common";
+import { resolveLayerText, validateLayerText } from "../cellTexts";
 import { COLOR_LAYER } from "../../renderer/annotations/style";
 import { isGdsColor, resolveGdsLayerMap, type GdsLayerMap, type GdsSourceLayer } from "./gdsLayerMap";
 import { writeLyp } from "./gdsLyp";
 import {
   GDS_MAX_XY_POINTS, isGdsCoordinate, writeGds, type GdsBoundary, type GdsLibrary,
-  type GdsPath, type GdsPoint, type GdsReference, type GdsStructure
+  type GdsPath, type GdsPoint, type GdsReference, type GdsStructure, type GdsText
 } from "./gdsWriter";
 
 type PhysicalObject =
   | { kind: "shape"; source: string; shape: LayerShape }
   | { kind: "wire"; source: string; from: Point; to: Point }
-  | { kind: "via"; source: string; point: Point };
+  | { kind: "via"; source: string; point: Point }
+  | { kind: "text"; source: string; text: LayerText };
 
 interface CellDefinition {
   type: CellType;
@@ -84,6 +86,36 @@ export function collectGdsGeometry(
 
   const errors: string[] = [];
   const warnings: string[] = [];
+  const addTexts = (objects: PhysicalObject[], texts: CellTexts | undefined) => {
+    const seen = new Set<string>();
+    for (const [source, list] of Object.entries(texts ?? {})) {
+      if (list === undefined) continue;
+      if (!Array.isArray(list)) {
+        errors.push(`Cell text layer ${source} must be a list`);
+        continue;
+      }
+      for (const text of list) {
+        const issue = validateLayerText(text);
+        if (issue) {
+          const id = text && typeof text === "object" && typeof (text as { id?: unknown }).id === "string"
+            ? (text as { id: string }).id
+            : "?";
+          errors.push(`Cell text ${id} on ${source}: ${issue}`);
+          continue;
+        }
+        if (seen.has(text.id)) {
+          errors.push(`Duplicate cell text id ${text.id}`);
+          continue;
+        }
+        seen.add(text.id);
+        if (MARKERS.has(source)) {
+          markerCount++;
+          continue;
+        }
+        add(objects, { kind: "text", source, text });
+      }
+    }
+  };
   const top: PhysicalObject[] = [];
   addShapes(top, annotations.analogLayers);
   for (const net of annotations.nets) {
@@ -129,16 +161,17 @@ export function collectGdsGeometry(
     }
     const objects: PhysicalObject[] = [];
     addShapes(objects, type.layers);
+    addTexts(objects, type.texts);
     definitions.set(type.id, { type, objects });
   }
   for (const id of used) {
     if (!definitions.has(id)) errors.push(`Cell definition ${id} is not available`);
   }
   const empty = [...definitions.values()].filter((entry) => !entry.objects.length).length;
-  if (empty) warnings.push(`${empty} placed cell types have no physical layer shapes. Their references will be preserved.`);
+  if (empty) warnings.push(`${empty} placed cell types have no physical layer shapes or texts. Their references will be preserved.`);
   const templates = annotations.cellTypes.length - definitions.size;
   if (templates > 0) warnings.push(`${templates} unplaced cell types are omitted.`);
-  if (markerCount) warnings.push(`${markerCount} marker, hitbox or device-box shapes are omitted.`);
+  if (markerCount) warnings.push(`${markerCount} marker, hitbox or device-box shapes or texts are omitted.`);
   if (annotations.pins?.length) warnings.push(`${annotations.pins.length} I/O points have no physical pad outline and are omitted.`);
   if (discarded) warnings.push(`${discarded} unsupported annotations or broken wire references are omitted.`);
   return { sources: [...sources.values()], top, definitions, cells: annotations.cells, warnings, errors };
@@ -278,7 +311,7 @@ interface DbuBounds {
   maxY: number;
 }
 
-function structureBounds(structure: GdsStructure): DbuBounds | null {
+function structureBounds(structure: GdsStructure, dbuUm: number): DbuBounds | null {
   const r = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
   const include = (points: GdsPoint[], padding = 0) => {
     for (const point of points) {
@@ -290,6 +323,12 @@ function structureBounds(structure: GdsStructure): DbuBounds | null {
   };
   for (const boundary of structure.boundaries) include(boundary.points);
   for (const path of structure.paths ?? []) include(path.points, path.width / 2);
+  for (const text of structure.texts ?? []) {
+    // Text height is stored in user units (µm) while coordinates are DBU;
+    // pad the anchor in both axes so rotated/mirrored anchors stay in range.
+    const pad = Math.max(1, Math.ceil(text.height / dbuUm));
+    include([{ x: text.x, y: text.y }], pad);
+  }
   return r.minX === Infinity ? null : r;
 }
 
@@ -339,10 +378,31 @@ export function buildGdsExport(geometry: GdsGeometry, options: GdsExportOptions)
   ) => {
     const boundaries: GdsBoundary[] = [];
     const paths: GdsPath[] = [];
+    const texts: GdsText[] = [];
     for (const object of objects) {
       const target = mapped.get(object.source);
       if (!target) continue;
       const { layer, datatype } = target;
+      if (object.kind === "text") {
+        const resolved = resolveLayerText(object.text);
+        const anchor = convert({ x: resolved.x, y: resolved.y });
+        texts.push({
+          layer,
+          datatype,
+          x: anchor.x,
+          y: anchor.y,
+          text: resolved.text,
+          // Cell structures already carry the instance scale, so the nominal
+          // height scales with the geometry and the SREF stays at mag 1.
+          height: resolved.heightUm * scale,
+          angle: resolved.angle,
+          mirror: resolved.mirror,
+          font: resolved.font,
+          align: resolved.align,
+          valign: resolved.valign
+        });
+        continue;
+      }
       if (object.kind === "wire") {
         if (!positive(options.wireWidthUm)) throw new Error("Specify a positive physical width for annotated wires");
         const from = convert(object.from);
@@ -399,13 +459,13 @@ export function buildGdsExport(geometry: GdsGeometry, options: GdsExportOptions)
         else skipped++;
       }
     }
-    return { boundaries, paths };
+    return { boundaries, paths, texts };
   };
 
   const top: GdsStructure & { references: GdsReference[] } = {
     name: "TOP", ...buildShapes(geometry.top, topPoint, 1, topDbuFloat), references: []
   };
-  validateExtent(structureBounds(top));
+  validateExtent(structureBounds(top, options.dbuUm));
   const names = new Set([top.name]);
   const structures: GdsStructure[] = [top];
   const variants = new Map<string, Map<number, { name: string; bounds: DbuBounds | null }>>();
@@ -430,7 +490,7 @@ export function buildGdsExport(geometry: GdsGeometry, options: GdsExportOptions)
         )
       };
       structures.push(structure);
-      const bounds = structureBounds(structure);
+      const bounds = structureBounds(structure, options.dbuUm);
       validateExtent(bounds);
       variant = { name, bounds };
       byScale.set(scale, variant);
@@ -454,7 +514,8 @@ export function buildGdsExport(geometry: GdsGeometry, options: GdsExportOptions)
   const library: GdsLibrary = { name: "MMOCHIP", dbuUm: options.dbuUm, structures };
   const boundaries = structures.reduce((sum, s) => sum + s.boundaries.length, 0);
   const paths = structures.reduce((sum, s) => sum + (s.paths?.length ?? 0), 0);
-  if (boundaries + paths === 0) throw new Error("No mapped physical geometry remains to export");
+  const texts = structures.reduce((sum, s) => sum + (s.texts?.length ?? 0), 0);
+  if (boundaries + paths + texts === 0) throw new Error("No mapped physical geometry remains to export");
   const warnings = [...geometry.warnings];
   if (cappedCircles) {
     warnings.push(`${cappedCircles} circle(s) were capped at the GDSII vertex limit; increase the database unit for finer approximation.`);
@@ -462,7 +523,7 @@ export function buildGdsExport(geometry: GdsGeometry, options: GdsExportOptions)
   if (skipped) warnings.push(`${skipped} degenerate or self-intersecting shapes were omitted.`);
   return {
     library, layers: rows,
-    counts: { structures: structures.length, references: top.references.length, boundaries, paths },
+    counts: { structures: structures.length, references: top.references.length, boundaries, paths, texts },
     warnings
   };
 }

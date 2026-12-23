@@ -101,6 +101,13 @@ export const Ic = {
       <rect x="2.6" y="11" width="2.4" height="2.4" fill="currentColor" stroke="none" />
     </>
   ),
+  cellText: Icon(
+    <>
+      <path d="M3 4.2h10" />
+      <path d="M8 4.2v7.6" />
+      <path d="M5.6 11.8h4.8" />
+    </>
+  ),
   cellCircle: Icon(
     <>
       <circle cx="8" cy="8" r="5" />

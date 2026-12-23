@@ -1,4 +1,4 @@
-import type { Cell, CellLayers, CellType, DieAnnotations, LayerShape } from "shared";
+import type { Cell, CellLayers, CellTexts, CellType, DieAnnotations, LayerShape, LayerText, LayerType } from "shared";
 import type { AnnotationAction } from "../../api/actions";
 import { applyOrientation, type Point, type Rect } from "../../lib/geometry";
 import { boundsForWorldRect, cellWorldRect, withBounds } from "../../lib/cellFootprint";
@@ -115,6 +115,15 @@ function shiftLayers(layers: CellLayers | undefined, dx: number, dy: number) {
   return out;
 }
 
+function shiftTexts(texts: CellTexts | undefined, dx: number, dy: number): CellTexts | undefined {
+  if (!texts || (dx === 0 && dy === 0)) return texts;
+  const out: CellTexts = {};
+  for (const [k, list] of Object.entries(texts) as [LayerType, LayerText[] | undefined][]) {
+    if (list) out[k] = list.map((t) => ({ ...t, x: t.x + dx, y: t.y + dy }));
+  }
+  return Object.keys(out).length === 0 ? undefined : out;
+}
+
 /**
  * Resize `cell`'s whole type by dragging its die-space `side` so that edge
  * lands at die coordinate `edgePos` (x for left/right, y for top/bottom).
@@ -164,6 +173,9 @@ export function resizeCellType(
     cropRect: { ...cellType.cropRect, width: nw, height: nh },
     layers: shiftLayers(cellType.layers, g.left, g.top)
   };
+  const shiftedTexts = shiftTexts(cellType.texts, g.left, g.top);
+  if (shiftedTexts === undefined) delete nextType.texts;
+  else nextType.texts = shiftedTexts;
 
   // Content world pos is origin + c + M(p - c) with c the type-box centre.
   // Layers shift by t = (left, top) and c by Δc, so keeping it fixed needs

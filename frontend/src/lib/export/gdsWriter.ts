@@ -33,10 +33,25 @@ export interface GdsReference extends GdsPoint {
   magnification?: number;
 }
 
+export interface GdsText extends GdsLayer {
+  x: number;
+  y: number;
+  text: string;
+  /** Nominal physical/nominal text height in user units (µm) -> REAL8 MAG. */
+  height: number;
+  /** Physical CCW rotation in degrees. */
+  angle: number;
+  mirror: boolean;
+  font: 0 | 1 | 2 | 3;
+  align: "left" | "center" | "right";
+  valign: "top" | "middle" | "bottom";
+}
+
 export interface GdsStructure {
   name: string;
   boundaries: GdsBoundary[];
   paths?: GdsPath[];
+  texts?: GdsText[];
   references?: GdsReference[];
 }
 
@@ -50,8 +65,9 @@ export interface GdsLibrary {
 const record = {
   HEADER: 0x00, BGNLIB: 0x01, LIBNAME: 0x02, UNITS: 0x03, ENDLIB: 0x04,
   BGNSTR: 0x05, STRNAME: 0x06, ENDSTR: 0x07, BOUNDARY: 0x08, PATH: 0x09,
-  SREF: 0x0a, LAYER: 0x0d, DATATYPE: 0x0e, WIDTH: 0x0f, XY: 0x10,
-  ENDEL: 0x11, SNAME: 0x12, STRANS: 0x1a, MAG: 0x1b, ANGLE: 0x1c, PATHTYPE: 0x21
+  SREF: 0x0a, TEXT: 0x0c, LAYER: 0x0d, DATATYPE: 0x0e, WIDTH: 0x0f, XY: 0x10,
+  ENDEL: 0x11, SNAME: 0x12, TEXTTYPE: 0x16, PRESENTATION: 0x17, STRING: 0x19,
+  STRANS: 0x1a, MAG: 0x1b, ANGLE: 0x1c, PATHTYPE: 0x21
 };
 const type = { none: 0, bitArray: 1, int2: 2, int4: 3, real8: 5, ascii: 6 };
 export const GDS_MIN_DBU = -2147483648;
@@ -175,6 +191,42 @@ class StreamWriter {
   }
 }
 
+function validateText(text: GdsText): void {
+  if (!isGdsLayerNumber(text.layer) || !isGdsLayerNumber(text.datatype)) {
+    throw new Error(`Invalid GDSII layer/datatype: ${text.layer}/${text.datatype}`);
+  }
+  if (!isGdsCoordinate(text.x) || !isGdsCoordinate(text.y)) {
+    throw new Error(`GDSII text coordinate out of range: (${text.x}, ${text.y})`);
+  }
+  if (!Number.isFinite(text.height) || text.height <= 0) {
+    throw new Error("GDSII text height must be a finite number greater than 0");
+  }
+  if (!Number.isFinite(text.angle)) {
+    throw new Error("GDSII text angle must be finite");
+  }
+  if (typeof text.mirror !== "boolean") {
+    throw new Error("GDSII text mirror must be a boolean");
+  }
+  if (!(text.font === 0 || text.font === 1 || text.font === 2 || text.font === 3)) {
+    throw new Error("GDSII text font must be 0, 1, 2 or 3");
+  }
+  if (text.align !== "left" && text.align !== "center" && text.align !== "right") {
+    throw new Error(`Invalid GDSII text horizontal alignment: ${text.align}`);
+  }
+  if (text.valign !== "top" && text.valign !== "middle" && text.valign !== "bottom") {
+    throw new Error(`Invalid GDSII text vertical alignment: ${text.valign}`);
+  }
+  if (typeof text.text !== "string" || text.text.length < 1 || text.text.length > 512) {
+    throw new Error("GDSII text string must be 1..512 characters");
+  }
+  for (let i = 0; i < text.text.length; i++) {
+    const code = text.text.charCodeAt(i);
+    if (code < 0x20 || code > 0x7e) {
+      throw new Error("GDSII text string must be printable ASCII");
+    }
+  }
+}
+
 function validateStructures(lib: GdsLibrary): void {
   const validName = /^[A-Za-z0-9_?$]{1,32}$/;
   if (!validName.test(lib.name)) throw new Error(`Invalid GDSII library name: ${lib.name}`);
@@ -235,6 +287,25 @@ export function writeGds(lib: GdsLibrary): Uint8Array {
       w.int2(record.PATHTYPE, [path.endStyle]);
       w.int4(record.WIDTH, path.width);
       w.xy(path.points);
+      w.write(record.ENDEL);
+    }
+    for (const text of structure.texts ?? []) {
+      validateText(text);
+      w.write(record.TEXT);
+      // TEXT elements use LAYER + TEXTTYPE (there is no DATATYPE record).
+      w.int2(record.LAYER, [text.layer]);
+      w.int2(record.TEXTTYPE, [text.datatype]);
+      const hcode = text.align === "left" ? 0 : text.align === "center" ? 1 : 2;
+      const vcode = text.valign === "top" ? 0 : text.valign === "middle" ? 1 : 2;
+      // GDSII PRESENTATION bit numbering: horizontal bits 14-15 (low two bits),
+      // vertical bits 12-13 (<<2), font bits 10-11 (<<4).
+      const presentation = ((text.font & 3) << 4) | ((vcode & 3) << 2) | (hcode & 3);
+      w.write(record.PRESENTATION, type.bitArray, new Uint8Array([presentation >> 8, presentation & 0xff]));
+      w.write(record.STRANS, type.bitArray, new Uint8Array([text.mirror ? 0x80 : 0, 0]));
+      w.write(record.MAG, type.real8, gdsReal8(text.height));
+      w.write(record.ANGLE, type.real8, gdsReal8(text.angle));
+      w.xy([{ x: text.x, y: text.y }]);
+      w.ascii(record.STRING, text.text);
       w.write(record.ENDEL);
     }
     for (const ref of structure.references ?? []) {

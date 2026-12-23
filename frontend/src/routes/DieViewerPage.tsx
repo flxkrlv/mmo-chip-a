@@ -1278,6 +1278,8 @@ function DieViewer({ dieId }: { dieId: string }) {
       },
       cellColor: () => usePreferences.getState().cellColor,
       cellShowShapes: () => usePreferences.getState().cellShowShapes,
+      umPerPx: () => annotations.umPerPx,
+      cellLayerHidden: () => usePreferences.getState().reLayerHidden,
       // The die's library scale — the default a cell is drawn at. A cell
       // with its own `scale` deviates from it.
       dieScale: library.scale,

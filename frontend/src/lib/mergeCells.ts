@@ -7,6 +7,7 @@ import {
   type ProposalOverride
 } from "./cellDetection";
 import { mapLayerPoints, mirrorAbout, rotateLayers } from "./cellLayers";
+import type { CellTexts, LayerText, LayerType } from "shared";
 import { uuid } from "./uuid";
 import { withBounds } from "./cellFootprint";
 
@@ -145,7 +146,28 @@ export function rotatedCellType(cellType: CellType, deg: 90 | -90): CellType {
   const { width: w, height: h } = cellType.cropRect;
   const next: CellType = { ...cellType, cropRect: { ...cellType.cropRect, width: h, height: w } };
   if (cellType.layers) next.layers = rotateLayers(cellType.layers, deg, w, h);
+  if (cellType.texts) {
+    // Screen turn clockwise (deg=90) subtracts 90 from the physical CCW angle.
+    const delta = deg === 90 ? -90 : 90;
+    next.texts = mapTexts(cellType.texts, (t) => {
+      const p = deg === 90 ? { x: h - t.y, y: t.x } : { x: t.y, y: w - t.x };
+      return {
+        ...t,
+        x: p.x,
+        y: p.y,
+        angle: (((t.angle ?? 0) + delta + 360) % 360) as LayerText["angle"]
+      };
+    });
+  }
   return next;
+}
+
+function mapTexts(texts: CellTexts, f: (t: LayerText) => LayerText): CellTexts {
+  const out: CellTexts = {};
+  for (const [layer, list] of Object.entries(texts) as Array<[LayerType, LayerText[] | undefined]>) {
+    if (list) out[layer] = list.map(f);
+  }
+  return out;
 }
 
 /** A member's half of its type's quarter turn: it keeps covering exactly the
@@ -170,6 +192,28 @@ export function flippedCellType(cellType: CellType, axis: "h" | "v"): CellType {
   const next: CellType = { ...cellType };
   if (cellType.layers) {
     next.layers = mapLayerPoints(cellType.layers, mirrorAbout({ x: w / 2, y: h / 2 }, axis));
+  }
+  if (cellType.texts) {
+    next.texts = mapTexts(cellType.texts, (t) => {
+      const mirror = t.mirror ?? false;
+      if (axis === "h") {
+        // Screen left-right mirror: angle -> 180 - angle, mirror toggles.
+        return {
+          ...t,
+          x: w - t.x,
+          y: t.y,
+          angle: ((180 - (t.angle ?? 0) + 360) % 360) as LayerText["angle"],
+          mirror: !mirror
+        };
+      }
+      return {
+        ...t,
+        x: t.x,
+        y: h - t.y,
+        angle: ((360 - (t.angle ?? 0)) % 360) as LayerText["angle"],
+        mirror: !mirror
+      };
+    });
   }
   return next;
 }

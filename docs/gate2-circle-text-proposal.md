@@ -1,6 +1,6 @@
 # Gate 2.5–2.6 — техническое предложение (утверждено с уточнениями): Circle Tool в Cell RE и Text Tool + native GDSII TEXT
 
-**Статус:** утверждено с уточнениями. Пакеты G2.5/G2.6 не начаты.
+**Статус:** утверждено с уточнениями. Пакеты G2.5 и G2.6 завершены (`8e899f7`, коммит G2.6 в текущей ветке); KLayout-валидация — `docs/gate2-text-klayout-validation.md`.
 **База:** `75e82f9` (`integration/analog-re-wip`).
 **Связанные документы:** `CONTRIBUTOR_INTEGRATION_PLAN.md`, `docs/gdsii-core-audit.md`, `docs/gate2-geometry-proposal.md`.
 

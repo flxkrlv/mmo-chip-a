@@ -54,4 +54,70 @@ describe("buildCellAnnotation", () => {
     );
     expect(a.bbox).toEqual({ x: 100, y: 200, width: 40, height: 20 });
   });
+
+  it("draws text-only cells as text instead of a solid block", () => {
+    const calls: string[] = [];
+    const ctx = recordingContext(calls);
+    const textType: CellType = {
+      ...type,
+      texts: { metal1: [{
+        id: "tx", x: 4, y: 6, text: "ONLY", heightUm: 2, angle: 0,
+        mirror: false, font: 0, align: "left", valign: "bottom"
+      }] }
+    };
+    const a = buildCellAnnotation(
+      cell(), textType, () => "#fff", () => true, undefined, undefined,
+      () => 0.1, () => ({})
+    );
+    a.draw(ctx, { zoom: 1 } as never, {} as never);
+    expect(calls).toContain("fillText:ONLY");
+    expect(calls).not.toContain("fillRect");
+  });
+
+  it("skips texts on hidden layers and carries instance transforms", () => {
+    const calls: string[] = [];
+    const ctx = recordingContext(calls);
+    const textType: CellType = {
+      ...type,
+      texts: { metal1: [{
+        id: "tx", x: 4, y: 6, text: "HID", heightUm: 2, angle: 0,
+        mirror: false, font: 0, align: "left", valign: "bottom"
+      }] }
+    };
+    const hidden = buildCellAnnotation(
+      cell(), textType, () => "#fff", () => true, undefined, undefined,
+      () => 0.1, () => ({ metal1: true })
+    );
+    hidden.draw(ctx, { zoom: 1 } as never, {} as never);
+    expect(calls.some((c) => c.startsWith("fillText:"))).toBe(false);
+    expect(calls).not.toContain("fillRect");
+
+    const shown = buildCellAnnotation(
+      cell({ rotation: 90, flippedH: true, scale: 40 }), textType,
+      () => "#fff", () => true, undefined, 20, () => 0.1, () => ({})
+    );
+    shown.draw(ctx, { zoom: 1 } as never, {} as never);
+    expect(calls).toContain("scale:-1:1");
+    expect(calls).toContain("scale:2:2");
+    expect(calls).toContain("fillText:HID");
+  });
 });
+
+function recordingContext(calls: string[]): CanvasRenderingContext2D {
+  const state: Record<string, unknown> = {};
+  return new Proxy(state, {
+    get(target, prop) {
+      if (prop === "fillText") return (text: string) => { calls.push(`fillText:${text}`); };
+      if (prop === "fillRect") return () => { calls.push("fillRect"); };
+      if (prop === "translate") return (x: number, y: number) => { calls.push(`translate:${x}:${y}`); };
+      if (prop === "rotate") return (r: number) => { calls.push(`rotate:${r}`); };
+      if (prop === "scale") return (x: number, y: number) => { calls.push(`scale:${x}:${y}`); };
+      if (prop in target) return target[prop as string];
+      return () => {};
+    },
+    set(target, prop, value) {
+      target[prop as string] = value;
+      return true;
+    }
+  }) as unknown as CanvasRenderingContext2D;
+}

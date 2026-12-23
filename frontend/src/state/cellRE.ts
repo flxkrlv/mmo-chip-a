@@ -1,9 +1,11 @@
 import { create } from "zustand";
-import type { LayerShape, LayerType } from "shared";
+import type { LayerShape, LayerText, LayerType } from "shared";
+import { validateLayerText } from "../lib/cellTexts";
 
-export type ReToolKind = "select" | "pan" | "rect" | "polygon" | "circle" | "point" | "polyline";
+export type ReToolKind = "select" | "pan" | "rect" | "polygon" | "circle" | "point" | "polyline" | "text";
 
 export interface CellREClipboardItem { layer: LayerType; shape: LayerShape; }
+export interface CellREClipboardText { layer: LayerType; text: LayerText; }
 
 /** What ⌘C put on the shape clipboard. */
 export interface CellREClipboard {
@@ -13,6 +15,8 @@ export interface CellREClipboard {
   dieId: string;
   cellTypeId: string;
   items: CellREClipboardItem[];
+  /** Text records copied alongside shapes. Absent for older payloads. */
+  texts?: CellREClipboardText[];
 }
 
 // ── Shared clipboard ──────────────────────────────────────────────────
@@ -85,18 +89,30 @@ export function parseClipboard(raw: string | null): CellREClipboard | null {
     return null;
   }
   if (!value || typeof value !== "object") return null;
-  const { version, dieId, cellTypeId, items } = value as Record<string, unknown>;
+  const { version, dieId, cellTypeId, items, texts } = value as Record<string, unknown>;
   if (
     version !== CLIPBOARD_VERSION ||
     typeof dieId !== "string" ||
     typeof cellTypeId !== "string" ||
     !Array.isArray(items) ||
-    items.length === 0 ||
     !items.every(isClipboardItem)
   ) {
     return null;
   }
-  return { dieId, cellTypeId, items };
+  if (texts !== undefined) {
+    if (!Array.isArray(texts) || !texts.every(isClipboardText)) return null;
+  }
+  if (items.length === 0 && (!texts || texts.length === 0)) return null;
+  const out: CellREClipboard = { dieId, cellTypeId, items };
+  if (texts !== undefined && texts.length > 0) out.texts = texts as CellREClipboardText[];
+  return out;
+}
+
+function isClipboardText(value: unknown): value is CellREClipboardText {
+  if (!value || typeof value !== "object") return false;
+  const { layer, text } = value as { layer?: unknown; text?: unknown };
+  if (typeof layer !== "string" || !Object.hasOwn(CLIPBOARD_LAYERS, layer)) return false;
+  return validateLayerText(text) === null;
 }
 
 function isClipboardItem(value: unknown): value is CellREClipboardItem {
@@ -155,6 +171,9 @@ interface CellREState {
   activeTool: ReToolKind;
   activeLayer: LayerType;
   selectedShapeIds: Set<string>;
+  /** Selected texts, keyed `${layer}:${id}` (separate set from shapes so a
+   *  text and a shape sharing an id cannot alias). */
+  selectedTextIds: Set<string>;
   expandedTypes: string[];
   unmatchedOpen: boolean;
   mlOpen: boolean;
@@ -175,6 +194,7 @@ interface CellREActions {
   setActiveTool: (tool: ReToolKind) => void;
   setActiveLayer: (layer: LayerType) => void;
   setSelectedShapeIds: (ids: Set<string>) => void;
+  setSelectedTextIds: (ids: Set<string>) => void;
   selectOne: (id: string) => void;
   toggleSelected: (id: string) => void;
   clearSelection: () => void;
@@ -201,7 +221,7 @@ export function parseShapeKey(key: string): { layer: LayerType; id: string } | n
 const INITIAL: CellREState = {
   activeCellTypeId: null, activeCellId: null,
   activeTool: "select", activeLayer: "polysilicon",
-  selectedShapeIds: new Set(), expandedTypes: [],
+  selectedShapeIds: new Set(), selectedTextIds: new Set(), expandedTypes: [],
   unmatchedOpen: true, mlOpen: false, inferredOpen: true, dieViewerLayersOpen: true,
   canvasTab: "image", activeDomainId: null, clipboard: null,
   polylineDraft: [], polylineWidth: parseFloat(localStorage.getItem('cellRE_polylineWidth') ?? '') || 10,
@@ -211,18 +231,19 @@ export const useCellREStore = create<CellREState & CellREActions>()((set, get) =
   ...INITIAL,
   clipboard: readSharedClipboard(),
   setActiveCellType: (typeId, cellId = null) =>
-    set({ activeCellTypeId: typeId, activeCellId: cellId, selectedShapeIds: new Set(), activeDomainId: null }),
+    set({ activeCellTypeId: typeId, activeCellId: cellId, selectedShapeIds: new Set(), selectedTextIds: new Set(), activeDomainId: null }),
   setActiveCell: (cellId) => set({ activeCellId: cellId }),
   setActiveTool: (tool) => {
     const prev = get().activeTool; if (prev === tool) return;
     const clears = prev !== "pan" && tool !== "pan";
-    set({ activeTool: tool, ...(clears ? { selectedShapeIds: new Set(), polylineDraft: [] } : {}) });
+    set({ activeTool: tool, ...(clears ? { selectedShapeIds: new Set(), selectedTextIds: new Set(), polylineDraft: [] } : {}) });
   },
   setActiveLayer: (layer) => set({ activeLayer: layer }),
   setSelectedShapeIds: (ids) => set({ selectedShapeIds: ids }),
+  setSelectedTextIds: (ids) => set({ selectedTextIds: ids }),
   selectOne: (id) => set({ selectedShapeIds: new Set([id]) }),
   toggleSelected: (id) => set((s) => { const n = new Set(s.selectedShapeIds); n.has(id) ? n.delete(id) : n.add(id); return { selectedShapeIds: n }; }),
-  clearSelection: () => set({ selectedShapeIds: new Set() }),
+  clearSelection: () => set({ selectedShapeIds: new Set(), selectedTextIds: new Set() }),
   toggleType: (id) => set((s) => ({ expandedTypes: s.expandedTypes.includes(id) ? s.expandedTypes.filter(t=>t!==id) : [...s.expandedTypes, id] })),
   setUnmatchedOpen: (open) => set({ unmatchedOpen: open }),
   setMlOpen: (open) => set({ mlOpen: open }),
@@ -253,12 +274,14 @@ if (typeof window !== "undefined") {
   });
 }
 
-export const TOOL_LAYERS: Record<"rect" | "polygon" | "circle" | "point" | "polyline", LayerType[]> = {
+export const TOOL_LAYERS: Record<"rect" | "polygon" | "circle" | "point" | "polyline" | "text", LayerType[]> = {
   rect: ["diffusion","polysilicon","metal1","metal2","nwell","pwell","base","emitter","resistor_body","hsr","film","capacitor_bottom","capacitor_top","metal3","metal4","metal5","metal6","npn_id","pnp_id","lpnp_id","vpnp","res_id","cap_id","diode_id","collector","bulk","wire_hitbox"],
   polygon: ["diffusion","polysilicon","metal1","metal2","nwell","pwell","base","emitter","resistor_body","hsr","film","capacitor_bottom","capacitor_top","metal3","metal4","metal5","metal6","npn_id","pnp_id","lpnp_id","vpnp","res_id","cap_id","diode_id","collector","bulk","wire_hitbox"],
   circle: ["diffusion","polysilicon","metal1","metal2","nwell","pwell","base","emitter","resistor_body","hsr","film","capacitor_bottom","capacitor_top","metal3","metal4","metal5","metal6","npn_id","pnp_id","lpnp_id","vpnp","res_id","cap_id","diode_id","collector","bulk","wire_hitbox"],
   point: ["contact","via1","via2","via3","via4","via5"],
   polyline: ["resistor_body","polysilicon","base","emitter","hsr","film"],
+  // Text annotations live on physical layers (no marker / id / hitbox layer).
+  text: ["diffusion","polysilicon","metal1","metal2","metal3","metal4","metal5","metal6","nwell","pwell","deep_nwell","buried_layer","base","emitter","collector_sinker","jfet_gate","jfet_channel","resistor_body","hsr","film","capacitor_bottom","capacitor_top","device_box","contact","via1","via2","via3","via4","via5"],
 };
 
 export const LAYER_LABEL: Record<LayerType, string> = {

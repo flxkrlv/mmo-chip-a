@@ -15,6 +15,7 @@ import type {
   DieMetadata,
   LayerLine,
   LayerShape,
+  LayerText,
   LayerType,
   ShapeLabel,
   AnalogDevice,
@@ -55,6 +56,25 @@ import {
   drawCellLayers,
   drawShape
 } from "../../renderer/annotations/shapes";
+import {
+  drawCellTexts,
+  drawText,
+  strokeTextBounds,
+  textHeightFor
+} from "../../renderer/annotations/texts";
+import {
+  buildRemoveTextsAction,
+  buildUpsertTextAction,
+  isValidLayerText,
+  makeDefaultLayerText,
+  textBounds,
+  textHeightPx,
+  textHit,
+  textInRect,
+  textIntersectsRect,
+  translateText,
+  validTextsForLayer
+} from "../../lib/cellTexts";
 import {
   COLOR_LAYER,
   COLOR_VIA,
@@ -126,6 +146,15 @@ interface Props {
    *  that layer can't be picked by the Select tool. */
   layerSelectable: Record<string, boolean>;
   selectedShapeIds: Set<string>;
+  selectedTextIds: Set<string>;
+  onSelectTexts: (next: Set<string>) => void;
+  /** Open the text editor for a new draft or an existing text. `clientX/Y`
+   *  are the click position for popover placement. */
+  onEditText: (
+    target: { layer: LayerType; text: LayerText; isNew: boolean },
+    clientX: number,
+    clientY: number
+  ) => void;
   /** Transient highlight from right-panel row hover. Same key format as
    *  `selectedShapeIds`. The canvas paints a softer halo for these. */
   hoveredShapeIds?: Set<string>;
@@ -260,6 +289,9 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     layerHidden,
     layerSelectable = {},
     selectedShapeIds,
+    selectedTextIds,
+    onSelectTexts,
+    onEditText,
     hoveredShapeIds,
     dimNonHovered = true,
     onSelect,
@@ -329,6 +361,9 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     duplicateIds: Map<string, string> | null;
     /** "move" / "scale" drag: original shapes snapshot keyed by shape-key. */
     movingSnapshot: Map<string, { layer: LayerType; shape: LayerShape }> | null;
+    /** Text records selected for the same move drag. */
+    movingTextSnapshot?: Map<string, { layer: LayerType; text: LayerText }> | null;
+    duplicateTextIds?: Map<string, string> | null;
     /** "scale" drag: the grabbed corner of the group bounds and the fixed
      *  opposite one. `uniformOnly` forces aspect lock when a circle is in
      *  the selection. */
@@ -348,6 +383,9 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     layerHidden: Props["layerHidden"];
     layerSelectable: Props["layerSelectable"];
     selectedShapeIds: Props["selectedShapeIds"];
+    selectedTextIds: Props["selectedTextIds"];
+    onSelectTexts: Props["onSelectTexts"];
+    onEditText: Props["onEditText"];
     hoveredShapeIds: Set<string> | undefined;
     extraction: Props["extraction"];
     onSelect: Props["onSelect"];
@@ -380,6 +418,9 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     layerHidden,
     layerSelectable: layerSelectable as Props["layerSelectable"],
     selectedShapeIds,
+    selectedTextIds,
+    onSelectTexts,
+    onEditText,
     hoveredShapeIds: hoveredShapeIds as Set<string> | undefined,
     extraction: extraction as Props["extraction"],
     onSelect,
@@ -412,6 +453,9 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     layerHidden,
     layerSelectable,
     selectedShapeIds,
+    selectedTextIds,
+    onSelectTexts,
+    onEditText,
     hoveredShapeIds,
     extraction,
     onSelect,
@@ -593,6 +637,34 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     []
   );
 
+  /** Cell-local hit-test for texts. Texts paint above shapes, so they are
+   *  tested first. Invalid records are skipped like the renderer. */
+  const hitText = useCallback(
+    (pt: Point): { layer: LayerType; text: LayerText } | null => {
+      const { cellType, layerHidden, layerSelectable, umPerPx } = propsRef.current;
+      const texts = cellType.texts;
+      if (!texts) return null;
+      const tol = PICK_TOL_PX / viewRef.current.zoom;
+      const layers = Object.keys(texts) as LayerType[];
+      for (let i = layers.length - 1; i >= 0; i--) {
+        const layer = layers[i];
+        if (layerHidden[layer]) continue;
+        if (layerSelectable[layer] === false) continue;
+        const list = texts[layer];
+        if (!Array.isArray(list)) continue;
+        for (let j = list.length - 1; j >= 0; j--) {
+          const t = list[j];
+          if (!isValidLayerText(t)) continue;
+          if (textHit(t, pt, tol, textHeightFor(t, umPerPx))) {
+            return { layer, text: t };
+          }
+        }
+      }
+      return null;
+    },
+    []
+  );
+
   /** Resolve a shape-key back to its current layer + shape. */
   const resolveKey = useCallback(
     (key: string): { layer: LayerType; shape: LayerShape } | null => {
@@ -601,6 +673,17 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
       const shapes = propsRef.current.cellType.layers?.[parsed.layer];
       const shape = shapes?.find((s) => s.id === parsed.id);
       return shape ? { layer: parsed.layer, shape } : null;
+    },
+    []
+  );
+
+  const resolveTextKey = useCallback(
+    (key: string): { layer: LayerType; text: LayerText } | null => {
+      const parsed = parseShapeKey(key);
+      if (!parsed) return null;
+      const list = propsRef.current.cellType.texts?.[parsed.layer];
+      const text = Array.isArray(list) ? list.find((t) => t && t.id === parsed.id) : undefined;
+      return text ? { layer: parsed.layer, text } : null;
     },
     []
   );
@@ -735,6 +818,57 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
         };
         return;
       }
+      const hitT = hitText(world);
+      if (hitT) {
+        const key = shapeKey(hitT.layer, hitT.text.id);
+        const currentT = propsRef.current.selectedTextIds;
+        let selT: Set<string>;
+        if (e.shiftKey) {
+          selT = new Set(currentT);
+          if (selT.has(key)) selT.delete(key); else selT.add(key);
+        } else if (currentT.has(key)) {
+          selT = new Set(currentT);
+        } else {
+          selT = new Set([key]);
+        }
+        const keepShapes = e.shiftKey ? propsRef.current.selectedShapeIds : new Set<string>();
+        if (!e.shiftKey && propsRef.current.selectedShapeIds.size > 0) {
+          propsRef.current.onSelect(new Set());
+        }
+        useCellREStore.getState().setSelectedTextIds(selT);
+        propsRef.current.onSelectTexts(selT);
+        const snapT = new Map<string, { layer: LayerType; text: LayerText }>();
+        for (const k of selT) {
+          const r = resolveTextKey(k);
+          if (r) snapT.set(k, r);
+        }
+        const snap = new Map<string, { layer: LayerType; shape: LayerShape }>();
+        for (const k of keepShapes) {
+          const r = resolveKey(k);
+          if (r) snap.set(k, r);
+        }
+        const duplicateIds = e.altKey ? new Map<string, string>() : null;
+        const duplicateTextIds = e.altKey ? new Map<string, string>() : null;
+        if (duplicateIds) for (const k of snap.keys()) duplicateIds.set(k, uuid());
+        if (duplicateTextIds) for (const k of snapT.keys()) duplicateTextIds.set(k, uuid());
+        dragRef.current = {
+          kind: "move",
+          sx: e.clientX,
+          sy: e.clientY,
+          wx: world.x,
+          wy: world.y,
+          startView: v,
+          vertex: null,
+          duplicateIds,
+          movingSnapshot: snap,
+          movingTextSnapshot: snapT,
+          duplicateTextIds,
+          scale: null,
+          moved: false
+        };
+        liveMoveRef.current = { dx: 0, dy: 0 };
+        return;
+      }
       const hit = hitShape(world);
       if (hit) {
         const key = shapeKey(hit.layer, hit.shape.id);
@@ -756,6 +890,10 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
         } else {
           sel = new Set([key]);
         }
+        if (!e.shiftKey && propsRef.current.selectedTextIds.size > 0) {
+          useCellREStore.getState().setSelectedTextIds(new Set());
+          propsRef.current.onSelectTexts(new Set());
+        }
         // Direct Zustand update for reliable store synchronisation.
         useCellREStore.getState().setSelectedShapeIds(sel);
         propsRef.current.onSelect(sel);
@@ -765,6 +903,13 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
         for (const k of sel) {
           const r = resolveKey(k);
           if (r) snap.set(k, r);
+        }
+        const snapT = new Map<string, { layer: LayerType; text: LayerText }>();
+        if (e.shiftKey) {
+          for (const k of propsRef.current.selectedTextIds) {
+            const r = resolveTextKey(k);
+            if (r) snapT.set(k, r);
+          }
         }
         // Cut lines: never allow drag-move (would break the resistor).
         // Fall through to marquee instead.
@@ -782,8 +927,12 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
           // Alt = duplicate the selection into the same layer(s), and move
           // the *copies*.
           const duplicateIds = e.altKey ? new Map<string, string>() : null;
+          const duplicateTextIds = e.altKey ? new Map<string, string>() : null;
           if (duplicateIds) {
             for (const k of snap.keys()) duplicateIds.set(k, uuid());
+          }
+          if (duplicateTextIds) {
+            for (const k of snapT.keys()) duplicateTextIds.set(k, uuid());
           }
           dragRef.current = {
             kind: "move",
@@ -795,6 +944,8 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
             vertex: null,
             duplicateIds,
             movingSnapshot: snap,
+            movingTextSnapshot: snapT,
+            duplicateTextIds,
             scale: null,
             moved: false
           };
@@ -803,7 +954,13 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
         }
       }
       // Empty space → marquee.
-      if (!e.shiftKey) propsRef.current.onSelect(new Set());
+      if (!e.shiftKey) {
+        propsRef.current.onSelect(new Set());
+        if (propsRef.current.selectedTextIds.size > 0) {
+          useCellREStore.getState().setSelectedTextIds(new Set());
+          propsRef.current.onSelectTexts(new Set());
+        }
+      }
       dragRef.current = {
         kind: "marquee",
         sx: e.clientX,
@@ -864,9 +1021,9 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
       return;
     }
 
-    if (tool === "point") {
-      // Single click drops a point on pointer-up; track to suppress click on
-      // drag (so a tiny accidental wiggle still places).
+    if (tool === "point" || tool === "text") {
+      // Single click drops a point / opens the text editor on pointer-up;
+      // track to suppress click on drag (so a tiny wiggle still places).
       dragRef.current = {
         kind: null,
         sx: e.clientX,
@@ -1020,6 +1177,17 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
             if (lockX) dx = 0;
           }
         }
+      } else if (isGridSnapActive(e.altKey) && d.movingTextSnapshot && d.movingTextSnapshot.size > 0) {
+        const first = d.movingTextSnapshot.values().next().value?.text;
+        if (first) {
+          const h = textHeightPx(first.heightUm ?? 10, propsRef.current.umPerPx);
+          const bounds = textBounds(first, h);
+          const snapped = snapCellPoint({ x: bounds.x + dx, y: bounds.y + dy }, false);
+          dx = snapped.x - bounds.x;
+          dy = snapped.y - bounds.y;
+          if (lockY) dy = 0;
+          if (lockX) dx = 0;
+        }
       }
       liveMoveRef.current = { dx, dy };
       redraw();
@@ -1107,6 +1275,24 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
         }
       }
       propsRef.current.onSelect(next);
+      const nextT = new Set(
+        e.shiftKey ? propsRef.current.selectedTextIds : new Set<string>()
+      );
+      const um = propsRef.current.umPerPx;
+      for (const layer of Object.keys(cellType.texts ?? {}) as LayerType[]) {
+        if (propsRef.current.layerHidden[layer]) continue;
+        if (propsRef.current.layerSelectable[layer] === false) continue;
+        for (const t of validTextsForLayer(cellType, layer)) {
+          const h = textHeightFor(t, um);
+          if (fullyContained ? textInRect(t, r, h) : textIntersectsRect(t, r, h)) {
+            nextT.add(shapeKey(layer, t.id));
+          }
+        }
+      }
+      if (nextT.size !== propsRef.current.selectedTextIds.size ||
+          [...nextT].some((k) => !propsRef.current.selectedTextIds.has(k))) {
+        propsRef.current.onSelectTexts(nextT);
+      }
       redraw();
       return;
     }
@@ -1138,58 +1324,70 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
       const live = liveMoveRef.current;
       liveMoveRef.current = null;
       const snap = d.movingSnapshot;
-      if (!snap || !live || !d.moved || (live.dx === 0 && live.dy === 0)) {
+      const snapT = d.movingTextSnapshot;
+      const hasShapes = !!snap && snap.size > 0;
+      const hasTexts = !!snapT && snapT.size > 0;
+      if ((!hasShapes && !hasTexts) || !live || !d.moved ||
+          (live.dx === 0 && live.dy === 0)) {
         redraw();
         return;
       }
-      // Build one atomic upsert: each moved shape replaced with its translated
-      // copy. Alt-drag instead inserts fresh-id duplicates and leaves the
-      // originals where they were.
-      let action: AnnotationAction | null = null;
-      if (d.duplicateIds) {
-        // Bulk-insert per layer.
-        const byLayer = new Map<LayerType, LayerShape[]>();
-        const newKeys = new Set<string>();
-        for (const [key, item] of snap) {
-          const moved = translateShape(item.shape, live.dx, live.dy);
-          const id = d.duplicateIds.get(key)!;
-          const dup = { ...moved, id } as LayerShape;
-          let arr = byLayer.get(item.layer);
-          if (!arr) {
-            arr = [];
+      // Build one atomic batch: moved shapes/texts are replaced with their
+      // translated copies; alt-drag inserts fresh-id duplicates and leaves
+      // the originals where they were.
+      const actions: AnnotationAction[] = [];
+      let working = cellType;
+      const newKeys = new Set<string>();
+      const newTextKeys = new Set<string>();
+      if (hasShapes && snap) {
+        if (d.duplicateIds) {
+          const byLayer = new Map<LayerType, LayerShape[]>();
+          for (const [key, item] of snap) {
+            const moved = translateShape(item.shape, live.dx, live.dy);
+            const id = d.duplicateIds.get(key)!;
+            const dup = { ...moved, id } as LayerShape;
+            const arr = byLayer.get(item.layer) ?? [];
+            arr.push(dup);
             byLayer.set(item.layer, arr);
+            newKeys.add(shapeKey(item.layer, id));
           }
-          arr.push(dup);
-          newKeys.add(shapeKey(item.layer, id));
-        }
-        // Walk the layers in stable order so the action sequence is
-        // deterministic (helps if anything ever indexes by it).
-        const actions: AnnotationAction[] = [];
-        let working = cellType;
-        for (const layer of LAYER_DRAW_ORDER) {
-          const arr = byLayer.get(layer);
-          if (!arr) continue;
-          for (const s of arr) {
-            const a = buildUpsertShapeAction(working, layer, s);
+          for (const layer of LAYER_DRAW_ORDER) {
+            const arr = byLayer.get(layer);
+            if (!arr) continue;
+            for (const s of arr) {
+              const a = buildUpsertShapeAction(working, layer, s);
+              actions.push(a);
+              if (a.kind === "upsertCellType") working = a.cellType;
+            }
+          }
+        } else {
+          for (const [, item] of snap) {
+            const moved = translateShape(item.shape, live.dx, live.dy);
+            const a = buildUpsertShapeAction(working, item.layer, moved);
             actions.push(a);
             if (a.kind === "upsertCellType") working = a.cellType;
           }
         }
-        action = actions.length === 1 ? actions[0] : { kind: "batch", actions };
-        if (action) dispatch(action);
-        propsRef.current.onSelect(newKeys);
-      } else {
-        const actions: AnnotationAction[] = [];
-        let working = cellType;
-        for (const [, item] of snap) {
-          const moved = translateShape(item.shape, live.dx, live.dy);
-          const a = buildUpsertShapeAction(working, item.layer, moved);
+      }
+      if (hasTexts && snapT) {
+        for (const [key, item] of snapT) {
+          const moved = translateText(item.text, live.dx, live.dy);
+          let next = moved;
+          if (d.duplicateTextIds) {
+            const id = d.duplicateTextIds.get(key)!;
+            next = { ...moved, id };
+            newTextKeys.add(shapeKey(item.layer, id));
+          }
+          const a = buildUpsertTextAction(working, item.layer, next);
+          if (!a) continue;
           actions.push(a);
           if (a.kind === "upsertCellType") working = a.cellType;
         }
-        action = actions.length === 1 ? actions[0] : { kind: "batch", actions };
-        if (action) dispatch(action);
       }
+      if (actions.length === 1) dispatch(actions[0]);
+      else if (actions.length > 1) dispatch({ kind: "batch", actions });
+      if (d.duplicateIds) propsRef.current.onSelect(newKeys);
+      if (d.duplicateTextIds) propsRef.current.onSelectTexts(newTextKeys);
       redraw();
       return;
     }
@@ -1233,6 +1431,10 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
         const layer = propsRef.current.activeLayer;
         const shape = makePoint(snappedWorld, 4, gridActive);
         dispatch(buildUpsertShapeAction(cellType, layer, shape));
+      } else if (tool === "text") {
+        const layer = propsRef.current.activeLayer;
+        const text = makeDefaultLayerText(snappedWorld.x, snappedWorld.y);
+        propsRef.current.onEditText({ layer, text, isNew: true }, e.clientX, e.clientY);
       } else if (tool === "polygon") {
         propsRef.current.onPolyAddVertex(snappedWorld, gridActive);
       } else if (tool === "polyline") {
@@ -1314,8 +1516,15 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
           propsRef.current.onPolylineCancel();
           return;
         }
-        if (propsRef.current.selectedShapeIds.size > 0) {
-          propsRef.current.onSelect(new Set());
+        if (propsRef.current.selectedShapeIds.size > 0 ||
+            propsRef.current.selectedTextIds.size > 0) {
+          if (propsRef.current.selectedShapeIds.size > 0) {
+            propsRef.current.onSelect(new Set());
+          }
+          if (propsRef.current.selectedTextIds.size > 0) {
+            useCellREStore.getState().setSelectedTextIds(new Set());
+            propsRef.current.onSelectTexts(new Set());
+          }
           return;
         }
         propsRef.current.onEscape();
@@ -1331,18 +1540,51 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
         propsRef.current.onPolylineCommit();
         return;
       }
+      if (e.key === "Enter" && activeTool === "select" &&
+          propsRef.current.selectedTextIds.size === 1) {
+        const only = propsRef.current.selectedTextIds.values().next().value as string;
+        const cur = resolveTextKey(only);
+        if (cur) {
+          e.preventDefault();
+          propsRef.current.onEditText(
+            { layer: cur.layer, text: cur.text, isNew: false },
+            window.innerWidth / 2,
+            window.innerHeight / 2
+          );
+        }
+        return;
+      }
       if ((e.key === "Delete" || e.key === "Backspace") && !e.metaKey && !e.ctrlKey) {
         const sel = propsRef.current.selectedShapeIds;
-        if (sel.size === 0) return;
+        const selT = propsRef.current.selectedTextIds;
+        if (sel.size === 0 && selT.size === 0) return;
         e.preventDefault();
         const removals: Array<{ layer: LayerType; id: string }> = [];
         for (const k of sel) {
           const p = parseShapeKey(k);
           if (p) removals.push(p);
         }
-        const action = buildRemoveShapesAction(propsRef.current.cellType, removals);
-        if (action) propsRef.current.dispatch(action);
-        propsRef.current.onSelect(new Set());
+        const textRemovals: Array<{ layer: LayerType; id: string }> = [];
+        for (const k of selT) {
+          const p = parseShapeKey(k);
+          if (p) textRemovals.push(p);
+        }
+        const actions: AnnotationAction[] = [];
+        let working = propsRef.current.cellType;
+        const shapeAction = buildRemoveShapesAction(working, removals);
+        if (shapeAction) {
+          actions.push(shapeAction);
+          if (shapeAction.kind === "upsertCellType") working = shapeAction.cellType;
+        }
+        const textAction = buildRemoveTextsAction(working, textRemovals);
+        if (textAction) actions.push(textAction);
+        if (actions.length === 1) propsRef.current.dispatch(actions[0]);
+        else if (actions.length > 1) propsRef.current.dispatch({ kind: "batch", actions });
+        if (sel.size > 0) propsRef.current.onSelect(new Set());
+        if (selT.size > 0) {
+          useCellREStore.getState().setSelectedTextIds(new Set());
+          propsRef.current.onSelectTexts(new Set());
+        }
       }
     };
     window.addEventListener("keydown", onKey);
@@ -1537,6 +1779,8 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     const drag = dragRef.current;
     const moving = drag?.kind === "move" ? drag.movingSnapshot : null;
     const duplicating = drag?.kind === "move" ? drag.duplicateIds : null;
+    const movingTexts = drag?.kind === "move" ? drag.movingTextSnapshot ?? null : null;
+    const duplicatingTexts = drag?.kind === "move" ? drag.duplicateTextIds ?? null : null;
     const scaling = drag?.kind === "scale" ? drag.movingSnapshot : null;
     /** A shape as the in-flight drag shows it: mid vertex-edit, moved, or
      *  scaled with its group. */
@@ -1549,6 +1793,13 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
         return scaleShape(s, liveScale.anchor, liveScale.sx, liveScale.sy);
       }
       return s;
+    };
+    /** A text as the in-flight move drag shows it. */
+    const previewText = (key: string, t: LayerText): LayerText => {
+      if (movingTexts && movingTexts.has(key) && !duplicatingTexts && liveMove) {
+        return translateText(t, liveMove.dx, liveMove.dy);
+      }
+      return t;
     };
 
     // ── Extraction-driven coloring hints ──────────────────────────────
@@ -1661,6 +1912,14 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
       }
     });
 
+    // Cell-type texts paint above layer shapes. Invalid records are skipped
+    // here; GDS export fails closed instead.
+    drawCellTexts(ctx, cellType.texts, tile, {
+      isHidden: (layer) => layerHidden[layer] === true,
+      umPerPx: () => propsRef.current.umPerPx,
+      replaceText: (layer, t) => previewText(shapeKey(layer, t.id), t)
+    });
+
     // Diffusion sub-region overlays. Sit at the same z-order as the original
     // diffusion they replace. Sub-regions whose parent is hovered are
     // skipped here and redrawn at full alpha below.
@@ -1735,6 +1994,20 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
         }
       }
     }
+    // Alt-drag text duplicates preview.
+    if (duplicatingTexts && movingTexts && liveMove) {
+      for (const [key, item] of movingTexts) {
+        const id = duplicatingTexts.get(key);
+        if (!id || layerHidden[item.layer]) continue;
+        const dup: LayerText = {
+          ...translateText(item.text, liveMove.dx, liveMove.dy),
+          id
+        };
+        drawText(ctx, item.layer, dup, tile, {
+          heightPx: textHeightFor(dup, propsRef.current.umPerPx)
+        });
+      }
+    }
 
     // ── Hover halos (right-panel row highlight) ──────────────────────
     //
@@ -1758,6 +2031,15 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
       const r = resolveKey(key);
       if (!r) continue;
       strokeShape(ctx, preview(key, r.shape), v.zoom);
+    }
+    // Selected texts: amber rectangle over the deterministic text box.
+    ctx.strokeStyle = SELECT_COLOR;
+    ctx.lineWidth = 2 / v.zoom;
+    for (const key of selectedTextIds) {
+      const r = resolveTextKey(key);
+      if (!r) continue;
+      const t = previewText(key, r.text);
+      strokeTextBounds(ctx, t, textHeightFor(t, propsRef.current.umPerPx));
     }
     // For alt-drag duplicates: outline the *duplicates* in the active accent
     // (they're the things that will be selected after release).
@@ -2148,7 +2430,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     if (activeTool === "select" && selectedShapeIds.size >= 2 && corner != null) {
       return corner % 2 === 0 ? ("nwse-resize" as const) : ("nesw-resize" as const);
     }
-    if (activeTool === "rect" || activeTool === "polygon" || activeTool === "circle" || activeTool === "point" || activeTool === "polyline") {
+    if (activeTool === "rect" || activeTool === "polygon" || activeTool === "circle" || activeTool === "point" || activeTool === "polyline" || activeTool === "text") {
       return "crosshair" as const;
     }
     return "default" as const;
@@ -2190,6 +2472,21 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
             propsRef.current.onCanvasHover?.(null);
           }
         }}
+        onDoubleClick={(e) => {
+          if (propsRef.current.activeTool !== "select") return;
+          const canvas = canvasRef.current;
+          if (!canvas) return;
+          const r = canvas.getBoundingClientRect();
+          const world = toWorld(e.clientX - r.left, e.clientY - r.top);
+          const hit = hitText(world);
+          if (hit) {
+            propsRef.current.onEditText(
+              { layer: hit.layer, text: hit.text, isNew: false },
+              e.clientX,
+              e.clientY
+            );
+          }
+        }}
         onContextMenu={(e) => {
           // We always preempt the OS menu. Then: if we're in select mode and
           // the click landed on a shape, ensure that shape is part of the
@@ -2210,6 +2507,10 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
           if (!canvas) return;
           const r = canvas.getBoundingClientRect();
           const world = toWorld(e.clientX - r.left, e.clientY - r.top);
+          if (hitText(world)) {
+            cb(null, e.clientX, e.clientY);
+            return;
+          }
           const hit = hitShape(world);
           if (!hit) {
             // Off any shape but inside a multi-selection's group box: a menu

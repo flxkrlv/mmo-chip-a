@@ -274,7 +274,8 @@ export function GdsExportDialog({ die, annotations, stack, cellScale, libraryLoa
           <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
             <span className="m" role="status">
               Ready: {prepared.result.counts.structures} structures, {prepared.result.counts.references} references,
-              {" "}{prepared.result.counts.boundaries} polygons, {prepared.result.counts.paths} paths.
+              {" "}{prepared.result.counts.boundaries} polygons, {prepared.result.counts.paths} paths,
+              {" "}{prepared.result.counts.texts} texts.
             </span>
             <button type="button" className="btn" onClick={() => download(
               new Blob([new Uint8Array(prepared.data.gds)], { type: "application/octet-stream" }), `${prepared.name}.gds`

@@ -76,6 +76,25 @@ describe("resizeCellType", () => {
           if (rotation === 0 && !flippedH) expect(res.cells[0].cell.bounds).toBeUndefined();
         });
 
+  it("shifts texts with content when growing a left or top edge", () => {
+    const ct = {
+      ...type("t", 40, 20),
+      texts: { metal1: [{ id: "tx", x: 6, y: 4, text: "A", heightUm: 5, angle: 0 as const }] }
+    } as CellType;
+    const cell: Cell = { id: "a", cellTypeId: "t", x: 100, y: 200 };
+    const ann = { cells: [cell], cellTypes: [ct] } as unknown as DieAnnotations;
+    const r = cellWorldRect(cell, 40, 20);
+
+    const left = resizeCellType(ann, cell, ct, "left", r.x - 6)!;
+    expect(left.cellType.texts?.metal1?.[0]).toEqual({ ...ct.texts!.metal1![0], x: 12, y: 4 });
+    const top = resizeCellType(ann, cell, ct, "top", r.y - 6)!;
+    expect(top.cellType.texts?.metal1?.[0]).toEqual({ ...ct.texts!.metal1![0], x: 6, y: 10 });
+    const right = resizeCellType(ann, cell, ct, "right", r.x + r.width + 6)!;
+    expect(right.cellType.texts?.metal1?.[0]).toEqual({ ...ct.texts!.metal1![0], x: 6, y: 4 });
+    const bottom = resizeCellType(ann, cell, ct, "bottom", r.y + r.height + 6)!;
+    expect(bottom.cellType.texts?.metal1?.[0]).toEqual({ ...ct.texts!.metal1![0], x: 6, y: 4 });
+  });
+
   it("clamps to a minimum size of 1", () => {
     const ct = type("t", 40, 20);
     const cell: Cell = { id: "a", cellTypeId: "t", x: 0, y: 0 };

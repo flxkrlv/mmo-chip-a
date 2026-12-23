@@ -1,10 +1,11 @@
-import type { Cell, CellLayers, CellType, DieAnnotations, DieSummary, LayerShape, LayerType } from "shared";
+import type { Cell, CellLayers, CellTexts, CellType, DieAnnotations, DieSummary, LayerShape, LayerText, LayerType } from "shared";
 import {
   cellScaleOf,
   libraryRatio,
   scaleCellType,
   scaleRect,
-  scaleShape
+  scaleShape,
+  scaleText
 } from "shared/cellLibrary";
 import type { AnnotationAction } from "../api/actions";
 import {
@@ -304,6 +305,34 @@ export function toOwnerFrame(next: CellType, f: ForeignType): CellType {
   if (!next.layers) delete out.layers;
   else if (next.layers === f.scaled.layers && f.type.layers) out.layers = f.type.layers;
   else out.layers = unscaleLayers(next.layers, f.scaled.layers, f.type.layers, k);
+  if (!next.texts) delete out.texts;
+  else if (next.texts === f.scaled.texts && f.type.texts) out.texts = f.type.texts;
+  else out.texts = unscaleTexts(next.texts, f.scaled.texts, f.type.texts, k);
+  return out;
+}
+
+function unscaleTexts(
+  texts: CellTexts,
+  scaled: CellTexts | undefined,
+  owner: CellTexts | undefined,
+  k: number
+): CellTexts {
+  const out: CellTexts = {};
+  for (const [layer, list] of Object.entries(texts) as Array<[LayerType, LayerText[] | undefined]>) {
+    if (!list) continue;
+    const before = scaled?.[layer];
+    const original = owner?.[layer];
+    if (list === before && original) {
+      out[layer] = original;
+      continue;
+    }
+    const scaledById = new Map(before?.map((t) => [t.id, t]));
+    const ownerById = new Map(original?.map((t) => [t.id, t]));
+    out[layer] = list.map((t) => {
+      const kept = scaledById.get(t.id) === t ? ownerById.get(t.id) : undefined;
+      return kept ?? scaleText(t, k);
+    });
+  }
   return out;
 }
 

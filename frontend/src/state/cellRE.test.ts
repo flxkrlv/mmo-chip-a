@@ -111,3 +111,49 @@ test("clipboard round-trips a circle and still accepts old payloads", () => {
   });
   assert.equal(parseClipboard(badCircle), null);
 });
+
+test("clipboard round-trips texts alongside shapes and as text-only payloads", () => {
+  const clipped = {
+    dieId: "d",
+    cellTypeId: "t1",
+    items: copied("d", 0).items,
+    texts: [
+      {
+        layer: "metal1" as const,
+        text: {
+          id: "tx1", x: -2.5, y: 4.5, text: "VDD", heightUm: 10,
+          angle: 90 as const, mirror: true, font: 2 as const, align: "center" as const, valign: "middle" as const
+        }
+      }
+    ]
+  };
+  assert.deepEqual(parseClipboard(serializeClipboard(clipped)), clipped);
+
+  const textOnly: CellREClipboard = {
+    dieId: "d",
+    cellTypeId: "t2",
+    items: [],
+    texts: [{ layer: "polysilicon", text: {
+      id: "tx2", x: 1, y: 2, text: "GATE", heightUm: 2.5, angle: 270
+    } }]
+  };
+  assert.deepEqual(parseClipboard(serializeClipboard(textOnly)), textOnly);
+
+  const oldPayload = JSON.stringify({ version: 1, ...copied("d", 0) });
+  assert.deepEqual(parseClipboard(oldPayload), copied("d", 0));
+  assert.deepEqual(parseClipboard(serializeClipboard({
+    dieId: "d", cellTypeId: "t1", items: [], texts: clipped.texts
+  })), { dieId: "d", cellTypeId: "t1", items: [], texts: clipped.texts });
+
+  const base = { version: 1, dieId: "d", cellTypeId: "t1", items: [] };
+  const badTexts = [
+    { ...base, texts: [{ layer: "metal9", text: clipped.texts[0].text }] },
+    { ...base, texts: [{ layer: "metal1", text: { ...clipped.texts[0].text, text: "" } }] },
+    { ...base, texts: [{ layer: "metal1", text: { ...clipped.texts[0].text, text: "\u00b5" } }] },
+    { ...base, texts: [{ layer: "metal1", text: { ...clipped.texts[0].text, heightUm: 0 } }] },
+    { ...base, texts: [{ layer: "metal1", text: { ...clipped.texts[0].text, angle: 45 } }] },
+    { ...base, texts: "not-an-array" },
+    { ...base }
+  ];
+  for (const raw of badTexts) assert.equal(parseClipboard(JSON.stringify(raw)), null, JSON.stringify(raw));
+});
