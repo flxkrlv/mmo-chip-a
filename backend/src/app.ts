@@ -104,7 +104,13 @@ export function createApp(config: {
     })
   );
   app.use(createMLExportRouter({ dataRoot: config.dataRoot }));
-  app.use(createAnalogExportRouter({ dataRoot: config.dataRoot }));
+  app.use(
+    createAnalogExportRouter({
+      dataRoot: config.dataRoot,
+      onAnnotationsChanged: (dieId, rev, origin) =>
+        config.broadcaster?.emitAnnotationChange(dieId, rev, origin)
+    })
+  );
   app.use(createLvsRouter({ dataRoot: config.dataRoot }));
   app.use(createOverlayImagesRouter({ dataRoot: config.dataRoot }));
   const predictor = createMLPredictor({

@@ -85,6 +85,26 @@ function originClientId(request: import("express").Request): string | null {
 
 type Notify = (dieId: string, rev: number, origin?: string | null) => void;
 
+/**
+ * Weak validator keyed on the annotations revision. Weak because the same JSON
+ * representation can be served with different Content-Encoding values once
+ * HTTP compression is enabled; the revision still identifies the document.
+ */
+export function annotationsEtag(rev: number | undefined): string {
+  return `W/"rev-${rev ?? 0}"`;
+}
+
+/** Weak comparison per RFC 9110 for If-None-Match / ETag. */
+export function ifNoneMatchMatches(header: string | undefined, etag: string): boolean {
+  if (!header) return false;
+  const strip = (value: string) => value.trim().replace(/^W\//, "");
+  const target = strip(etag);
+  return header
+    .split(",")
+    .map((part) => part.trim())
+    .some((part) => part === "*" || strip(part) === target);
+}
+
 export function createAnnotationsRouter(config: AnnotationsRouterConfig) {
   const router = Router();
   const notify: Notify = (dieId, rev, origin = null) =>
@@ -96,6 +116,13 @@ export function createAnnotationsRouter(config: AnnotationsRouterConfig) {
     try {
       await readDieRecord(config.dataRoot, request.params.dieId);
       const annotations = await readAnnotations(config.dataRoot, request.params.dieId);
+      const etag = annotationsEtag(annotations.rev);
+      response.setHeader("Cache-Control", "no-cache");
+      response.setHeader("ETag", etag);
+      if (ifNoneMatchMatches(request.headers["if-none-match"], etag)) {
+        response.status(304).end();
+        return;
+      }
       response.json(annotations);
     } catch (error) {
       next(error);

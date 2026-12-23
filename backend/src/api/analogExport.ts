@@ -16,7 +16,12 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { Router } from "express";
 import type { AnalogDevicesFile, SpiceConfig } from "shared";
-import { readDieRecord } from "../store.js";
+import {
+  readAnnotations,
+  readDieRecord,
+  withDieLock,
+  writeAnnotations
+} from "../store.js";
 import { resolveProjectDir } from "../projectLayout.js";
 import { extractNetlist } from "../netlistExtraction.js";
 
@@ -89,7 +94,21 @@ async function saveAnalogDevices(
 // Express router
 // ═════════════════════════════════════════════════════════════════
 
-export function createAnalogExportRouter(config: { dataRoot: string }) {
+export interface AnalogExportRouterConfig {
+  dataRoot: string;
+  onAnnotationsChanged?: (
+    dieId: string,
+    rev: number,
+    originClientId?: string | null
+  ) => void;
+}
+
+function originClientId(request: import("express").Request): string | null {
+  const raw = request.headers["x-client-id"];
+  return typeof raw === "string" && raw.length > 0 && raw.length <= 128 ? raw : null;
+}
+
+export function createAnalogExportRouter(config: AnalogExportRouterConfig) {
   const router = Router();
 
   /**
@@ -269,10 +288,13 @@ export function createAnalogExportRouter(config: { dataRoot: string }) {
     const { dieId } = request.params;
     try {
       await readDieRecord(config.dataRoot, dieId);
-      const { readAnnotations, writeAnnotations } = await import("../store.js");
-      const annotations = await readAnnotations(config.dataRoot, dieId);
-      annotations.analogLayers = request.body ?? {};
-      const rev = await writeAnnotations(config.dataRoot, dieId, annotations);
+      const analogLayers = request.body ?? {};
+      const rev = await withDieLock(dieId, async () => {
+        const annotations = await readAnnotations(config.dataRoot, dieId);
+        annotations.analogLayers = analogLayers;
+        return writeAnnotations(config.dataRoot, dieId, annotations);
+      });
+      config.onAnnotationsChanged?.(dieId, rev, originClientId(request));
       response.json({ ok: true, rev });
     } catch (error) {
       next(error);
