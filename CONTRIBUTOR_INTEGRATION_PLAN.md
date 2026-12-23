@@ -1,8 +1,8 @@
 # План избирательной интеграции contrib-кода MMO-CHIP-A (Gate 0)
 
-- **Дата:** 2026-12-22 (обновлено 2026-12-23: приёмка Gate 2, старт Gate 3)
-- **Статус:** Gate 0 утверждён с уточнениями; Gate 0.1 и Gate 1 завершены. Gate 2 завершён и принят пользователем (ручная GUI-приёмка пройдена): G2.1 (F002), G2.2 (F016/F024), G2.3 (F045/F058), G2.7 (F040), G2.8 (F039, только обычные комментарии), G2.4 (F038 reduced), G2.5 (Circle), G2.6 (Text + native GDSII TEXT) и G2.12/F025 выполнены; карандашные заметки и F035–F037 Deferred. Gate 3 разрешён; G3.0 (baseline) завершён, выполняется пакет G3.1/F019.
-- **Текущий этап:** Gate 0.1, Gate 1 и Gate 2 завершены; принятое состояние Gate 2 `6c3c63f` объединено fast-forward в `analog-re-wip`. Итоговый отчёт: `docs/gate2-final-report.md`; локальная демонстрация: `docs/gate2-local-demo.md`. Gate 3: G3.0 (baseline) — Done (`docs/gate3-performance-baseline.md`); Gate 4–5 не разрешены.
+- **Дата:** 2026-12-22 (обновлено 2026-12-23: Gate 3 и Gate 4/F031 выполнены локально, ожидают приёмки)
+- **Статус:** Gate 0 утверждён с уточнениями; Gate 0.1 и Gate 1 завершены. Gate 2 завершён и принят пользователем (ручная GUI-приёмка пройдена): G2.1 (F002), G2.2 (F016/F024), G2.3 (F045/F058), G2.7 (F040), G2.8 (F039, только обычные комментарии), G2.4 (F038 reduced), G2.5 (Circle), G2.6 (Text + native GDSII TEXT) и G2.12/F025 выполнены; карандашные заметки и F035–F037 Deferred. Gate 3 выполнен: G3.0 baseline, G3.1/F019, G3.2/F017, G3.3/F029, G3.4/F057 (без изменения кода по замерам), G3.5/F020 (только исследование, Deferred). Gate 4/F031 выполнен: минимальный light/dark на текущих CAD-токенах. Gate 5 не начат.
+- **Текущий этап:** Gate 0.1, Gate 1, Gate 2, Gate 3 и Gate 4/F031 завершены; принятое состояние Gate 2 `6c3c63f` объединено fast-forward в `analog-re-wip`. Итоговые отчёты: `docs/gate2-final-report.md`, `docs/gate3-final-report.md`, `docs/gate4-theme-report.md`; локальная демонстрация: `docs/gate2-local-demo.md`; baseline: `docs/gate3-performance-baseline.md`. Gate 3–4 закоммичены локально в `integration/analog-re-wip` и не запушены; Gate 5 ожидает отдельного утверждения после приёмки Gate 4.
 - **Ветка:** `integration/analog-re-wip` (текущая рабочая ветка Gate 3, отведена от `analog-re-wip`)
 - **Базовый HEAD:** `9e4b07613a2e5278dc0e942b197a0cf33937f02c`
 - **Версия проекта:** `2.0.0`
@@ -159,7 +159,7 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 | Отклонено (Rejected) | 15 | F004–F008, F014, F015, F034, F050, F054–F056, F059–F061 |
 | Уже существует | 1 | GDSII Export |
 
-Статусы в таблице: `Pending` — ожидает выполнения; `Approved` — пакет утверждён к реализации; `In Progress` — выполняется; `Deferred` — отложено на неопределённый срок; `Rejected` — отклонено; `Already Exists` — уже реализовано в текущем репозитории. Gate 0.1 и Gate 1 завершены; Gate 2 выполняется по утверждённым пакетам; Gate 3–5 остаются `Pending` до отдельного утверждения.
+Статусы в таблице: `Pending` — ожидает выполнения; `Approved` — пакет утверждён к реализации; `In Progress` — выполняется; `Deferred` — отложено на неопределённый срок; `Rejected` — отклонено; `Already Exists` — уже реализовано в текущем репозитории. Gate 0.1, Gate 1, Gate 2, Gate 3 и Gate 4/F031 завершены; Gate 5 остаётся `Pending` до отдельного утверждения после приёмки Gate 4.
 
 ---
 
@@ -183,9 +183,9 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 | F014 | Layout `data/projects` + `migrateManagedLayout` | REJECT | Отклонено: ломает текущий формат хранения, есть `fs.rm` | Rejected | — | — | Сохранить `data/dies/<id>` |
 | F015 | Image-only DIE и миграция base image | REJECT | Отклонено: несовместимо с текущей моделью base image + overlays | Rejected | — | — | Не менять `DieRecord`, `DieSummary`, `DieUpdateRequest` |
 | F016 | Hardening overlay upload/crop/tiles | ADAPT | PASS с ручным переносом: `overlayImages.ts` изменён в текущей ветке; без layout/image-only | Done | коммит G2.2 в текущей ветке | `overlayImages.test.ts` (длинный Win32 путь one-pass prebuild, zero-byte и неконтрактные тайлы, замена zero-byte тайла); `tiles.test.ts` (короткий стабильный hash-префикс кеша overlay, отсутствие коллизий и эхо длинного id); `tileScheduler.test.ts` (zero-byte не считается и пересоздаётся); backend 201 pass/1 skip, frontend 622 теста, production build и fixture round-trip зелёные | Только текущие пути `data/dies` и `overlay-images`; fallback для пустого DIE не переносить |
-| F017 | Brotli/gzip сжатие JSON/статики | REIMPLEMENT | PASS идеи; синхронную реализацию не брать | Pending | — | тесты gzip/br, порог 1024, `Vary`, `Content-Length`, q=0, HEAD, без двойного сжатия; замер задержки | Асинхронно; без блокировки event loop; согласовать с ETag F019 |
+| F017 | Brotli/gzip сжатие JSON/статики | REIMPLEMENT | PASS идеи; синхронную реализацию не брать | Done | `bd54fba` | `httpCompression.test.ts` (gzip/br, порог 1024, `Vary`, `Content-Length`, q=0, wildcard, HEAD, без двойного сжатия, weak ETag/304, статический LRU); backend 320 тестов (313 pass, 7 skip), замер wires annotations: identity 1,973,086 B / median 20.94 ms → br 539,963 B / 35.96 ms (~73% меньше), gzip 554,767 B / 55.92 ms | Асинхронно; для JSON ≥1024 и текстовой статики; `/` SPA fallback HTML (1.2 KB) не сжимается, прямой `/index.html` сжимается; CPU-цена сжатия на больших JSON |
 | F018 | WS `clientId` echo suppression + debounce | ADAPT | PASS: расширение протокола обратно совместимо; обязательна авторитетная ревизия, reconnect и очистка | Done | коммит F018 в текущей ветке | `ws.test.ts` (WS-фильтр по `clientId`, отсутствие/длина >128, `x-client-id` в API); frontend `client.test.ts`, `annotationsWebSocket.test.ts`, `actions.test.ts` (debounce 150 мс, скрытая вкладка/visibility/focus, reconnect, adoption rev/rollback); backend 173 pass/1 skip, frontend 611 тестов, production build и fixture round-trip зелёные | Старые клиенты без `clientId` получают рассылку как раньше; `clientId` не является авторизацией; ETag/304 остаётся F019 |
-| F019 | ETag/304 для annotations и realtime notify analogExport | ADOPT | PASS: ETag из существующей `rev`; уведомления добавить в WS; зависит от F018 | Pending | — | GET/PUT ETag, If-None-Match 304 без тела, смена rev, WS при записи analogLayers | Проверить все write-пути, rev должен расти; ETag согласовать с F017 |
+| F019 | ETag/304 для annotations и realtime notify analogExport | ADOPT | PASS: ETag из существующей `rev`; уведомления добавить в WS; зависит от F018 | Done | `62228a3` | `annotationsPersistence.test.ts`: GET `ETag: W/"rev-N"` + `Cache-Control: no-cache`, `If-None-Match` → 304 без тела, PUT/analogLayers увеличивают rev, analog layers пишутся под `withDieLock`/`writeAnnotations`, broadcast `onAnnotationsChanged(..., originClientId)` с фильтром автора; backend 320 тестов (313 pass, 7 skip), 0 fail | Weak ETag; клиенты ревалидируют (no-cache); изолированный замер латентности 304 не выделялся; старые клиенты без ETag получают 200 |
 | F020 | Очередь фоновых загрузок overlay | ADAPT | Отложено: не входит в утверждённые гейты | Deferred | — | — | Не переносить |
 | F021 | ML-каналы `g-rb`/`model` + color model | ADAPT | Отложено: бэклог ML; затрагивает Python sidecar | Deferred | — | — | Не переносить |
 | F022 | ML offset, overlay<die, live downscale, cache delete | ADAPT | Отложено: бэклог ML; требуется ревизия координат | Deferred | — | — | Не переносить |
@@ -195,9 +195,9 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 | F026 | Desktop: переиспользование запущенного sidecar | ADOPT | Отложено: не входит в утверждённые гейты | Deferred | — | — | Не переносить |
 | F027 | Локальный лаунчер `start-local.mjs`/`start-app.bat` | ADAPT | Отложено: не входит в утверждённые гейты | Deferred | — | — | Не переносить; bat с захардкоженным Node непригоден |
 | F028 | Документация `docs/local-run.ru.md` | ADAPT | Отложено: не входит в утверждённые гейты | Deferred | — | — | Не переносить |
-| F029 | Lazy routes + vendor chunks | ADOPT | PASS: ручной перенос в текущие `App.tsx`/`vite.config.ts` | Pending | — | production build, проверка lazy chunks и существующих маршрутов | Сохранить все текущие страницы и маршруты; без Stitch/Admin |
+| F029 | Lazy routes + vendor chunks | ADOPT | PASS: ручной перенос в текущие `App.tsx`/`vite.config.ts` | Done | `3a047c0` | production build зелёная, `index` 4,281,789 → 99,314 B (gzip 34.03 kB), lazy chunks всех 9 страниц, vendor-react 232,445 B / vendor-tanstack 45,429 B; smoke всех 9 прямых URL ранее пройден; frontend 86 файлов/698 тестов, tsc clean | `spiceWorker` 20.2 MB остаётся крупнейшим ассетом; предсуществующее warning >500 kB не скрывалось; все текущие маршруты сохранены, без Stitch/Admin |
 | F030 | Layout-independent hotkeys (`eventKey`) | ADOPT / ADAPT | PASS: аддитивная утилита; обновлены все вызовы `e.key` в Die Viewer, Cell RE, Merge Cells, Schematic/Netlist views и других редакторах | Done | коммит F030 в текущей ветке | unit физических клавиш US/RU/DE, модификаторов, input/textarea/contenteditable, IME, диалогов; frontend 569 тестов и production build зелёные | Не создавать параллельный менеджер; специальные клавиши и ввод текста не сломаны; браузерные сочетания не перехватываются |
-| F031 | Темы (6), CSS-токены, шрифты JetBrains Mono | ADAPT | Частично PASS: только минимальный light/dark на текущих CAD-токенах; 6 тем и шрифты отклонены | Pending | — | unit выбора темы и миграции prefs, визуальная проверка контраста в light/dark | Без новых палитр, типографики, шрифтов и AI-стиля |
+| F031 | Темы (6), CSS-токены, шрифты JetBrains Mono | ADAPT | Частично PASS: только минимальный light/dark на текущих CAD-токенах; 6 тем и шрифты отклонены | Done | `8d0ee8c` | `preferences.theme.test.ts` (дефолт dark, legacy prefs без ключа → dark, light persist/rehydrate, fallback); `capture-theme-shots.mjs` 24 скриншота × dark-before/dark-after/light-after; Light 0 contrast failures (min 4.72), functional 7/7, canvas SHA-256 одинаков; `docs/gate4-theme-report.md` | Dark токены не менялись (предсуществующие dark-контраст-дефициты 945/24 стр. сохранены); без новых палитр, типографики, шрифтов и AI-стиля; toggle в существующей SettingsPanel |
 | F032 | Расширение `preferences.ts` (~30 ключей) | ADAPT (частично) | PASS выборочно: ключи добавляются группами под активные пакеты с сохранением текущих дефолтов и миграций | Approved | — | тесты загрузки старых prefs, сериализации и отсутствия новых ключей | Не переносить полный набор ключей; не менять текущие дефолты |
 | F033 | Grid snap, калибровка масштаба, GridOverlay | ADAPT | PASS: использовать `umPerPx` и координаты изображения; без F034; независимые Show Grid / Snap to Grid / Grid Step | Done | коммит F033 в текущей ветке | `gridSnap.test.ts`; `scale.test.ts`; `preferences.grid.test.ts`; дробный шаг, px/µm fallback, Alt-bypass, независимые toggles, pan/zoom без сдвига координат; frontend 590 тестов и production build зелёные | Не вводить `WORK_AREA_ORIGIN=20000`/`40000`; не менять координаты аннотаций и электрическую связность |
 | F034 | Фиксированная рабочая область 40000×40000 и оси | REJECT | Отклонено: меняет систему координат и совместимость с ML/GDS/аннотациями | Rejected | — | — | Не переносить |
@@ -223,7 +223,7 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 | F054 | AdminPage UI | REJECT | Отклонено: админ-UI вне утверждённой области | Rejected | — | — | Не переносить |
 | F055 | LoginPage: редизайн и русские строки | REJECT | Отклонено: редизайн и русификация не входят в задачу | Rejected | — | — | Не переносить |
 | F056 | NewYearEgg | REJECT | Отклонено: не относится к продукту | Rejected | — | — | Не переносить |
-| F057 | Performance mode и оптимизации рендера/жестов | ADOPT | PASS: `TiledRenderer`/`TiledCanvas`/`useCanvasGestures` совместимы; pref добавляется выборочно | Pending | — | unit rAF-коалесценции/resize cleanup; smoke drag/wheel; замер FPS/памяти | Без тем и шрифтов; DPR=1 только в performance mode |
+| F057 | Performance mode и оптимизации рендера/жестов | ADOPT | PASS: `TiledRenderer`/`TiledCanvas`/`useCanvasGestures` совместимы; pref добавляется выборочно | Done (без изменения кода) | — | A/B 2% zoom freeze: fixed 3/3 completed, prefix 3/3 hung; gesture paths baseline 60 fps; `TiledCanvas` уже имеет `ResizeObserver`, рендер уже rAF; производительность после Gate 3 замерена `g33-after2`, см. `docs/gate3-final-report.md` | DPR=1/сжатие кеша/выключение сглаживания не включались по умолчанию (потеря качества); Performance Mode не обоснован baseline, опциональный переключатель отложен; без тем и шрифтов |
 | F058 | Малые UX-исправления (группа) | ADOPT | Частично PASS: перенесены `SubBar` flex-wrap и `ShortcutsPanel` Esc/LVS; `hasBaseImage`, темы, токены, fit-to-screen и крупный рефакторинг `AnalogNetlistPage` не переносились | Done | коммит G2.3 в текущей ветке | frontend 77 файлов/632 теста, backend 201 pass/1 skip, build и fixture round-trip зелёные; viewport и формат данных не менялись | `hasBaseImage`, темы, токены F031 и fit-to-screen требуют отдельного решения |
 | F059 | Локализация и проблемы кодировки | REJECT | Отклонено: сквозная русификация/редизайн не входят в задачу | Rejected | — | — | Кодировку чинить только в переносимых фрагментах |
 | F060 | Дневники `memory/*.md` в дереве | REJECT | Отклонено: мета-файлы не относятся к продукту | Rejected | — | — | Не переносить |
@@ -398,9 +398,10 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 - **Контрольный baseline:** frontend 85 файлов / 697 тестов; backend 37 файлов / 306 passed, 7 pre-existing skipped; typecheck clean; production build successful; ZIP round-trip successful; KLayout TEXT validation passed; GUI acceptance passed.
 - **Интеграция:** `integration/analog-re-wip` объединена с `analog-re-wip` через fast-forward; принятое состояние запушено в `origin/analog-re-wip`; интеграционная ветка не удалялась, `main` не создавался, force push не выполнялся. Дальнейшая работа Gate 3 ведётся в `integration/analog-re-wip` от принятого состояния.
 
-### Gate 3 — производительность, кеш, транспорт, загрузка
+### Gate 3 — производительность, кеш, транспорт, загрузка (Completed)
 
 Состав: F057, F019, F017, F029. Дополнительно: G3.0 Baseline, G3.5 исследование F020 (Deferred, только исследование), G3.6 итоговая регрессия.
+Итог: `docs/gate3-final-report.md`; коммиты `62228a3` (F019), `bd54fba` (F017), `3a047c0` (F029); F057 — без изменения кода по A/B-замерам; F020 — только исследование/Deferred.
 
 #### G3.0 — Performance Baseline (Completed)
 
@@ -410,7 +411,9 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 - **Отдельно:** браузерное воспроизведение zoom-freeze около 2% и проверка исправления `96d967a`.
 - **Выход:** измеренные bottlenecks, профилирование, список предлагаемых оптимизаций с приоритетами/эффектами/рисками, пригодность частей контрибьютора, ALREADY EXISTS/REJECTED. До утверждения G3.0 массовые изменения рендерера/инфраструктуры не начинаются.
 
-#### Пакет 3.1 — F057: performance mode и оптимизации рендера/жестов
+#### Пакет 3.1 — F057: performance mode и оптимизации рендера/жестов (Done — без изменения кода)
+
+- **Итог:** A/B 2% zoom freeze: fixed-вариант 3/3 завершён, prefix 3/3 завис; текущий clamp `96d967a` устраняет freeze. Жесты на baseline уже 60 fps; `TiledCanvas` уже имеет `ResizeObserver`, рендер уже rAF. DPR=1/уменьшение кеша/выключение сглаживания отклонены для дефолта (потеря качества); опциональный Performance Mode отложен до доказанной необходимости.
 
 - **Файлы:** `frontend/src/renderer/TiledRenderer.ts`, `TiledCanvas.tsx`, `useCanvasGestures.ts`, `frontend/src/state/preferences.ts` (ключи `performanceMode`, `imageSmoothing`), `AppShell.tsx`/`DieViewerPage.tsx` (применение атрибута/режима), при необходимости минимальный контрол в `SettingsPanel.tsx`; тесты/бенчмарк-замеры.
 - **Метод:** DPR=1 и уменьшенный лимит кэша при `performanceMode`; `TiledCanvas` слушает `resize` окна с корректным cleanup и пересчётом размера; `useCanvasGestures` коалесцирует drag/wheel через `requestAnimationFrame` с очисткой pending-кадра. Не добавлять темы, шрифты и F032-ключи, не нужные для этой функции. Включение performance mode не должно менять данные проекта.
@@ -418,7 +421,7 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 - **Критерии приёмки:** визуально корректный рендер в обоих режимах; нет утечек слушателей; жесты работают; сборка зелёная.
 - **Риски:** регрессии wheel/pinch/drag, визуальные отличия DPR=1. Митигация: тесты и ручной smoke на разных DPI.
 
-#### Пакет 3.2 — F019: ETag/304 и realtime-уведомления analogExport
+#### Пакет 3.2 — F019: ETag/304 и realtime-уведомления analogExport (Done, `62228a3`)
 
 - **Зависимости:** F018 (`originClientId`, WS-фильтрация).
 - **Файлы:** `backend/src/api/annotations.ts`, `backend/src/api/analogExport.ts`, `backend/src/app.ts` (связывание `onAnnotationsChanged` с брокером), `backend/src/store.ts` (проверка/при необходимости корректировка `rev` только если обнаружена реальная ошибка; без изменения формата), тесты.
@@ -427,7 +430,7 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 - **Критерии приёмки:** экономия трафика на повторных GET; RE-слои синхронизируются между клиентами; формат данных не меняется.
 - **Риски:** устаревший 304 при пропущенном инкременте `rev`, слабые/сильные валидаторы, гонки с compression. Митигация: тесты всех write-путей и согласование ETag с F017.
 
-#### Пакет 3.3 — F017: асинхронное Brotli/gzip сжатие
+#### Пакет 3.3 — F017: асинхронное Brotli/gzip сжатие (Done, `bd54fba`)
 
 - **Файлы:** `backend/src/app.ts` (или новый `backend/src/httpCompression.ts` + подключение в `app.ts`), `backend/src/app.test.ts` (новые тесты, без изменения семантики существующих), при необходимости модуль кеша.
 - **Метод:** реализовать асинхронное сжатие через `promisify(zlib.brotliCompress/gzip)` (или `node:zlib` callback API) для JSON-ответов ≥1024 байт и для текстовых статических ассетов. Выбор кодировки с учётом q-значений (`br;q=0` не должен выбираться), `Vary: Accept-Encoding`, корректный `Content-Length`, запрет повторного сжатия при уже установленном `Content-Encoding`, корректная обработка HEAD, потоковых/скачиваемых ответов, ошибок сериализации. Для статики — ограниченный LRU-кеш сжатых версий по ключу путь+mtime+size+encoding. Не использовать синхронные `brotliCompressSync`/`gzipSync` в обработке запроса. Согласовать ETag: сильный ETag не должен совпадать у разных представлений; использовать weak ETag либо суффикс кодировки, чтобы 304/условные запросы работали корректно с F019.
@@ -435,7 +438,7 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 - **Критерии приёмки:** корректные заголовки и декодируемое тело; event loop не блокируется синхронным сжатием; замеры приложены; все тесты проходят.
 - **Риски:** неправильные заголовки длины/валидаторы, нагрузка CPU на LAN, кеш статики. Митигация: тесты заголовков, LRU с лимитом, замеры.
 
-#### Пакет 3.4 — F029: lazy routes и vendor chunks
+#### Пакет 3.4 — F029: lazy routes и vendor chunks (Done, `3a047c0`)
 
 - **Файлы:** `frontend/src/App.tsx`, `frontend/vite.config.ts`; при необходимости общий `Suspense` fallback-компонент.
 - **Метод:** перевести существующие страницы текущего приложения на `React.lazy` + `Suspense`, сохранив все маршруты (включая GDSII/ERC/N2N/NetlistDraw и текущие страницы; без Stitch/Admin из отклонённых/отложенных фич). В `vite.config.ts` добавить `manualChunks` для `react`/`scheduler` и `@tanstack` (и при необходимости других крупных vendor-библиотек), не скрывать реальные проблемы размера необоснованным повышением лимита; проверить, что текущие ассеты и base path работают. Добавить обработку ошибки загрузки чанка (перезагрузка/сообщение) на усмотрение реализации, если это не меняет UX.
@@ -443,11 +446,11 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 - **Критерии приёмки:** все текущие маршруты доступны; начальный bundle уменьшен или разделён на vendor-чанки; нет ошибок сборки; новые предупреждения отсутствуют.
 - **Риски:** старые чанки после деплоя, мигание Suspense fallback. Митигация: fallback в стиле текущего UI, проверка сборки.
 
-### Gate 4 — минимальная тема light/dark
+### Gate 4 — минимальная тема light/dark (Completed, ожидает приёмки)
 
-Состав: F031 (резко сокращённый объём).
+Состав: F031 (резко сокращённый объём). Итог: `docs/gate4-theme-report.md`; коммит `8d0ee8c`. Light/Dark на существующих CAD-токенах; 24 скриншота × 3 прогона, Light 0 contrast failures (min 4.72), functional 7/7, canvas SHA-256 одинаков; Dark-дефициты предсуществующие и не менялись.
 
-#### Пакет 4.1 — F031: минимальный light/dark на текущих CAD-токенах
+#### Пакет 4.1 — F031: минимальный light/dark на текущих CAD-токенах (Done)
 
 - **Зависимости:** текущие `tokens.css`/`global.css`; F032-ключ `siteTheme` (и при необходимости `imageSmoothing` из F057 уже добавлен).
 - **Файлы:** `frontend/src/styles/tokens.css`, `global.css` (только переопределения текущих токенов для light), `frontend/src/state/preferences.ts` (тип `siteTheme: "dark" | "light"`, дефолт `dark`, миграция существующих prefs), `frontend/index.html`/`main.tsx`/`AppShell.tsx` (установка `data-theme` до/при рендере без flash), минимальный контрол выбора темы в существующей панели настроек/шелле.
@@ -456,7 +459,7 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 - **Критерии приёмки:** переключение не ломает текущий CAD-UI; тёмная тема визуально не меняется; light читаем и контрастен; старые проекты и prefs открываются без изменений.
 - **Риски:** пропущенные хардкод-цвета, регрессии существующих стилей. Митигация: аудит текущих токенов, скриншоты, минимальный diff.
 
-### Gate 5 — только исследование/дизайн Stitch/Paint
+### Gate 5 — только исследование/дизайн Stitch/Paint (Pending — не начат, ожидает приёмки Gate 4)
 
 Состав: F044 (research/design only).
 
