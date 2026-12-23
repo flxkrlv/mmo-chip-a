@@ -2,8 +2,9 @@ import type { DieAnnotations } from "shared";
 import type { Rect } from "../../lib/geometry";
 import { formatPercent } from "../../lib/format";
 import { withShortcut } from "../../lib/hotkeys";
-import { useLiveValue, type LiveValue } from "../../lib/liveValue";
+import { createLiveValue, useLiveValue, type LiveValue } from "../../lib/liveValue";
 import type { Viewport } from "../../renderer/types";
+import { formatMeasurement, type RulerDraft } from "./RulerOverlay";
 
 /** Small presentational pieces for the Die viewer. Kept dumb so they can
  *  subscribe to hot-path LiveValues without re-rendering the page. */
@@ -49,6 +50,61 @@ export function CursorReadout({
       x {Math.round(c.x).toLocaleString()} · y {Math.round(c.y).toLocaleString()}
     </span>
   );
+}
+
+const EMPTY_RECT_STORE = createLiveValue<Rect | null>(null);
+
+/** Formats the active rect or ruler draft into a single status-bar readout. */
+export function formatDraftReadout(
+  rect: Rect | null,
+  ruler: RulerDraft | null,
+  umPerPx = 0,
+): string | null {
+  if (rect) {
+    const x = Math.round(rect.x);
+    const y = Math.round(rect.y);
+    const w = Math.round(rect.width);
+    const h = Math.round(rect.height);
+    let out = `x ${x.toLocaleString()} · y ${y.toLocaleString()} · w ${w.toLocaleString()} · h ${h.toLocaleString()}`;
+    if (Number.isFinite(umPerPx) && umPerPx > 0) {
+      out += ` px · ${(rect.width * umPerPx).toFixed(1)} × ${(rect.height * umPerPx).toFixed(1)} µm`;
+      out += ` · ${(rect.width * rect.height * umPerPx * umPerPx).toFixed(1)} µm²`;
+    } else {
+      out += " px";
+    }
+    return out;
+  }
+  if (ruler) {
+    const length = Math.hypot(ruler.x2 - ruler.x1, ruler.y2 - ruler.y1);
+    const encoded = formatMeasurement(
+      length,
+      Number.isFinite(umPerPx) && umPerPx > 0 ? umPerPx : 0,
+      true,
+      true,
+      false,
+    );
+    return `ruler ${encoded}`;
+  }
+  return null;
+}
+
+export function DraftReadout({
+  rectStore,
+  secondaryRectStore,
+  rulerStore,
+  umPerPx = 0,
+}: {
+  rectStore: LiveValue<Rect | null>;
+  secondaryRectStore?: LiveValue<Rect | null>;
+  rulerStore: LiveValue<RulerDraft | null>;
+  umPerPx?: number;
+}) {
+  const rect = useLiveValue(rectStore);
+  const secondaryRect = useLiveValue(secondaryRectStore ?? EMPTY_RECT_STORE);
+  const ruler = useLiveValue(rulerStore);
+  const text = formatDraftReadout(rect ?? secondaryRect, ruler, umPerPx);
+  if (!text) return null;
+  return <span style={{ color: "var(--ink)" }}>{text}</span>;
 }
 
 /** What the cursor is currently over: the net a hovered wire/vertex belongs

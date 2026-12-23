@@ -115,6 +115,8 @@ export function SettingsPanel({
   const setNetLabelColor = usePreferences((s) => s.setNetLabelColor);
   const netLabelStepPx = usePreferences((s) => s.netLabelStepPx);
   const setNetLabelStepPx = usePreferences((s) => s.setNetLabelStepPx);
+  const rulerColor = usePreferences((s) => s.rulerColor);
+  const setRulerColor = usePreferences((s) => s.setRulerColor);
 
   useEffect(() => {
     if (!open) return;
@@ -252,6 +254,26 @@ export function SettingsPanel({
               }}
             />
             <span style={{ fontSize: 10, color: "var(--ink3)" }}>px</span>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "0 0 6px" }}>
+            <span style={{ fontSize: 12, color: "var(--ink)" }}>Ruler color</span>
+            <div style={{ flex: 1 }} />
+            <input
+              type="color"
+              aria-label="Ruler color"
+              title="Ruler color in Die Viewer (default amber)"
+              value={/^#[0-9a-fA-F]{6}$/.test(rulerColor) ? rulerColor : "#ffd966"}
+              onChange={(event) => setRulerColor(event.target.value)}
+              style={{
+                width: 34,
+                height: 22,
+                padding: 0,
+                border: "1px solid var(--l2)",
+                borderRadius: 4,
+                background: "transparent",
+                cursor: "pointer"
+              }}
+            />
           </div>
         </div>
 

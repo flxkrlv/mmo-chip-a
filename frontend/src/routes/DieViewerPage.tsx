@@ -56,6 +56,7 @@ import { SettingsPanel } from "../components/dieViewer/SettingsPanel";
 import {
   CenteredStatus,
   CursorReadout,
+  DraftReadout,
   HoverReadout,
   MarqueeOverlay,
   ZoomChip,
@@ -497,6 +498,7 @@ function DieViewer({ dieId }: { dieId: string }) {
   const showRulerNm = useDieViewerStore((s) => s.showRulerNm);
   const rulersHidden = usePreferences((s) => s.rulersHidden);
   const rulerVisibilityOverrides = usePreferences((s) => s.rulerVisibilityOverrides);
+  const rulerColor = usePreferences((s) => s.rulerColor);
   const gridVisible = usePreferences((s) => s.snapGridVisible);
   const remoteCursorsVisible = usePreferences((s) => s.remoteCursorsVisible);
   const snapGridUm = usePreferences((s) => s.snapGridUm);
@@ -5084,6 +5086,7 @@ function DieViewer({ dieId }: { dieId: string }) {
             showPx={showRulerPx}
             showUm={showRulerUm}
             showNm={showRulerNm}
+            color={rulerColor}
           />
           <MarqueeOverlay store={marqueeLive} />
           <WireDraftOverlay
@@ -5352,6 +5355,13 @@ function DieViewer({ dieId }: { dieId: string }) {
             <CursorReadout store={cursorLive} />
             <HoverReadout store={hoverInfoLive} />
           </span>,
+          <DraftReadout
+            key="draft"
+            rectStore={shapeRectLive}
+            secondaryRectStore={cellRectLive}
+            rulerStore={rulerDraftLive}
+            umPerPx={annotations?.umPerPx ?? 0}
+          />,
           <ZoomReadout key="zoom" store={viewportLive} />,
           liveRenderStatusText,
           annotations ? annotationsSummary(annotations) : null,

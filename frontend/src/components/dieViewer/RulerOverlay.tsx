@@ -1,7 +1,10 @@
 import { useEffect, useRef } from "react";
+import { lightenColor } from "../../lib/color";
 import type { LiveValue } from "../../lib/liveValue";
 import type { Viewport } from "../../renderer/types";
 import type { RulerMeasurement } from "shared";
+
+const DEFAULT_RULER_COLOR = "#ffd966";
 
 export interface RulerDraft {
   x1: number;
@@ -20,6 +23,7 @@ interface RulerOverlayProps {
   showPx?: boolean;
   showUm?: boolean;
   showNm?: boolean;
+  color?: string;
 }
 
 function formatMeasurement(
@@ -45,7 +49,9 @@ function drawRuler(
   vp: Viewport,
   label: string,
   selected: boolean,
+  color: string,
 ) {
+  const stroke = selected ? lightenColor(color, 0.55) : color;
   const worldToScreen = (wx: number, wy: number) => ({
     x: (wx - vp.originX) * vp.zoom,
     y: (wy - vp.originY) * vp.zoom,
@@ -63,8 +69,8 @@ function drawRuler(
   const labelY = midY + ny * labelOffset;
 
   ctx.save();
-  ctx.strokeStyle = selected ? "#ffffff" : "#ffd966";
-  ctx.fillStyle = selected ? "#ffffff" : "#ffd966";
+  ctx.strokeStyle = stroke;
+  ctx.fillStyle = stroke;
   ctx.lineWidth = selected ? 3 : 2;
   ctx.setLineDash(selected ? [] : [5, 4]);
   ctx.beginPath();
@@ -85,7 +91,7 @@ function drawRuler(
   const boxHeight = fontSize + 8;
   ctx.fillStyle = selected ? "rgba(55,55,55,0.92)" : "rgba(0,0,0,0.75)";
   ctx.fillRect(labelX - textWidth / 2 - 6, labelY - boxHeight / 2, textWidth + 12, boxHeight);
-  ctx.fillStyle = selected ? "#ffffff" : "#ffd966";
+  ctx.fillStyle = stroke;
   ctx.fillText(label, labelX, labelY);
   ctx.restore();
 }
@@ -101,6 +107,7 @@ export function RulerOverlay({
   showPx = false,
   showUm = true,
   showNm = false,
+  color = DEFAULT_RULER_COLOR,
 }: RulerOverlayProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -111,16 +118,20 @@ export function RulerOverlay({
       const parent = canvas.parentElement;
       const vp = viewportStore.get();
       if (!parent || !vp) return;
-      const w = parent.clientWidth;
-      const h = parent.clientHeight;
-      if (canvas.width !== w || canvas.height !== h) {
-        canvas.width = w;
-        canvas.height = h;
+      const w = Math.max(1, parent.clientWidth);
+      const h = Math.max(1, parent.clientHeight);
+      const dpr = window.devicePixelRatio || 1;
+      const pixelW = Math.max(1, Math.round(w * dpr));
+      const pixelH = Math.max(1, Math.round(h * dpr));
+      if (canvas.width !== pixelW || canvas.height !== pixelH) {
+        canvas.width = pixelW;
+        canvas.height = pixelH;
         canvas.style.width = `${w}px`;
         canvas.style.height = `${h}px`;
       }
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
       for (const ruler of rulers) {
         drawRuler(
@@ -129,6 +140,7 @@ export function RulerOverlay({
           vp,
           formatMeasurement(ruler.lengthPx, umPerPx, showPx, showUm, showNm),
           selectedIds.has(ruler.id),
+          color,
         );
       }
       const pending = pendingStore.get();
@@ -142,15 +154,16 @@ export function RulerOverlay({
           vp,
           formatMeasurement(Math.sqrt(dx * dx + dy * dy), umPerPx, showPx, showUm, showNm),
           false,
+          color,
         );
       }
     };
     const unsubs = [draftStore.subscribe(draw), pendingStore.subscribe(draw), viewportStore.subscribe(draw)];
     draw();
     return () => unsubs.forEach((unsubscribe) => unsubscribe());
-  }, [draftStore, pendingStore, viewportStore, rulers, selectedIds, umPerPx, showPx, showUm, showNm]);
+  }, [draftStore, pendingStore, viewportStore, rulers, selectedIds, umPerPx, showPx, showUm, showNm, color]);
 
-  return <canvas ref={canvasRef} style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: 20 }} />;
+  return <canvas ref={canvasRef} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none", zIndex: 20 }} />;
 }
 
 export { formatMeasurement };

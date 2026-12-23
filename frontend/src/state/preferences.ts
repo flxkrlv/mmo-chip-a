@@ -349,6 +349,8 @@ interface PreferencesState {
   netLabelColor: string;
   /** Die viewer: screen-px distance between repeated net-ID labels. */
   netLabelStepPx: number;
+  /** Die viewer: ruler color (#rrggbb). Default matches the existing UI amber. */
+  rulerColor: string;
   /** Die viewer: render the floorplan regions overlay. */
   floorplanOverlayOn: boolean;
   /** Die viewer: render floorplan region I/O markers. */
@@ -502,6 +504,8 @@ interface PreferencesActions {
   setNetLabelColor: (color: string) => void;
   /** Set screen-px distance between repeated net-ID labels (40..800, rounded). */
   setNetLabelStepPx: (step: number) => void;
+  /** Set ruler color; only #rrggbb is accepted and normalized to lowercase. */
+  setRulerColor: (color: string) => void;
   /** Toggle floorplan overlay on the die viewer canvas. */
   setFloorplanOverlayOn: (visible: boolean) => void;
   /** Toggle floorplan I/O markers on the die viewer canvas. */
@@ -766,6 +770,7 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
         showTermNetIds: false,
         netLabelColor: "#ffffff",
         netLabelStepPx: 160,
+        rulerColor: "#ffd966",
         floorplanOverlayOn: true,
         showFloorplanIO: false,
         showCellRelations: false,
@@ -832,6 +837,10 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
         setNetLabelColor: (color) => set({ netLabelColor: color }),
         setNetLabelStepPx: (step) =>
           set({ netLabelStepPx: Math.max(40, Math.min(800, Math.round(step) || 160)) }),
+        setRulerColor: (color) => {
+          if (!/^#[0-9a-f]{6}$/i.test(color)) return;
+          set({ rulerColor: color.toLowerCase() });
+        },
         setFloorplanOverlayOn: (visible) => set({ floorplanOverlayOn: visible }),
         setShowFloorplanIO: (visible) => set({ showFloorplanIO: visible }),
         setShowCellRelations: (visible) => set({ showCellRelations: visible }),
@@ -1321,6 +1330,7 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
           showTermNetIds: state.showTermNetIds,
           netLabelColor: state.netLabelColor,
           netLabelStepPx: state.netLabelStepPx,
+          rulerColor: state.rulerColor,
           floorplanOverlayOn: state.floorplanOverlayOn,
           showFloorplanIO: state.showFloorplanIO,
           showCellRelations: state.showCellRelations,
