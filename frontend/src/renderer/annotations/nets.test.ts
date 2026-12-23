@@ -465,6 +465,39 @@ describe("net label LOD and anti-overlap", () => {
     expect(calls).toHaveLength(4);
   });
 
+  it("keeps low-zoom tile queries bounded to the net instead of the tile world area", () => {
+    // At 2% zoom a 256 px tile spans 12800 world units; with many nets that
+    // rect is far larger than each net's own bbox. Every pass must query only
+    // the net's cells (or its edge list) rather than walking the empty grid
+    // across the whole tile world rect.
+    const nodes = Array.from({ length: 21 }, (_, i) => ({
+      id: `n${i}`,
+      x: i * 100,
+      y: 0,
+    }));
+    const edges = Array.from({ length: 20 }, (_, i) => ({
+      id: `e${i}`,
+      from: `n${i}`,
+      to: `n${i + 1}`,
+    }));
+    const ann = buildNetAnnotation(
+      { id: "n9", name: "PERF_NET", nodes, edges },
+      () => 2,
+      () => "#fff",
+      () => false,
+      undefined, undefined, undefined, undefined, undefined, undefined,
+      style,
+    );
+    const { ctx } = labelCtx();
+    const hugeTile = {
+      world: { x: -50_000, y: -50_000, width: 100_000, height: 100_000 },
+      zoom: 0.02,
+    } as never;
+    const started = performance.now();
+    for (let i = 0; i < 20; i += 1) ann.draw(ctx, hugeTile, state());
+    expect(performance.now() - started).toBeLessThan(250);
+  });
+
   it("caps repeated labels on a very long edge", () => {
     const longNet: AnnotationNet = {
       id: "n8",

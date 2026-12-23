@@ -136,6 +136,13 @@ export function buildNetAnnotation(
   /** Edges whose axis-aligned cell span would duplicate them across too many
    *  buckets (long jumpers) — kept in one short always-tested list instead. */
   const longEdges: EdgeHit[] = [];
+  const allEdges: EdgeHit[] = [];
+  // Cell bounds the net actually occupies. Queries clamp to these so a
+  // low-zoom tile world rect cannot walk empty grid cells far outside the net.
+  const gridMinGX = Math.floor(bbox.x / gridCell);
+  const gridMinGY = Math.floor(bbox.y / gridCell);
+  const gridMaxGX = Math.floor((bbox.x + bbox.width) / gridCell);
+  const gridMaxGY = Math.floor((bbox.y + bbox.height) / gridCell);
   {
     const push = <V,>(m: Map<string, V[]>, key: string, v: V) => {
       const list = m.get(key);
@@ -154,6 +161,7 @@ export function buildNetAnnotation(
       const b = nodeIndex.get(e.to);
       if (!a || !b) continue;
       const hit: EdgeHit = { e, a, b };
+      allEdges.push(hit);
       const gx0 = Math.floor(Math.min(a.x, b.x) / gridCell);
       const gy0 = Math.floor(Math.min(a.y, b.y) / gridCell);
       const gx1 = Math.floor(Math.max(a.x, b.x) / gridCell);
@@ -174,15 +182,40 @@ export function buildNetAnnotation(
   let queryTicket = 0;
   const nodeStamp = new Map<string, number>();
   const edgeStamp = new Map<string, number>();
+  const rectCoversBBox = (r: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }) =>
+    r.x <= bbox.x &&
+    r.y <= bbox.y &&
+    r.x + r.width >= bbox.x + bbox.width &&
+    r.y + r.height >= bbox.y + bbox.height;
+  const rectOverlapsBBox = (r: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }) =>
+    r.x <= bbox.x + bbox.width &&
+    r.x + r.width >= bbox.x &&
+    r.y <= bbox.y + bbox.height &&
+    r.y + r.height >= bbox.y;
   const forNodesInRect = (
     r: { x: number; y: number; width: number; height: number },
     fn: (n: AnnotationNet["nodes"][number]) => void
   ): void => {
+    if (!rectOverlapsBBox(r)) return;
+    if (rectCoversBBox(r)) {
+      for (const n of net.nodes) fn(n);
+      return;
+    }
     queryTicket += 1;
-    const gx0 = Math.floor(r.x / gridCell);
-    const gy0 = Math.floor(r.y / gridCell);
-    const gx1 = Math.floor((r.x + r.width) / gridCell);
-    const gy1 = Math.floor((r.y + r.height) / gridCell);
+    const gx0 = Math.max(gridMinGX, Math.floor(r.x / gridCell));
+    const gy0 = Math.max(gridMinGY, Math.floor(r.y / gridCell));
+    const gx1 = Math.min(gridMaxGX, Math.floor((r.x + r.width) / gridCell));
+    const gy1 = Math.min(gridMaxGY, Math.floor((r.y + r.height) / gridCell));
     for (let gy = gy0; gy <= gy1; gy += 1) {
       for (let gx = gx0; gx <= gx1; gx += 1) {
         const bucket = nodeGrid.get(gridKey(gx, gy));
@@ -199,11 +232,16 @@ export function buildNetAnnotation(
     r: { x: number; y: number; width: number; height: number },
     fn: (h: EdgeHit) => void
   ): void => {
+    if (!rectOverlapsBBox(r)) return;
+    if (rectCoversBBox(r)) {
+      for (const h of allEdges) fn(h);
+      return;
+    }
     queryTicket += 1;
-    const gx0 = Math.floor(r.x / gridCell);
-    const gy0 = Math.floor(r.y / gridCell);
-    const gx1 = Math.floor((r.x + r.width) / gridCell);
-    const gy1 = Math.floor((r.y + r.height) / gridCell);
+    const gx0 = Math.max(gridMinGX, Math.floor(r.x / gridCell));
+    const gy0 = Math.max(gridMinGY, Math.floor(r.y / gridCell));
+    const gx1 = Math.min(gridMaxGX, Math.floor((r.x + r.width) / gridCell));
+    const gy1 = Math.min(gridMaxGY, Math.floor((r.y + r.height) / gridCell));
     for (let gy = gy0; gy <= gy1; gy += 1) {
       for (let gx = gx0; gx <= gx1; gx += 1) {
         const bucket = edgeGrid.get(gridKey(gx, gy));
@@ -216,8 +254,21 @@ export function buildNetAnnotation(
       }
     }
     // Long edges are not bucketed — they are always candidates, and the list
-    // itself holds each of them once.
-    for (const h of longEdges) fn(h);
+    // itself holds each of them once. A cheap AABB reject keeps a low-zoom
+    // tile from scanning jumpers that cannot touch it.
+    for (const h of longEdges) {
+      const ex0 = Math.min(h.a.x, h.b.x);
+      const ex1 = Math.max(h.a.x, h.b.x);
+      const ey0 = Math.min(h.a.y, h.b.y);
+      const ey1 = Math.max(h.a.y, h.b.y);
+      if (
+        ex0 > r.x + r.width ||
+        ex1 < r.x ||
+        ey0 > r.y + r.height ||
+        ey1 < r.y
+      ) continue;
+      fn(h);
+    }
   };
 
   // Highest-priority edge layer per node (O(1) lookups at draw time). Built
