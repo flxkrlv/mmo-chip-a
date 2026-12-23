@@ -1,8 +1,8 @@
 # План избирательной интеграции contrib-кода MMO-CHIP-A (Gate 0)
 
 - **Дата:** 2026-12-22 (обновлено 2026-12-23: приёмка Gate 2, старт Gate 3)
-- **Статус:** Gate 0 утверждён с уточнениями; Gate 0.1 и Gate 1 завершены. Gate 2 завершён и принят пользователем (ручная GUI-приёмка пройдена): G2.1 (F002), G2.2 (F016/F024), G2.3 (F045/F058), G2.7 (F040), G2.8 (F039, только обычные комментарии), G2.4 (F038 reduced), G2.5 (Circle), G2.6 (Text + native GDSII TEXT) и G2.12/F025 выполнены; карандашные заметки и F035–F037 Deferred. Gate 3 разрешён, выполняется G3.0.
-- **Текущий этап:** Gate 0.1, Gate 1 и Gate 2 завершены; принятое состояние Gate 2 `6c3c63f` объединено fast-forward в `analog-re-wip`. Итоговый отчёт: `docs/gate2-final-report.md`; локальная демонстрация: `docs/gate2-local-demo.md`. Gate 3: G3.0 (baseline) — In Progress; Gate 4–5 не разрешены.
+- **Статус:** Gate 0 утверждён с уточнениями; Gate 0.1 и Gate 1 завершены. Gate 2 завершён и принят пользователем (ручная GUI-приёмка пройдена): G2.1 (F002), G2.2 (F016/F024), G2.3 (F045/F058), G2.7 (F040), G2.8 (F039, только обычные комментарии), G2.4 (F038 reduced), G2.5 (Circle), G2.6 (Text + native GDSII TEXT) и G2.12/F025 выполнены; карандашные заметки и F035–F037 Deferred. Gate 3 разрешён; G3.0 (baseline) завершён, выполняется пакет G3.1/F019.
+- **Текущий этап:** Gate 0.1, Gate 1 и Gate 2 завершены; принятое состояние Gate 2 `6c3c63f` объединено fast-forward в `analog-re-wip`. Итоговый отчёт: `docs/gate2-final-report.md`; локальная демонстрация: `docs/gate2-local-demo.md`. Gate 3: G3.0 (baseline) — Done (`docs/gate3-performance-baseline.md`); Gate 4–5 не разрешены.
 - **Ветка:** `integration/analog-re-wip` (текущая рабочая ветка Gate 3, отведена от `analog-re-wip`)
 - **Базовый HEAD:** `9e4b07613a2e5278dc0e942b197a0cf33937f02c`
 - **Версия проекта:** `2.0.0`
@@ -402,7 +402,7 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 
 Состав: F057, F019, F017, F029. Дополнительно: G3.0 Baseline, G3.5 исследование F020 (Deferred, только исследование), G3.6 итоговая регрессия.
 
-#### G3.0 — Performance Baseline (In Progress)
+#### G3.0 — Performance Baseline (Completed)
 
 - **Цель:** измерить производительность до оптимизаций на Small/Medium/Large проектах, воспроизводимо, несколько повторов, cold/warm cache.
 - **Документ:** `docs/gate3-performance-baseline.md`.
