@@ -1,9 +1,9 @@
 # План избирательной интеграции contrib-кода MMO-CHIP-A (Gate 0)
 
-- **Дата:** 2026-12-22
-- **Статус:** Gate 0 утверждён с уточнениями; Gate 0.1 и Gate 1 завершены. Gate 2 завершён: G2.1 (F002), G2.2 (F016/F024), G2.3 (F045/F058), G2.7 (F040), G2.8 (F039, только обычные комментарии), G2.4 (F038 reduced), G2.5 (Circle), G2.6 (Text + native GDSII TEXT) и G2.12/F025 выполнены; карандашные заметки и F035–F037 Deferred.
-- **Текущий этап:** Gate 0.1, Gate 1 и Gate 2 завершены. Итоговый отчёт: `docs/gate2-final-report.md`; локальная демонстрация: `docs/gate2-local-demo.md`. Gate 3–5 остаются в roadmap и не разрешены к реализации.
-- **Ветка:** `integration/analog-re-wip` (отведена от базовой ревизии, коммитов сверх базы нет)
+- **Дата:** 2026-12-22 (обновлено 2026-12-23: приёмка Gate 2, старт Gate 3)
+- **Статус:** Gate 0 утверждён с уточнениями; Gate 0.1 и Gate 1 завершены. Gate 2 завершён и принят пользователем (ручная GUI-приёмка пройдена): G2.1 (F002), G2.2 (F016/F024), G2.3 (F045/F058), G2.7 (F040), G2.8 (F039, только обычные комментарии), G2.4 (F038 reduced), G2.5 (Circle), G2.6 (Text + native GDSII TEXT) и G2.12/F025 выполнены; карандашные заметки и F035–F037 Deferred. Gate 3 разрешён, выполняется G3.0.
+- **Текущий этап:** Gate 0.1, Gate 1 и Gate 2 завершены; принятое состояние Gate 2 `6c3c63f` объединено fast-forward в `analog-re-wip`. Итоговый отчёт: `docs/gate2-final-report.md`; локальная демонстрация: `docs/gate2-local-demo.md`. Gate 3: G3.0 (baseline) — In Progress; Gate 4–5 не разрешены.
+- **Ветка:** `integration/analog-re-wip` (текущая рабочая ветка Gate 3, отведена от `analog-re-wip`)
 - **Базовый HEAD:** `9e4b07613a2e5278dc0e942b197a0cf33937f02c`
 - **Версия проекта:** `2.0.0`
 - **Исходный материал:** `F:\MMOCHIP\boron\mca\mmo-chip-a-analog-re-wip` (только чтение, не изменялся)
@@ -391,9 +391,24 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 - **Тесты/команды:** `npm test -w frontend` — 85 файлов/697 тестов; `npm test -w backend` (с очищенным `JWT_SECRET`) — 37 файлов/313 тестов: 306 pass, 7 skip (vips CLI, lm2937 fixture, clipper и др. предсуществующие), 0 fail; `npx tsc --noEmit -p frontend/tsconfig.json` чисто; `npm run build -w frontend`/`-w backend` чисто (только известные dynamic-import/chunk-size предупреждения); fixture-регенерация и сверка с `fixture-manifest.json` — все проверки `true`.
 - **Критерии приёмки:** все новые тесты проходят; отсутствуют новые падения относительно baseline; build чистый; отчёт по тестам приложен (`docs/gate2-final-report.md`).
 
+#### Приёмка Gate 2 (пользовательская GUI)
+
+- **Дата:** 2026-12-23. Пользовательская ручная GUI-приёмка Gate 2 пройдена; замечаний, блокирующих приёмку, нет.
+- **Принятое состояние:** `6c3c63f` (`feat(cell-re): add text tool with native GDSII TEXT export (G2.6, F025)`), 38 файлов; проверено, что в коммит входят reconstructed `shared` изменения (`shared/src/types.ts`: `LayerText`/`CellTexts`/`CellType.texts`; `shared/src/cellLibrary.ts`: `scaleText`/`scaleTexts`/`scaleCellType`). Пользовательские untracked-файлы (`CONTRIBUTOR_CODE_AUDIT.md`, `session-723cae9a-7eac-4c72-a3e4-de078878525f.md`) не включены.
+- **Контрольный baseline:** frontend 85 файлов / 697 тестов; backend 37 файлов / 306 passed, 7 pre-existing skipped; typecheck clean; production build successful; ZIP round-trip successful; KLayout TEXT validation passed; GUI acceptance passed.
+- **Интеграция:** `integration/analog-re-wip` объединена с `analog-re-wip` через fast-forward; принятое состояние запушено в `origin/analog-re-wip`; интеграционная ветка не удалялась, `main` не создавался, force push не выполнялся. Дальнейшая работа Gate 3 ведётся в `integration/analog-re-wip` от принятого состояния.
+
 ### Gate 3 — производительность, кеш, транспорт, загрузка
 
-Состав: F057, F019, F017, F029.
+Состав: F057, F019, F017, F029. Дополнительно: G3.0 Baseline, G3.5 исследование F020 (Deferred, только исследование), G3.6 итоговая регрессия.
+
+#### G3.0 — Performance Baseline (In Progress)
+
+- **Цель:** измерить производительность до оптимизаций на Small/Medium/Large проектах, воспроизводимо, несколько повторов, cold/warm cache.
+- **Документ:** `docs/gate3-performance-baseline.md`.
+- **Инструменты:** `testdata/performance/` (без абсолютных путей и привязки к имени пользователя/временным файлам машины).
+- **Отдельно:** браузерное воспроизведение zoom-freeze около 2% и проверка исправления `96d967a`.
+- **Выход:** измеренные bottlenecks, профилирование, список предлагаемых оптимизаций с приоритетами/эффектами/рисками, пригодность частей контрибьютора, ALREADY EXISTS/REJECTED. До утверждения G3.0 массовые изменения рендерера/инфраструктуры не начинаются.
 
 #### Пакет 3.1 — F057: performance mode и оптимизации рендера/жестов
 
