@@ -335,8 +335,11 @@ export async function ensureTileForRecord(params: {
   );
 
   try {
-    await fs.access(tilePath);
-    return tilePath;
+    // A zero-byte tile is a killed render, not a finished tile. Treat it like
+    // a missing file so the viewport request repairs it instead of returning
+    // a broken image that the browser caches as a permanent failure.
+    const stat = await fs.stat(tilePath);
+    if (stat.size > 0) return tilePath;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
       throw error;
@@ -436,9 +439,12 @@ export async function convertToPyramidalTiff(
 }
 
 function sanitizeName(input: string): string {
+  // Unicode letters/digits are kept so a Russian project keeps its name in
+  // the stored original filename; only separators/invalid chars are replaced.
   return input
+    .normalize("NFKC")
     .toLowerCase()
     .trim()
-    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
     .replace(/(^-|-$)/g, "");
 }

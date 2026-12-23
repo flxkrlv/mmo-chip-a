@@ -360,6 +360,12 @@ const MAX_CONCURRENT_TILE_GENERATIONS = Math.max(
   Math.min(8, Number(process.env.TILE_GENERATION_CONCURRENCY ?? 0) ||
     Math.min(4, Math.max(2, os.availableParallelism?.() ?? 4)))
 );
+// Prebuilds are background work too: without a cap they occupied every slot
+// and made freshly visible viewport tiles wait behind thousands of cached ones.
+const MAX_CONCURRENT_BACKGROUND_TILE_GENERATIONS = Math.max(
+  1,
+  MAX_CONCURRENT_TILE_GENERATIONS - 1
+);
 // One 31,774 × 15,355 RGB image expands to roughly 1.36 GiB during decode.
 // Never run several such decodes together on a 16 GiB workstation; normal
 // smaller overlays can still use the shared pool in parallel.
@@ -397,7 +403,9 @@ interface QueuedTileGeneration {
 }
 
 interface OverlayPrebuildState {
-  status: "queued" | "generating" | "completed";
+  /** `failed` is internal: the shared progress type has no failed status, so
+   *  the API maps it to `queued` while keeping the real (lower) tile count. */
+  status: "queued" | "generating" | "completed" | "failed";
   completedTiles: number;
   totalTiles: number;
   stagingRoot: string | null;
@@ -407,6 +415,7 @@ interface OverlayPrebuildState {
 const pendingTileGenerations = new Map<string, Promise<TileGenerationResult>>();
 const tileGenerationQueue: QueuedTileGeneration[] = [];
 let activeTileGenerations = 0;
+let activeBackgroundTileGenerations = 0;
 let activeHugeOverlayGenerations = 0;
 let activeHugeOverlayBackgroundGenerations = 0;
 let tileGenerationSequence = 0;
@@ -423,6 +432,9 @@ function drainTileGenerationQueue(): void {
   ) {
     const nextIndex = tileGenerationQueue.findIndex((candidate) => {
       if (!candidate.canRun()) return false;
+      if (candidate.background && activeBackgroundTileGenerations >= MAX_CONCURRENT_BACKGROUND_TILE_GENERATIONS) {
+        return false;
+      }
       if (!candidate.isHuge) return true;
       if (activeHugeOverlayGenerations >= MAX_CONCURRENT_HUGE_OVERLAY_GENERATIONS) return false;
       return !candidate.background ||
@@ -432,6 +444,7 @@ function drainTileGenerationQueue(): void {
     const [next] = tileGenerationQueue.splice(nextIndex, 1);
     if (!next) return;
     activeTileGenerations += 1;
+    if (next.background) activeBackgroundTileGenerations += 1;
     if (next.isHuge) {
       activeHugeOverlayGenerations += 1;
       if (next.background) activeHugeOverlayBackgroundGenerations += 1;
@@ -461,6 +474,7 @@ function scheduleTileGeneration<T>(
           .then((value) => resolve({ value, queueMs: startedAt - enqueuedAt }), reject)
           .finally(() => {
             activeTileGenerations -= 1;
+            if (background) activeBackgroundTileGenerations -= 1;
             if (isHuge) {
               activeHugeOverlayGenerations -= 1;
               if (background) activeHugeOverlayBackgroundGenerations -= 1;
@@ -491,8 +505,11 @@ async function ensureTile(params: {
     `${params.x}_${params.y}.${params.manifest.tileFormat}`
   );
   try {
-    await fs.access(target);
-    return { tilePath: target, cache: "disk", queueMs: 0, generationMs: 0 };
+    // Zero-byte files are interrupted writes, not cache hits.
+    const stat = await fs.stat(target);
+    if (stat.size > 0) {
+      return { tilePath: target, cache: "disk", queueMs: 0, generationMs: 0 };
+    }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
@@ -543,8 +560,8 @@ async function ensureTileImpl(params: {
     `${x}_${y}.${ext}`
   );
   try {
-    await fs.access(target);
-    return target;
+    const stat = await fs.stat(target);
+    if (stat.size > 0) return target;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
@@ -598,8 +615,17 @@ export async function getOverlayCropSource(params: {
   const manifest = await readManifest(params.dataRoot, params.dieId, params.sourceId);
   if (!manifest || manifest.levels.length === 0) return null;
   const tilesDir = path.join(await sourceDir(params.dataRoot, params.dieId, manifest.id), "tiles");
+  // The stored absolute path can be stale (a moved folder project, or a path
+  // written with a different locale encoding). Prefer the copy beside the
+  // manifest, exactly as the other overlay readers do.
+  const originalPath =
+    (await resolveOverlayOriginalPath({
+      dataRoot: params.dataRoot,
+      dieId: params.dieId,
+      sourceId: manifest.id
+    })) ?? manifest.originalPath;
   return {
-    originalPath: manifest.originalPath,
+    originalPath,
     pyramid: {
       levels: manifest.levels,
       tileSize: manifest.tileSize,
@@ -719,7 +745,12 @@ export function preGenerateFullPyramid(params: {
     diskScanned: false
   };
   state.totalTiles = totalTiles;
-  state.status = state.completedTiles >= totalTiles ? "completed" : "queued";
+  // A previously failed merge may have reported full completion; force a fresh
+  // disk scan before trusting any cached count on the next retry.
+  if (state.status === "failed") state.diskScanned = false;
+  state.status = state.status !== "failed" && state.completedTiles >= totalTiles
+    ? "completed"
+    : "queued";
   overlayPrebuildStates.set(key, state);
 
   // QOI tiles always come from the stored pyramidal TIFF original (sharp
@@ -737,7 +768,25 @@ export function preGenerateFullPyramid(params: {
 }
 
 /** Number of tiles cut concurrently by a stored-levels prebuild. */
-const STORED_LEVEL_PREBUILD_CONCURRENCY = 2;
+const STORED_LEVEL_PREBUILD_CONCURRENCY = Math.max(
+  2,
+  Math.min(8, Number(process.env.CHIPTOOL_OVERLAY_PREBUILD_CONCURRENCY ?? 0) || 4)
+);
+
+/** Recount the live cache after a failed prebuild instead of keeping a stale
+ *  "everything is done" number from the staging output. */
+async function markPrebuildFailed(
+  params: { manifest: OverlayImageManifest; dataRoot: string; dieId: string },
+  state: OverlayPrebuildState
+): Promise<void> {
+  state.status = "failed";
+  state.diskScanned = true;
+  const root = await sourceDir(params.dataRoot, params.dieId, params.manifest.id).catch(() => null);
+  const onDisk = root
+    ? await countTileFiles(path.join(root, "tiles"), params.manifest.tileFormat).catch(() => 0)
+    : 0;
+  state.completedTiles = Math.min(state.totalTiles, onDisk);
+}
 
 /**
  * Full prebuild of a pyramidal TIFF: each tile is a cheap cut from a stored
@@ -773,25 +822,40 @@ async function prebuildFromStoredLevels(
       y: Math.floor(i / level.columns)
     }))
   );
-  for (let i = 0; i < coords.length; i += STORED_LEVEL_PREBUILD_CONCURRENCY) {
-    if (deletedOverlaySources.has(overlayPrebuildKey(params.dieId, manifest.id))) return;
-    if (pausedOverlayDieIds.has(params.dieId)) {
-      state.status = "queued";
-      console.log(`[overlay-prebuild:${label}] paused`);
+  try {
+    for (let i = 0; i < coords.length; i += STORED_LEVEL_PREBUILD_CONCURRENCY) {
+      if (deletedOverlaySources.has(overlayPrebuildKey(params.dieId, manifest.id))) return;
+      if (pausedOverlayDieIds.has(params.dieId)) {
+        state.status = "queued";
+        console.log(`[overlay-prebuild:${label}] paused`);
+        return;
+      }
+      const batch = coords.slice(i, i + STORED_LEVEL_PREBUILD_CONCURRENCY);
+      await Promise.all(
+        batch.map((coord) => ensureTile({ ...params, ...coord, priority: -1_000_000_000 }))
+      );
+      // Both the startup scan and the tiles walked so far are lower bounds of
+      // what is on disk. Counting each "generated" result on top of the scan
+      // could count a viewport tile twice and report completion too early.
+      state.completedTiles = Math.max(tilesOnDisk, i + batch.length);
+    }
+    // Only the live cache decides completion: ensureTile may have skipped an
+    // unreadable/empty file while still resolving successfully.
+    const actualTiles = await countTileFiles(path.join(root, "tiles"), manifest.tileFormat);
+    state.completedTiles = Math.min(totalTiles, actualTiles);
+    if (state.completedTiles < totalTiles) {
+      state.status = "failed";
+      console.warn(
+        `[overlay-prebuild:${label}] incomplete: ${state.completedTiles}/${totalTiles} tile files in cache`
+      );
       return;
     }
-    const batch = coords.slice(i, i + STORED_LEVEL_PREBUILD_CONCURRENCY);
-    await Promise.all(
-      batch.map((coord) => ensureTile({ ...params, ...coord, priority: -1_000_000_000 }))
-    );
-    // Both the startup scan and the tiles walked so far are lower bounds of
-    // what is on disk. Counting each "generated" result on top of the scan
-    // could count a viewport tile twice and report completion too early.
-    state.completedTiles = Math.max(tilesOnDisk, i + batch.length);
+    state.status = "completed";
+    console.log(`[overlay-prebuild:${label}] completed from stored TIFF levels`);
+  } catch (error) {
+    await markPrebuildFailed(params, state);
+    throw error;
   }
-  state.completedTiles = totalTiles;
-  state.status = "completed";
-  console.log(`[overlay-prebuild:${label}] completed from stored TIFF levels`);
 }
 
 function prebuildInOnePass(
@@ -815,14 +879,18 @@ function prebuildInOnePass(
         return;
       }
 
-      const stagingRoot = path.join(root, `tiles-prebuild-${crypto.randomUUID()}`);
+      // libvips writes the DZ tree with Win32 APIs that choke on the deeply
+      // nested project path (CreateFile fails once the full tile path passes
+      // MAX_PATH). Stage in the short OS temp directory and move the finished
+      // tiles into the project cache afterwards. Node's fs handles the long
+      // destination path, and mergePrebuiltTiles handles cross-volume moves.
+      const stagingRoot = await fs.mkdtemp(path.join(os.tmpdir(), "mca-pyr-"));
       const outputBase = path.join(stagingRoot, "pyramid.dz");
       const generatedTiles = path.join(stagingRoot, "pyramid_files");
       const label = `${params.dieId}/${params.manifest.id}`;
       state.status = "generating";
       state.stagingRoot = stagingRoot;
       try {
-        await fs.mkdir(stagingRoot, { recursive: true });
         console.log(`[overlay-prebuild:${label}] started full pyramid`);
         const image = sharp(params.manifest.originalPath, {
           limitInputPixels: false,
@@ -836,10 +904,26 @@ function prebuildInOnePass(
         await image
           .tile({ size: params.manifest.tileSize, layout: "dz", depth: "onetile" })
           .toFile(outputBase);
-        state.completedTiles = totalTiles;
-        await mergePrebuiltTiles(generatedTiles, targetTiles, params.manifest.tileFormat);
+        const merged = await mergePrebuiltTiles(
+          generatedTiles,
+          targetTiles,
+          params.manifest.tileFormat
+        );
+        // The staged pyramid is not the live cache. Count what actually landed
+        // in `tiles/` before claiming completion; a failed rename/copy or an
+        // unexpected libvips filename must leave the source marked incomplete.
+        const actualTiles = await countTileFiles(targetTiles, params.manifest.tileFormat);
+        state.completedTiles = Math.min(totalTiles, actualTiles);
+        if (merged === 0 || state.completedTiles < totalTiles) {
+          throw new Error(
+            `only ${state.completedTiles}/${totalTiles} tiles were moved into the live cache`
+          );
+        }
         state.status = "completed";
         console.log(`[overlay-prebuild:${label}] completed full pyramid`);
+      } catch (error) {
+        await markPrebuildFailed(params, state);
+        throw error;
       } finally {
         state.stagingRoot = null;
         await fs.rm(stagingRoot, { recursive: true, force: true }).catch(() => {});
@@ -897,27 +981,34 @@ export async function getOverlayTileProgress(
         await countTileFiles(path.join(await sourceDir(dataRoot, dieId, manifest.id), "tiles"), manifest.tileFormat)
       );
       state.diskScanned = true;
-      if (state.completedTiles >= totalTiles) state.status = "completed";
+      if (totalTiles > 0 && state.completedTiles >= totalTiles) state.status = "completed";
     }
     let completedTiles = state.completedTiles;
-    if (state.stagingRoot) {
+    // Staging belongs to a different directory: it can show progress, but it
+    // must never turn a failed merge into "100% complete".
+    if (state.stagingRoot && state.status !== "failed") {
       const stagedTiles = await countTileFiles(
         path.join(state.stagingRoot, "pyramid_files"),
         manifest.tileFormat === "jpg" ? "jpeg" : "png"
       );
       completedTiles = Math.max(completedTiles, Math.min(totalTiles, stagedTiles));
     }
-    const status = completedTiles >= totalTiles
-      ? "completed"
-      : isPaused
-      ? "paused"
-      : state.status;
+    const status: OverlayTileSourceProgress["status"] =
+      isPaused
+        ? "paused"
+        : state.status === "failed"
+        ? "queued"
+        : totalTiles > 0 && completedTiles >= totalTiles
+        ? "completed"
+        : state.status === "generating"
+        ? "generating"
+        : "queued";
     return {
       id: manifest.id,
       name: manifest.name,
       completedTiles,
       totalTiles,
-      percentage: totalTiles === 0 ? 100 : (completedTiles / totalTiles) * 100,
+      percentage: totalTiles === 0 ? 0 : (completedTiles / totalTiles) * 100,
       status
     };
   }));
@@ -926,7 +1017,7 @@ export async function getOverlayTileProgress(
   return {
     completedTiles,
     totalTiles,
-    percentage: totalTiles === 0 ? 100 : (completedTiles / totalTiles) * 100,
+    percentage: totalTiles === 0 ? 0 : (completedTiles / totalTiles) * 100,
     isPaused,
     sources
   };
@@ -940,49 +1031,89 @@ function totalTilesForManifest(manifest: OverlayImageManifest): number {
   return manifest.levels.reduce((sum, level) => sum + level.columns * level.rows, 0);
 }
 
+const TILE_RELATIVE_NAME = /^\d+\/\d+_\d+$/;
+
+/**
+ * Count only files that the `/tiles/:z/:x/:y` contract can actually serve and
+ * that are non-empty. A truncated file left by a killed libvips run used to
+ * count as "done" and kept the card stuck at 100% with blurry areas.
+ */
 async function countTileFiles(root: string, extension: string): Promise<number> {
-  let entries: import("node:fs").Dirent[];
-  try {
-    entries = await fs.readdir(root, { withFileTypes: true });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return 0;
-    throw error;
+  const ext = extension.toLowerCase();
+  // Only the exact extension the `/tiles/:z/:x/:y` endpoint serves counts.
+  const expected = new Set([`.${ext}`]);
+  async function walk(dir: string): Promise<number> {
+    let entries: import("node:fs").Dirent[];
+    try {
+      entries = await fs.readdir(dir, { withFileTypes: true });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return 0;
+      throw error;
+    }
+    let count = 0;
+    for (const entry of entries) {
+      const entryPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        count += await walk(entryPath);
+        continue;
+      }
+      if (!entry.isFile() || !expected.has(path.extname(entry.name).toLowerCase())) continue;
+      const relative = path.relative(root, entryPath).replace(/\\/g, "/");
+      const withoutExt = relative.slice(0, -path.extname(relative).length);
+      if (!TILE_RELATIVE_NAME.test(withoutExt)) continue;
+      const stat = await fs.stat(entryPath);
+      if (stat.size > 0) count += 1;
+    }
+    return count;
   }
-  let count = 0;
-  const expected = `.${extension.toLowerCase()}`;
-  for (const entry of entries) {
-    const entryPath = path.join(root, entry.name);
-    if (entry.isDirectory()) count += await countTileFiles(entryPath, extension);
-    else if (entry.isFile() && entry.name.toLowerCase().endsWith(expected)) count += 1;
-  }
-  return count;
+  return walk(root);
 }
 
+/** Move staged tiles into the live cache; return how many files landed. */
 async function mergePrebuiltTiles(
   generatedRoot: string,
   targetRoot: string,
   tileFormat: TileFormat
-): Promise<void> {
+): Promise<number> {
   const files = await collectFiles(generatedRoot);
+  let merged = 0;
   for (const sourcePath of files) {
-    let relative = path.relative(generatedRoot, sourcePath);
+    let relative = path.relative(generatedRoot, sourcePath).replace(/\\/g, "/");
     // Skip libvips metadata. Live cache contains only files addressable by the
     // existing /tiles/:z/:x/:y URL contract.
-    if (!/^[0-9]+[\\/][0-9]+_[0-9]+\.(?:jpeg|png)$/i.test(relative)) continue;
+    if (!/^\d+\/\d+_\d+\.(?:jpeg|png)$/i.test(relative)) continue;
     // libvips names JPEG tiles .jpeg, while the existing MMO cache contract
     // uses .jpg. Keep every current URL and manifest compatible.
     if (tileFormat === "jpg" && relative.toLowerCase().endsWith(".jpeg")) {
       relative = `${relative.slice(0, -4)}jpg`;
     }
+    const stat = await fs.stat(sourcePath);
+    if (stat.size <= 0) throw new Error(`Empty staged tile: ${relative}`);
     const targetPath = path.join(targetRoot, relative);
     await fs.mkdir(path.dirname(targetPath), { recursive: true });
+    // A non-empty existing tile is already good; a zero-byte file left by a
+    // killed run must be replaced by the freshly staged one.
+    let targetReady = false;
     try {
-      await fs.access(targetPath);
+      targetReady = (await fs.stat(targetPath)).size > 0;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      await fs.rename(sourcePath, targetPath);
     }
+    if (!targetReady) {
+      await fs.rm(targetPath, { force: true });
+      try {
+        await fs.rename(sourcePath, targetPath);
+      } catch (moveError) {
+        // Staging lives in os.tmpdir(); if that is another volume from the
+        // project data root, rename() reports EXDEV. Copy + unlink there.
+        if ((moveError as NodeJS.ErrnoException).code !== "EXDEV") throw moveError;
+        await fs.copyFile(sourcePath, targetPath);
+        await fs.rm(sourcePath, { force: true });
+      }
+    }
+    merged += 1;
   }
+  return merged;
 }
 
 async function collectFiles(root: string): Promise<string[]> {

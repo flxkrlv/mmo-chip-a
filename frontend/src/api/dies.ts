@@ -295,10 +295,14 @@ export async function exportProject(
         return;
       }
       transfer.complete("ZIP archive ready");
-      resolve({
-        blob: request.response,
-        filename: request.getResponseHeader("X-Filename") || `mmochip-${dieId}.zip`
-      });
+      const rawFilename = request.getResponseHeader("X-Filename") || `mmochip-${dieId}.zip`;
+      let filename = rawFilename;
+      try {
+        filename = decodeURIComponent(rawFilename);
+      } catch {
+        // Older backends or a proxy may hand back an undecoded value.
+      }
+      resolve({ blob: request.response, filename });
     };
     request.send(JSON.stringify({ mode, preferences, deviceRegistry, analogNames }));
   });

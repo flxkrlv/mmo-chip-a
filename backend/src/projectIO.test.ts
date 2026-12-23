@@ -469,3 +469,60 @@ test("folder-project export reads names and files from the project folder", asyn
   const exported = JSON.parse(zip.readAsText("analog-devices.json"));
   assert.deepEqual(exported.devices, analogDevices.devices);
 });
+
+test("Unicode project names survive ZIP export filename and re-import", async () => {
+  const dataRoot = await createRoot();
+  const dieId = "unicode-export";
+  const now = new Date().toISOString();
+  const name = "Кристалл μ-Чип 日本語";
+  const record: DieRecord = {
+    id: dieId,
+    name,
+    originalFilename: "die.png",
+    originalPath: "",
+    width: 512,
+    height: 512,
+    tileSize: 256,
+    tileFormat: "png",
+    maxZoomLevel: 0,
+    levels: [],
+    createdAt: now,
+    updatedAt: now
+  };
+  await writeDieRecord(dataRoot, record);
+  const dieDir = path.join(dataRoot, "dies", dieId);
+  await fs.mkdir(dieDir, { recursive: true });
+  await fs.writeFile(path.join(dieDir, "annotations.json"), "{}");
+
+  const exportResponse = await request(projectApp(dataRoot))
+    .post(`/api/dies/${dieId}/export-project`)
+    .send({ mode: "light" })
+    .buffer(true)
+    .parse((res, callback) => {
+      const chunks: Buffer[] = [];
+      res.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
+      res.on("end", () => callback(null, Buffer.concat(chunks)));
+    });
+  assert.equal(exportResponse.status, 200);
+  const expectedFilename = "mmochip-кристалл-μ-чип-日本語-light.zip";
+  // Wire header stays Latin-1 safe; the browser decodes it back to Unicode.
+  const header = exportResponse.headers["x-filename"] as string;
+  assert.equal(header, encodeURIComponent(expectedFilename));
+  assert.equal(decodeURIComponent(header), expectedFilename);
+
+  const zip = new AdmZip(exportResponse.body as Buffer);
+  const copyName = "Кристалл копия";
+  const importResponse = await request(projectApp(dataRoot))
+    .post("/api/dies/import-project")
+    .query({ name: copyName })
+    .attach("file", zip.toBuffer(), {
+      filename: "unicode-project.zip",
+      contentType: "application/zip"
+    });
+  assert.equal(importResponse.status, 200);
+  const importedDieId = importResponse.body.dieId as string;
+  const metadata = JSON.parse(
+    await fs.readFile(path.join(dataRoot, "dies", importedDieId, "metadata.json"), "utf8")
+  ) as DieRecord;
+  assert.equal(metadata.name, copyName);
+});

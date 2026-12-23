@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { Router, type Request, type Response } from "express";
@@ -36,8 +37,11 @@ function cropCachePath(params: {
     params.projectDir,
     "cell-crops"
   );
+  // Long cell/type ids plus a full 32-char source id push the cache file past
+  // Windows' 260-char MAX_PATH. A stable hash prefix keeps distinct overlay
+  // sources apart without echoing the id's length; base crops keep their names.
   const sourcePrefix = params.overlaySourceId
-    ? `overlay-${encodeURIComponent(params.overlaySourceId)}-`
+    ? `ov-${createHash("sha256").update(params.overlaySourceId).digest("hex").slice(0, 12)}-`
     : "base-";
   return path.join(cacheDir, `${sourcePrefix}${params.basename}`);
 }

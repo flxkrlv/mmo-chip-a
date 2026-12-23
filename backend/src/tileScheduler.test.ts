@@ -71,6 +71,26 @@ test("progress is seeded from tiles already on disk", async () => {
   assert.equal(progress?.completedTiles, 4);
 });
 
+test("zero-byte tiles are not counted and are regenerated", async () => {
+  const { dataRoot, projectDir, record } = await createFolderDie();
+  await writeTile(projectDir, "0/0_0.jpg");
+  await writeTile(projectDir, "1/0_0.jpg");
+  await writeTile(projectDir, "1/1_0.jpg");
+  const zeroPath = path.join(projectDir, "tiles", "1", "0_1.jpg");
+  await fs.mkdir(path.dirname(zeroPath), { recursive: true });
+  await fs.writeFile(zeroPath, "");
+
+  const scheduler = createTileScheduler({ dataRoot, concurrency: 2 });
+  const regenerated = await scheduler.requestTile(record, 1, 0, 1);
+  assert.equal(regenerated, zeroPath);
+  assert.ok((await fs.stat(zeroPath)).size > 0, "zero-byte tile must be rebuilt");
+  const progress = scheduler.getProgress(record.id)!;
+  assert.equal(progress.totalTiles, 5);
+  // 3 pre-existing non-empty tiles plus the rebuilt one; 1/1_1 stays missing.
+  assert.equal(progress.completedTiles, 4);
+  assert.equal(progress.generatedTiles, 1);
+});
+
 test("background prebuild queues only missing tiles and is a no-op when complete", async () => {
   const { dataRoot, projectDir, record } = await createFolderDie();
   await writeTile(projectDir, "0/0_0.jpg");

@@ -9,6 +9,8 @@ import request from "supertest";
 import { createApp } from "../app.js";
 import type { AnnotationNet } from "shared";
 import { ensureDataStore } from "../store.js";
+import { listMcpTools } from "./mcpTools.js";
+import { rulerStrokeColor } from "./annotatedRender.js";
 
 // Match backend/src/index.ts: never cache open input files, or a pyramidal
 // TIFF read through a stored level stays locked (fs.rm hangs / EBUSY on
@@ -55,6 +57,11 @@ test("speaks the MCP Streamable HTTP handshake", async () => {
 
   const list = await rpc(app, "tools/list", {}, session);
   const names = list.result.tools.map((t: { name: string }) => t.name);
+  // 38 shared tools plus the separately registered list_dies.
+  assert.equal(listMcpTools().length, 38);
+  assert.equal(listMcpTools().some((tool) => tool.name === "list_dies"), false);
+  assert.equal(names.length, 39);
+  assert.equal(new Set(names).size, names.length);
   assert.ok(names.includes("get_die_image"));
   assert.ok(names.includes("add_comment"));
   assert.ok(names.includes("add_wire"));
@@ -77,6 +84,11 @@ test("speaks the MCP Streamable HTTP handshake", async () => {
     403
   );
   assert.equal((await request(app).post(`/mcp/${dieId}`).send({ jsonrpc: "2.0", id: 1, method: "ping" })).status, 404);
+});
+
+test("annotated render draws rulers in blue with a distinct highlight color", () => {
+  assert.equal(rulerStrokeColor(false), "#3159c7");
+  assert.equal(rulerStrokeColor(true), "#9dbbff");
 });
 
 test("N2N retains the run_lvs MCP contract and legacy HTTP comparison results", async () => {

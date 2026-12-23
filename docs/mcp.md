@@ -45,7 +45,7 @@ restart the MCP client so it re-reads the environment:
 [Environment]::SetEnvironmentVariable("MMOCHIP_TOKEN", "<token>", "User")
 ```
 
-## Tools (37)
+## Tools (39)
 
 **Read**
 

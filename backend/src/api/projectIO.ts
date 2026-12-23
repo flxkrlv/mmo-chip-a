@@ -38,10 +38,13 @@ import type { DieRecord } from "../types.js";
 // ═════════════════════════════════════════════════════════════════════
 
 function sanitizeName(input: string): string {
+  // Keep Unicode letters/digits (Cyrillic project names must survive in the
+  // downloaded ZIP filename); collapse everything else to single dashes.
   return input
+    .normalize("NFKC")
     .toLowerCase()
     .trim()
-    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
     .replace(/(^-|-$)/g, "");
 }
 
@@ -714,7 +717,9 @@ export function createProjectIORouter(config: {
           "Content-Type": "application/zip",
           "Content-Length": stat.size,
           "Access-Control-Allow-Origin": "*",
-          "X-Filename": filename
+          // HTTP header values are Latin-1; percent-encode so Unicode project
+          // names survive to the browser's download filename.
+          "X-Filename": encodeURIComponent(filename)
         });
 
         const readStream = createReadStream(tempPath);

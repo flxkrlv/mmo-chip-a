@@ -9,7 +9,7 @@ const pythonDir = path.join("ml", ".venv", isWin ? "Scripts" : "bin");
 const pythonExe = process.env.ML_PYTHON || path.join(pythonDir, isWin ? "python.exe" : "python");
 const script = path.join("ml", "sidecar.py");
 
-const cp = spawn(pythonExe, [script], {
+const cp = spawn(pythonExe, [script, "--checkpoint", path.join("checkpoints", "model.pt")], {
   stdio: "inherit",
   shell: false,
   cwd: path.resolve(__dirname, ".."),

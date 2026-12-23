@@ -58,8 +58,13 @@ const HIGHLIGHT = "#ffe600";
 const MARK_COLOR = "#ff2bd6";
 const PIN_COLOR = "#f59e0b";
 const COMMENT_COLOR = "#facc15";
-const RULER_COLOR = "#fde047";
+const RULER_COLOR = "#3159c7";
+const RULER_SELECTED = "#9dbbff";
 const GUIDE_COLOR = "#22d3ee";
+
+export function rulerStrokeColor(selected: boolean): string {
+  return selected ? RULER_SELECTED : RULER_COLOR;
+}
 
 // ─── JSON schema + argument parsing (shared by the render tool and the
 //     comment `image` attachment) ────────────────────────────────────
@@ -427,7 +432,7 @@ export async function renderAnnotated(params: {
     for (const ruler of annotations.rulers ?? []) {
       if (!inView(ruler.x1, ruler.y1, ruler.x2, ruler.y2)) continue;
       const on = hl.has(ruler.id);
-      out.push(`<line x1="${f(X(ruler.x1))}" y1="${f(Y(ruler.y1))}" x2="${f(X(ruler.x2))}" y2="${f(Y(ruler.y2))}" stroke="${on ? HIGHLIGHT : RULER_COLOR}" stroke-width="1.8"${fade(on)}/>`);
+      out.push(`<line x1="${f(X(ruler.x1))}" y1="${f(Y(ruler.y1))}" x2="${f(X(ruler.x2))}" y2="${f(Y(ruler.y2))}" stroke="${rulerStrokeColor(on)}" stroke-width="1.8"${fade(on)}/>`);
       const length = ruler.lengthUm > 0 ? `${ruler.lengthUm.toFixed(2)} µm` : `${Math.round(ruler.lengthPx)} px`;
       labels.push(text(X((ruler.x1 + ruler.x2) / 2), Y((ruler.y1 + ruler.y2) / 2) - 5, `${ruler.name ? `${ruler.name}: ` : ""}${length}`, { size: 11, color: RULER_COLOR, anchor: "middle" }));
     }

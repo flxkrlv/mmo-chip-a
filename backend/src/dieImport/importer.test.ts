@@ -274,3 +274,29 @@ test("importDieShot converts a QOI original to a TIFF and emits QOI tiles", asyn
   assert.equal(qoiRecord.tileFormat, "qoi");
   assert.ok(qoiRecord.originalPath.endsWith(".tif"));
 });
+
+// Unicode project names must survive into the stored original filename instead
+// of collapsing to a generic "die-shot".
+test("importDieShot keeps Unicode project names in the stored original", async () => {
+  const root = await createRoot("chip-import-unicode-");
+  const upload = path.join(root, "source.png");
+  await sharp({
+    create: { width: 64, height: 64, channels: 3, background: { r: 5, g: 6, b: 7 } }
+  }).png().toFile(upload);
+
+  const record = await importDieShot({
+    dataRoot: root,
+    filePath: upload,
+    originalFilename: "Кристалл μ-Чип 日本語.png",
+    mimeType: "image/png",
+    tileSize: 512,
+    limitInputPixels: false,
+    tileConcurrency: 2
+  });
+
+  assert.equal(
+    record.originalPath,
+    path.join(root, "dies", record.id, "original", "кристалл-μ-чип-日本語.tif")
+  );
+  await fs.access(record.originalPath);
+});

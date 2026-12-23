@@ -1,4 +1,4 @@
-import { promises as fs, readdirSync } from "node:fs";
+import { promises as fs, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { ensureTileForRecord } from "./dieImport/importer.js";
 import { resolveProjectDirSync } from "./projectLayout.js";
@@ -104,8 +104,9 @@ export function createTileScheduler(config: {
     const projectDir = projectDirFor(record);
     const tilePath = buildTilePath(projectDir, record.tileFormat, z, x, y);
     try {
-      await fs.access(tilePath);
-      return tilePath;
+      // A zero-byte file from an interrupted render must be rebuilt, not served.
+      const stat = await fs.stat(tilePath);
+      if (stat.size > 0) return tilePath;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
         throw error;
@@ -456,8 +457,10 @@ export function createTileScheduler(config: {
 
 async function isTilePresent(tilePath: string) {
   try {
-    await fs.access(tilePath);
-    return true;
+    // A zero-byte file from an interrupted render must be rebuilt and counted,
+    // never treated as a cached tile.
+    const stat = await fs.stat(tilePath);
+    return stat.size > 0;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
     throw error;
@@ -486,6 +489,13 @@ function scanTilesOnDisk(projectDir: string, record: DieRecord) {
       const x = Number(match[1]);
       const y = Number(match[2]);
       if (x >= level.columns || y >= level.rows) continue;
+      // A killed render can leave a zero-byte file with a valid name. Serving
+      // it would produce a broken image, so do not count it as finished.
+      try {
+        if (statSync(path.join(projectDir, "tiles", String(level.z), name)).size <= 0) continue;
+      } catch {
+        continue;
+      }
       present.add(`${x}_${y}`);
     }
     byLevel.set(level.z, present);
