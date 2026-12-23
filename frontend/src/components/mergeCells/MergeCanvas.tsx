@@ -1227,7 +1227,7 @@ export const MergeCanvas = forwardRef<MergeCanvasHandle, Props>(function MergeCa
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            color: "var(--ink3)",
+            color: "var(--canvas-muted)",
             fontSize: 11,
             letterSpacing: 0.5,
             pointerEvents: "none"

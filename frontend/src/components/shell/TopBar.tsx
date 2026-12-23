@@ -181,7 +181,7 @@ export function TopBar({ breadcrumb, meta, savedAgo, onUndo, onRedo, canUndo, ca
               height: 18,
               borderRadius: "50%",
               background: "var(--accent)",
-              color: "#fff",
+              color: "var(--accentFg, #fff)",
               fontSize: 9,
               fontWeight: 700
             }}>

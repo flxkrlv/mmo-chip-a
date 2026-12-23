@@ -80,7 +80,7 @@ function Toggle({ label, checked, onChange, title }: { label: string; checked: b
 const inputStyle: React.CSSProperties = {
   width: "100%", padding: "5px 8px", fontSize: 11,
   background: "var(--l1)", border: "1px solid var(--l2)",
-  borderRadius: 4, color: "#fff", outline: "none",
+  borderRadius: 4, color: "var(--ink)", outline: "none",
   boxSizing: "border-box",
 };
 
@@ -117,6 +117,8 @@ export function SettingsPanel({
   const setNetLabelStepPx = usePreferences((s) => s.setNetLabelStepPx);
   const rulerColor = usePreferences((s) => s.rulerColor);
   const setRulerColor = usePreferences((s) => s.setRulerColor);
+  const siteTheme = usePreferences((s) => s.siteTheme);
+  const setSiteTheme = usePreferences((s) => s.setSiteTheme);
 
   useEffect(() => {
     if (!open) return;
@@ -151,7 +153,6 @@ export function SettingsPanel({
       }}
     >
       <div
-        className="dark"
         role="dialog"
         aria-modal="true"
         aria-label="Project Settings"
@@ -179,6 +180,41 @@ export function SettingsPanel({
           >
             Esc to close
           </button>
+        </div>
+
+        {/* Interface theme */}
+        <div style={{ marginBottom: 16 }}>
+          <div
+            style={{
+              fontSize: 10, fontWeight: 600, color: "var(--ink3)",
+              textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8,
+            }}
+          >
+            Appearance
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span style={{ fontSize: 12, color: "var(--ink)" }}>Interface theme</span>
+            <div style={{ flex: 1 }} />
+            <button
+              type="button"
+              className={"btn sm" + (siteTheme === "dark" ? " on" : "")}
+              aria-pressed={siteTheme === "dark"}
+              onClick={() => setSiteTheme("dark")}
+            >
+              Dark
+            </button>
+            <button
+              type="button"
+              className={"btn sm" + (siteTheme === "light" ? " on" : "")}
+              aria-pressed={siteTheme === "light"}
+              onClick={() => setSiteTheme("light")}
+            >
+              Light
+            </button>
+          </div>
+          <div style={{ fontSize: 10, color: "var(--ink3)", marginTop: 4 }}>
+            Dark is the default. Light changes UI surfaces only — canvas, micrographs, layers, nets and annotations keep their colors.
+          </div>
         </div>
 
         {/* Die Viewer Settings */}

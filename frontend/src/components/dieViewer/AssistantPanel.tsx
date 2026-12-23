@@ -509,7 +509,7 @@ export function AssistantPanel({ dieId, annotations, devices, netNames, warnings
         <Field label="Function" value={brief.chipDescription ?? ""} placeholder="No info from user" onChange={(value) => updateBrief("chipDescription", value)} />
         <label style={{ display: "grid", gap: 3 }}>
           <span style={{ color: "var(--ink3)", fontSize: 10 }}>LLM response language</span>
-          <select value={brief.language ?? "ru"} onChange={(event) => updateBrief("language", event.target.value)} style={{ font: "inherit", background: "var(--l1)", color: "#fff", border: "1px solid var(--l2)", borderRadius: 4, padding: "4px 6px" }}>
+          <select value={brief.language ?? "ru"} onChange={(event) => updateBrief("language", event.target.value)} style={{ font: "inherit", background: "var(--l1)", color: "var(--ink)", border: "1px solid var(--l2)", borderRadius: 4, padding: "4px 6px" }}>
             <option value="ru">Russian</option>
             <option value="en">English</option>
           </select>
@@ -531,7 +531,7 @@ export function AssistantPanel({ dieId, annotations, devices, netNames, warnings
           <select
             value={assistantClarificationMode}
             onChange={(event) => setAssistantClarificationMode(event.target.value as AssistantClarificationMode)}
-            style={{ font: "inherit", background: "var(--l1)", color: "#fff", border: "1px solid var(--l2)", borderRadius: 4, padding: "4px 6px" }}
+            style={{ font: "inherit", background: "var(--l1)", color: "var(--ink)", border: "1px solid var(--l2)", borderRadius: 4, padding: "4px 6px" }}
           >
             <option value="off">Off — model answers directly</option>
             <option value="auto">Auto — model may ask when unsure</option>
@@ -540,7 +540,7 @@ export function AssistantPanel({ dieId, annotations, devices, netNames, warnings
         </label>
         <label style={{ display: "grid", gap: 3 }}>
           <span style={{ color: "var(--ink3)", fontSize: 10 }}>N2N reference library (for "Compare with reference" and the model tool)</span>
-          <select value={activeLib} onChange={(event) => setActiveLib(event.target.value)} style={{ font: "inherit", background: "var(--l1)", color: "#fff", border: "1px solid var(--l2)", borderRadius: 4, padding: "4px 6px" }}>
+          <select value={activeLib} onChange={(event) => setActiveLib(event.target.value)} style={{ font: "inherit", background: "var(--l1)", color: "var(--ink)", border: "1px solid var(--l2)", borderRadius: 4, padding: "4px 6px" }}>
             {libraries.length === 0 && <option value={activeLib}>{activeLib} (not imported yet)</option>}
             {libraries.map((lib) => <option key={lib.libId} value={lib.libId}>{lib.libId} · {lib.cellCount} cells</option>)}
           </select>
@@ -548,8 +548,8 @@ export function AssistantPanel({ dieId, annotations, devices, netNames, warnings
         <details style={{ border: "1px solid var(--l2)", borderRadius: 4, padding: "5px 7px", color: "var(--ink3)" }}>
           <summary style={{ cursor: "pointer", color: "var(--ink2)", fontSize: 10 }}>Add custom reference SPICE cell</summary>
           <div style={{ display: "grid", gap: 4, marginTop: 5 }}>
-            <input value={customCellId} onChange={(event) => setCustomCellId(event.target.value)} placeholder="cell id (e.g. my_ota)" style={{ font: "inherit", background: "var(--l1)", color: "#fff", border: "1px solid var(--l2)", borderRadius: 4, padding: "4px 6px" }} />
-            <textarea value={customSpice} onChange={(event) => setCustomSpice(event.target.value)} placeholder=".SUBCKT … / Spectre subckt text" rows={4} style={{ resize: "vertical", font: "inherit", minHeight: 54, background: "var(--l1)", color: "#fff", border: "1px solid var(--l2)", borderRadius: 4, padding: "5px 6px" }} />
+            <input value={customCellId} onChange={(event) => setCustomCellId(event.target.value)} placeholder="cell id (e.g. my_ota)" style={{ font: "inherit", background: "var(--l1)", color: "var(--ink)", border: "1px solid var(--l2)", borderRadius: 4, padding: "4px 6px" }} />
+            <textarea value={customSpice} onChange={(event) => setCustomSpice(event.target.value)} placeholder=".SUBCKT … / Spectre subckt text" rows={4} style={{ resize: "vertical", font: "inherit", minHeight: 54, background: "var(--l1)", color: "var(--ink)", border: "1px solid var(--l2)", borderRadius: 4, padding: "5px 6px" }} />
             <button className="btn ghost" type="button" disabled={addingCell || !customCellId.trim() || !customSpice.trim()} onClick={() => void handleAddCell()}>Add to {activeLib}</button>
           </div>
         </details>
@@ -562,7 +562,7 @@ export function AssistantPanel({ dieId, annotations, devices, netNames, warnings
             onChange={(event) => updateBrief("prompt", event.target.value.slice(0, 1200))}
             placeholder="Optional question for the LLM"
             rows={4}
-            style={{ resize: "vertical", font: "inherit", minHeight: 54, background: "var(--l1)", color: "#fff", border: "1px solid var(--l2)", borderRadius: 4, padding: "5px 6px" }}
+            style={{ resize: "vertical", font: "inherit", minHeight: 54, background: "var(--l1)", color: "var(--ink)", border: "1px solid var(--l2)", borderRadius: 4, padding: "5px 6px" }}
           />
         </label>
         </fieldset>
@@ -574,7 +574,7 @@ export function AssistantPanel({ dieId, annotations, devices, netNames, warnings
           <select
             value={selectedRegionId ?? ""}
             onChange={(e) => setSelectedRegionId(e.target.value || null)}
-            style={{ font: "inherit", background: "var(--l1)", color: "#fff", border: "1px solid var(--l2)", borderRadius: 4, padding: "4px 6px" }}
+            style={{ font: "inherit", background: "var(--l1)", color: "var(--ink)", border: "1px solid var(--l2)", borderRadius: 4, padding: "4px 6px" }}
           >
             <option value="">Whole die</option>
             {floorplanRegions.map((r) => <option key={r.id} value={r.id}>{floorplanNameInline(r.name) || r.id}</option>)}
@@ -645,7 +645,7 @@ export function AssistantPanel({ dieId, annotations, devices, netNames, warnings
             onChange={(event) => setClarificationAnswersText(event.target.value)}
             placeholder={"1. …\n2. …\nor briefly describe the answers."}
             rows={4}
-            style={{ resize: "vertical", font: "inherit", minHeight: 64, width: "100%", boxSizing: "border-box", background: "var(--l1)", color: "#fff", border: "1px solid var(--l2)", borderRadius: 4, padding: "5px 6px", marginTop: 5 }}
+            style={{ resize: "vertical", font: "inherit", minHeight: 64, width: "100%", boxSizing: "border-box", background: "var(--l1)", color: "var(--ink)", border: "1px solid var(--l2)", borderRadius: 4, padding: "5px 6px", marginTop: 5 }}
           />
           <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
             <button
@@ -789,7 +789,6 @@ function SchematicFragmentPopup({ popup, dieId, onClose }: {
 
   return (
     <div
-      className="dark"
       onClick={onClose}
       style={{ position: "fixed", inset: 0, zIndex: 200, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}
     >
@@ -832,7 +831,7 @@ function Field({ label, value, placeholder, onChange }: { label: string; value: 
   return (
     <label style={{ display: "grid", gap: 3 }}>
       <span style={{ color: "var(--ink3)", fontSize: 10 }}>{label}</span>
-      <input value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} style={{ font: "inherit", minWidth: 0, background: "var(--l1)", color: "#fff", border: "1px solid var(--l2)", borderRadius: 4, padding: "4px 6px" }} />
+      <input value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} style={{ font: "inherit", minWidth: 0, background: "var(--l1)", color: "var(--ink)", border: "1px solid var(--l2)", borderRadius: 4, padding: "4px 6px" }} />
     </label>
   );
 }
@@ -882,7 +881,7 @@ function ToolUseCard({ toolUse }: { toolUse: AssistantVisionToolUse }) {
       <div style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }} onClick={() => setExpanded(!expanded)}>
         <span style={{ fontSize: 10, fontWeight: 600, color: "var(--ink2)" }}>Tool use: Vision</span>
         {toolUse.layerName && (
-          <span style={{ fontSize: 9, color: "#44ddff", fontWeight: 600 }}>
+          <span style={{ fontSize: 9, color: "var(--accent)", fontWeight: 600 }}>
             {toolUse.layerName}
           </span>
         )}
@@ -1209,7 +1208,6 @@ function DiscussPopup({
 
   return (
     <div
-      className="dark"
       onClick={(event) => event.stopPropagation()}
       style={{
         position: "fixed", right: 330, bottom: 40,
@@ -1295,7 +1293,7 @@ function DiscussPopup({
                   padding: "5px 7px",
                   borderRadius: 6,
                   background: message.role === "user" ? "var(--accent, #2b4a6b)" : "var(--l2)",
-                  color: "#fff",
+                  color: message.role === "user" ? "var(--accentFg, #fff)" : "var(--ink)",
                 }}
               >
                 {message.content}
@@ -1334,7 +1332,7 @@ function DiscussPopup({
                   padding: "5px 7px",
                   borderRadius: 6,
                   background: "var(--l2)",
-                  color: "#fff",
+                  color: "var(--ink)",
                 }}
               >
                 {streamingReply}
@@ -1368,7 +1366,7 @@ function DiscussPopup({
               }}
               placeholder="Your answers (Enter to answer and continue)"
               rows={2}
-              style={{ resize: "vertical", font: "inherit", minHeight: 34, background: "var(--l1)", color: "#fff", border: "1px solid var(--l2)", borderRadius: 4, padding: "4px 6px" }}
+              style={{ resize: "vertical", font: "inherit", minHeight: 34, background: "var(--l1)", color: "var(--ink)", border: "1px solid var(--l2)", borderRadius: 4, padding: "4px 6px" }}
             />
             <div style={{ display: "flex", gap: 6 }}>
               <button className="btn" type="button" disabled={busy || !questionAnswer.trim()} onClick={answerQuestions}>Answer and continue</button>
@@ -1425,7 +1423,7 @@ function DiscussPopup({
         }}
         placeholder="Follow-up question… (Enter to send)"
         rows={2}
-        style={{ resize: "vertical", font: "inherit", minHeight: 36, background: "var(--l1)", color: "#fff", border: "1px solid var(--l2)", borderRadius: 4, padding: "5px 6px" }}
+        style={{ resize: "vertical", font: "inherit", minHeight: 36, background: "var(--l1)", color: "var(--ink)", border: "1px solid var(--l2)", borderRadius: 4, padding: "5px 6px" }}
       />
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>
         <button className="btn" type="button" disabled={busy || !input.trim()} onClick={() => void send()}>Send</button>
@@ -1494,12 +1492,11 @@ function LvsResultPopup({ libraries, activeLib, onActiveLibChange, groups, onRun
     setTopologies((prev) => (prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t]));
 
   const selectStyle: CSSProperties = {
-    font: "inherit", background: "var(--l1)", color: "#fff", border: "1px solid var(--l2)", borderRadius: 4, padding: "4px 6px",
+    font: "inherit", background: "var(--l1)", color: "var(--ink)", border: "1px solid var(--l2)", borderRadius: 4, padding: "4px 6px",
   };
 
   return (
     <div
-      className="dark"
       onClick={(event) => event.stopPropagation()}
       style={{
         position: "fixed", right: 330, bottom: 40, width: 380,

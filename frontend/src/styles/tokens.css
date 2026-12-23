@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   --font: "IBM Plex Sans", system-ui, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, monospace;
 
@@ -10,13 +11,13 @@
   --l3: #c4c1b7;
   --ink: #1c1c1a;
   --ink2: #4d4b46;
-  --ink3: #8a877f;
-  --muted: #b4b1a7;
+  --ink3: #6b675f;
+  --muted: #706c64;
   --accent: #345a8a;
   --accentBg: #e6edf5;
   --ok: #3f7a55;
   --okBg: #e0ece4;
-  --warn: #8a6a2a;
+  --warn: #7e6125;
   --warnBg: #f4ebd2;
   --err: #a8453a;
   --errBg: #f1ddd9;
@@ -26,12 +27,38 @@
   --sb-thumb-hover: #8a877f;
 
   --canvas-bg: #0c0c08;
+  --canvas-text: #ece8de;
+  --canvas-muted: #a6a297;
   --canvas-amber: #f5d68a;
   --canvas-wire: #82d6a6;
   --canvas-sel: #7fb2ff;
+
+  /* Legacy UI aliases kept so older components follow the active theme. */
+  --fg: var(--ink);
+  --ink0: var(--ink);
+  --ink4: var(--ink3);
+  --bg0: var(--bg);
+  --bg1: var(--card);
+  --bg2: var(--panel);
+  --surface: var(--card);
+  --border: var(--l2);
+  --line: var(--l2);
+  --rule: var(--l2);
+  --bad: var(--err);
+  --danger: var(--err);
+  --red: var(--err);
+  --okFg: var(--ok);
+  --errFg: var(--err);
+  --err-bg: var(--errBg);
+  --warn-bg: var(--warnBg);
+  --font-mono: var(--mono);
+  --accentFg: #fff;
+  --accentInk: #fff;
+  --ring-delay: 0ms;
 }
 
 .dark {
+  color-scheme: dark;
   --bg: #15140f;
   --card: #1c1b16;
   --panel: #16140f;
@@ -54,4 +81,7 @@
   /* Scrollbars: gray, matching the theme instead of the browser default. */
   --sb-thumb: #4a4740;
   --sb-thumb-hover: #6b675c;
+
+  --accentInk: #0c1626;
+  --canvas-muted: var(--ink3);
 }

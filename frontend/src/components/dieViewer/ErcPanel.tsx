@@ -123,7 +123,7 @@ export function ErcPanel({ diagnostics, settings, onSettingsChange, onNavigate }
       </div>
       {settingsOpen && createPortal(
         <div
-          className="dark dialog-overlay"
+          className="dialog-overlay"
           onPointerDown={(event) => {
             if (event.target === event.currentTarget) setSettingsOpen(false);
           }}

@@ -55,7 +55,6 @@ export class ErrorBoundary extends React.Component<
 
     return (
       <div
-        className="dark"
         style={{
           position: "fixed",
           inset: 0,

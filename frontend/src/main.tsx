@@ -23,6 +23,14 @@ installWheelZoomGuard(window, {
   isAllowed: () => usePreferences.getState().browserWheelZoomEnabled,
 });
 
+// Keep the root theme class in sync with the persisted preference. The
+// prepaint script in index.html already set the initial class before React ran.
+function applySiteTheme(theme: "dark" | "light") {
+  document.documentElement.classList.toggle("dark", theme !== "light");
+}
+applySiteTheme(usePreferences.getState().siteTheme);
+usePreferences.subscribe((s) => s.siteTheme, applySiteTheme);
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>

@@ -98,7 +98,6 @@ select {
   font: inherit;
   color: inherit;
   background: var(--card);
-  color-scheme: dark;
   border: 1px solid var(--l2);
   border-radius: 3px;
   padding: 2px 6px;
@@ -204,6 +203,12 @@ hr {
 }
 .btn.ghost:hover:not(:disabled) {
   background: var(--l1);
+}
+html:not(.dark) .btn.ghost.on,
+html:not(.dark) .btn.ghost.on:hover:not(:disabled) {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
 }
 .btn.sm {
   height: 20px;

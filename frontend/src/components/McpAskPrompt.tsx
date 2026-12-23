@@ -144,7 +144,7 @@ function PromptModal({
 
   return (
     <div
-      className="dark dialog-overlay"
+      className="dialog-overlay"
       style={{ zIndex: 1200, padding: 24 }}
       onPointerDown={(event) => {
         // The overlay does not dismiss: the calling agent must not take a

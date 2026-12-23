@@ -80,7 +80,7 @@ const labelStyle: React.CSSProperties = {
 const inputStyle: React.CSSProperties = {
   width: "100%", padding: "5px 8px", fontSize: 11,
   background: "var(--l1)", border: "1px solid var(--l2)",
-  borderRadius: 4, color: "#fff", outline: "none",
+  borderRadius: 4, color: "var(--ink)", outline: "none",
   boxSizing: "border-box",
 };
 
@@ -90,7 +90,7 @@ const btnBase: React.CSSProperties = {
   borderRadius: 4, color: "var(--ink2)", outline: "none", textAlign: "center",
 };
 const btnActive: React.CSSProperties = {
-  background: "var(--accent)", borderColor: "var(--accent)", color: "#fff",
+  background: "var(--accent)", borderColor: "var(--accent)", color: "var(--accentFg, #fff)",
 };
 
 function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
@@ -209,7 +209,6 @@ export function NetlistSettingsPanel({
       }}
     >
       <div
-        className="dark"
         style={{
           background: "var(--card)",
           border: "1px solid var(--l2)",

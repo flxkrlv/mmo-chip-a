@@ -103,7 +103,7 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
       {request &&
         createPortal(
           <div
-            className="dark dialog-overlay"
+            className="dialog-overlay"
             onPointerDown={(e) => {
               if (e.target === e.currentTarget) handleCancel();
             }}

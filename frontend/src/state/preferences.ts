@@ -445,6 +445,9 @@ interface PreferencesState {
   browserWheelZoomEnabled: boolean;
   /** Die viewer: show and publish ephemeral remote cursors. Default true. */
   remoteCursorsVisible: boolean;
+  /** Interface theme. Dark stays the default visual reference; Light only
+   *  swaps CAD UI tokens, never canvas/annotation/engineering colors. */
+  siteTheme: "dark" | "light";
 }
 
 interface PreferencesActions {
@@ -642,6 +645,7 @@ interface PreferencesActions {
   setBrowserWheelZoomEnabled: (v: boolean) => void;
   /** Toggle showing and publishing ephemeral remote cursors in Die Viewer. */
   setRemoteCursorsVisible: (v: boolean) => void;
+  setSiteTheme: (v: "dark" | "light") => void;
   /** Set the specific capacitance per unit area [fF/μm²] used
    *  for every capacitor. */
   setCapDensity: (density: number) => void;
@@ -693,6 +697,7 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
         cellSnapToGuides: false,
         browserWheelZoomEnabled: false,
         remoteCursorsVisible: true,
+        siteTheme: "dark",
         guidesHidden: false,
         guidesLocked: false,
         cellsLocked: false,
@@ -1223,6 +1228,7 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
         setNgspicePath: (v) => set({ ngspicePath: v }),
         setBrowserWheelZoomEnabled: (v) => set({ browserWheelZoomEnabled: v }),
         setRemoteCursorsVisible: (v) => set({ remoteCursorsVisible: v }),
+        setSiteTheme: (v) => set({ siteTheme: v === "light" ? "light" : "dark" }),
         setCapDensity: (density) =>
           set({ capDensity: effectiveCapDensity(density) }),
       }),
@@ -1369,6 +1375,7 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
           ngspicePath: state.ngspicePath,
           browserWheelZoomEnabled: state.browserWheelZoomEnabled,
           remoteCursorsVisible: state.remoteCursorsVisible,
+          siteTheme: state.siteTheme,
         })
       }
     )

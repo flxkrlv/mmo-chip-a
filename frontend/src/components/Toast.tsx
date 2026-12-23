@@ -63,7 +63,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     <ToastCtx.Provider value={api}>
       {children}
       {createPortal(
-        <div className="dark toast-container">
+        <div className="toast-container">
           {toasts.map((t) => (
             <div key={t.id} className={`toast ${t.type}`}>
               <span className="toast-msg">{t.message}</span>

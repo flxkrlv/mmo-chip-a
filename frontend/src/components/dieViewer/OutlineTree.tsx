@@ -1962,20 +1962,19 @@ function OverlayLayerPurpose({ layerId }: { layerId: string }) {
         onClick={(event) => event.stopPropagation()}
         style={{
           width: "100%",
-          background: "#171b20",
-          color: "#e6edf3",
-          colorScheme: "dark",
+          background: "var(--card)",
+          color: "var(--ink)",
           border: "1px solid var(--l2)",
           borderRadius: 3,
           padding: "3px 4px"
         }}
       >
-        <option value="" style={{ background: "#171b20", color: "#e6edf3" }}>
+        <option value="" style={{ background: "var(--card)", color: "var(--ink)" }}>
           Auto{layer.suggestedPurpose ? ` (${layer.suggestedPurpose})` : " (no name match)"}
         </option>
-        <option value="none" style={{ background: "#171b20", color: "#e6edf3" }}>None</option>
+        <option value="none" style={{ background: "var(--card)", color: "var(--ink)" }}>None</option>
         {LAYER_PURPOSE_OPTIONS.map((purpose) => (
-          <option key={purpose} value={purpose} style={{ background: "#171b20", color: "#e6edf3" }}>
+          <option key={purpose} value={purpose} style={{ background: "var(--card)", color: "var(--ink)" }}>
             {purpose}
           </option>
         ))}

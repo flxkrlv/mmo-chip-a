@@ -27,9 +27,9 @@ export function PinListPanel({ pads }: { pads: IOPin[] }) {
           {tool === "name" ? "click pin → type" : tool === "bond" ? "click pin → click pad" : "pan/zoom"}
         </span>
       </div>
-      <div style={{ overflowY: "auto", maxHeight: "calc(100vh - 280px)", border: "1px solid var(--rule)", borderRadius: 4 }}>
+      <div style={{ overflowY: "auto", maxHeight: "calc(100vh - 280px)", border: "1px solid var(--l2)", borderRadius: 4 }}>
         <table style={{ width: "100%", fontSize: 11, borderCollapse: "collapse" }}>
-          <thead style={{ position: "sticky", top: 0, background: "var(--bg2)", zIndex: 1 }}>
+          <thead style={{ position: "sticky", top: 0, background: "var(--panel)", zIndex: 1 }}>
             <tr style={{ color: "var(--ink3)" }}>
               <th style={{ textAlign: "left", padding: "4px 6px", width: 32 }}>#</th>
               <th style={{ textAlign: "left", padding: "4px 6px" }}>Name</th>

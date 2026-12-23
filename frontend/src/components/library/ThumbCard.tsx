@@ -285,7 +285,7 @@ function DieCardActions({ die, onShowTileInfo }: { die: DieSummary; onShowTileIn
         style={{
           width: 20,
           height: 20,
-          border: "1px solid var(--line, #555)",
+          border: "1px solid var(--l2)",
           background: "transparent",
           color: "var(--ink3)",
           borderRadius: "50%",
@@ -339,9 +339,9 @@ function TileInfoPanel({
           width: "min(720px, 100%)",
           maxHeight: "min(80vh, 680px)",
           overflow: "auto",
-          background: "var(--surface, #202020)",
-          color: "var(--ink, #f4f4f4)",
-          border: "1px solid var(--line, #444)",
+          background: "var(--card)",
+          color: "var(--ink)",
+          border: "1px solid var(--l2)",
           borderRadius: 8,
           boxShadow: "0 18px 60px rgba(0,0,0,.45)",
           padding: 16
@@ -355,7 +355,7 @@ function TileInfoPanel({
           <button type="button" className="btn" onClick={onClose}>Close</button>
         </div>
         {query.isLoading && <p className="m">Calculating disk usage…</p>}
-        {query.isError && <p className="m" style={{ color: "var(--danger, #e66)" }}>Could not load tile cache details: {query.error.message}</p>}
+        {query.isError && <p className="m" style={{ color: "var(--err)" }}>Could not load tile cache details: {query.error.message}</p>}
         {info && (
           <>
             <div className="m" style={{ fontSize: 11, color: "var(--ink3)", marginBottom: 8 }}>
@@ -384,7 +384,7 @@ function TileInfoPanel({
                 <thead><tr style={{ textAlign: "left", color: "var(--ink3)" }}><th style={{ padding: "5px 4px" }}>Image</th><th style={{ padding: "5px 4px" }}>Tiles</th><th style={{ padding: "5px 4px" }}>Status</th><th style={{ padding: "5px 4px" }}>Original</th><th style={{ padding: "5px 4px" }}>Cache</th></tr></thead>
                 <tbody>
                   {info.overlayTileProgress.sources.map((source) => (
-                    <tr key={source.id} style={{ borderTop: "1px solid var(--line, #444)" }}>
+                    <tr key={source.id} style={{ borderTop: "1px solid var(--l2)" }}>
                       <td style={{ padding: "6px 4px", maxWidth: 150, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={source.name}>{source.name}</td>
                       <td className="m" style={{ padding: "6px 4px" }}>{source.completedTiles.toLocaleString()} / {source.totalTiles.toLocaleString()} ({Math.round(source.percentage)}%)</td>
                       <td className="m" style={{ padding: "6px 4px" }}>{source.status}</td>
@@ -450,7 +450,7 @@ function ProjectLocationBadge({ die }: { die: DieSummary }) {
       <div className="m" style={{ fontSize: 10, marginTop: 3, display: "flex", alignItems: "center", gap: 6 }}>
         {missing ? (
           <>
-            <span style={{ color: "var(--err, #e66)" }} title={die.folderPath}>folder missing</span>
+            <span style={{ color: "var(--err)" }} title={die.folderPath}>folder missing</span>
             <button
               type="button"
               className="btn"

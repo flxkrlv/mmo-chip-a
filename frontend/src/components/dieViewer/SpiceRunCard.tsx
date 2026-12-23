@@ -43,7 +43,7 @@ export function SpiceRunCard({ run, onOpenResults }: Props) {
         style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}
         onClick={() => setExpanded(!expanded)}
       >
-        <span style={{ fontSize: 10, fontWeight: 600, color: ok ? "#7ee787" : "#ff7b72" }}>
+        <span style={{ fontSize: 10, fontWeight: 600, color: ok ? "var(--ok)" : "var(--err)" }}>
           {ok ? "⚡ SPICE" : "⚡ SPICE failed"}
         </span>
         <span style={{ fontSize: 9, color: "var(--ink3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -55,7 +55,7 @@ export function SpiceRunCard({ run, onOpenResults }: Props) {
       {expanded && (
         <div style={{ display: "grid", gap: 6, marginTop: 6, fontSize: 9 }}>
           {run.error && (
-            <div style={{ color: "#ff7b72", whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: 1.4 }}>
+            <div style={{ color: "var(--err)", whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: 1.4 }}>
               {run.error}
             </div>
           )}

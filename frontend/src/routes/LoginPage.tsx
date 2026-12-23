@@ -49,7 +49,6 @@ export function LoginPage() {
 
   return (
     <div
-      className="dark"
       style={{
         height: "100%",
         display: "flex",

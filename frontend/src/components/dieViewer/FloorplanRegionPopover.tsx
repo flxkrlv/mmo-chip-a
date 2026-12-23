@@ -437,19 +437,19 @@ export function FloorplanRegionPopover({
       style={{
         ...windowProps.style,
         zIndex: 1000,
-        background: "#2a2a2e",
-        border: "1px solid #444",
+        background: "var(--l1)",
+        border: "1px solid var(--l2)",
         borderRadius: 8,
         padding: 12,
         minWidth: popW,
         boxShadow: "0 8px 24px rgba(0,0,0,0.5)",
-        color: "#ddd",
+        color: "var(--ink)",
         fontSize: 13,
       }}
     >
       {/* Name */}
       <label style={{ display: "block", marginBottom: 8 }}>
-        <span style={{ fontSize: 10, color: "#888", textTransform: "uppercase", marginBottom: 2, display: "block" }}>
+        <span style={{ fontSize: 10, color: "var(--ink3)", textTransform: "uppercase", marginBottom: 2, display: "block" }}>
           Name
         </span>
         <textarea
@@ -470,7 +470,7 @@ export function FloorplanRegionPopover({
       {/* Canonical process layer this region outlines; flips with the die's
           polarity toggle (Net settings → Process). */}
       <label style={{ display: "block", marginBottom: 8 }}>
-        <span style={{ fontSize: 10, color: "#888", textTransform: "uppercase", marginBottom: 2, display: "block" }}>
+        <span style={{ fontSize: 10, color: "var(--ink3)", textTransform: "uppercase", marginBottom: 2, display: "block" }}>
           Layer
         </span>
         <select
@@ -493,7 +493,7 @@ export function FloorplanRegionPopover({
       {/* Port aliases (B3) */}
       {detectedPorts.length > 0 && (
         <label style={{ display: "block", marginBottom: 10 }}>
-          <span style={{ fontSize: 10, color: "#888", textTransform: "uppercase", marginBottom: 4, display: "block" }}>
+          <span style={{ fontSize: 10, color: "var(--ink3)", textTransform: "uppercase", marginBottom: 4, display: "block" }}>
             Ports ({detectedPorts.length})
           </span>
           <div style={{ maxHeight: 140, overflowY: "auto", display: "flex", flexDirection: "column", gap: 4 }}>
@@ -502,10 +502,10 @@ export function FloorplanRegionPopover({
               const alias = portAliases[key] ?? "";
               return (
                 <div key={p.netId} className="row" style={{ gap: 4, alignItems: "center", fontSize: 11 }}>
-                  <span style={{ color: "#aaa", minWidth: 60, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <span style={{ color: "var(--ink2)", minWidth: 60, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {p.netName}
                   </span>
-                  <span style={{ color: "#666" }}>→</span>
+                  <span style={{ color: "var(--ink3)" }}>→</span>
                   <input
                     className="input"
                     value={alias}
@@ -522,7 +522,7 @@ export function FloorplanRegionPopover({
 
       {/* Color */}
       <label style={{ display: "block", marginBottom: 12 }}>
-        <span style={{ fontSize: 10, color: "#888", textTransform: "uppercase", marginBottom: 4, display: "block" }}>
+        <span style={{ fontSize: 10, color: "var(--ink3)", textTransform: "uppercase", marginBottom: 4, display: "block" }}>
           Color
         </span>
         <span className="row" style={{ gap: 4, flexWrap: "wrap", alignItems: "center" }}>
@@ -569,7 +569,7 @@ export function FloorplanRegionPopover({
 
       {/* Created by */}
       {region.createdByName && (
-        <div style={{ fontSize: 11, color: "#888", marginBottom: 4 }}>
+        <div style={{ fontSize: 11, color: "var(--ink3)", marginBottom: 4 }}>
           Created by: <strong>{region.createdByName}</strong>
           {region.createdAt && (
             <span> — {new Date(region.createdAt).toLocaleDateString()}</span>
@@ -579,7 +579,7 @@ export function FloorplanRegionPopover({
 
       {/* Reserved info (if set) */}
       {region.reservedByName && (
-        <div style={{ fontSize: 11, color: "#ffd43b", marginBottom: 4 }}>
+        <div style={{ fontSize: 11, color: "var(--warn)", marginBottom: 4 }}>
           🔒 Reserved by: <strong>{region.reservedByName}</strong>
           {region.reservedAt && (
             <span> — {new Date(region.reservedAt).toLocaleDateString()}</span>
@@ -614,7 +614,7 @@ export function FloorplanRegionPopover({
           >
             🔒 Reserve
           </button>
-          <span style={{ fontSize: 10, color: "#666", marginLeft: 6 }}>
+          <span style={{ fontSize: 10, color: "var(--ink3)", marginLeft: 6 }}>
             Optional — WIP indicator
           </span>
         </div>
@@ -624,13 +624,13 @@ export function FloorplanRegionPopover({
       {saveWarnings.length > 0 && (
         <div
           style={{
-            background: "#3a3100",
-            border: "1px solid #665500",
+            background: "var(--warnBg)",
+            border: "1px solid var(--warn)",
             borderRadius: 6,
             padding: "6px 10px",
             marginBottom: 10,
             fontSize: 11,
-            color: "#ffd43b",
+            color: "var(--warn)",
           }}
         >
           <div style={{ fontWeight: 600, marginBottom: 3 }}>⚠️ Conflicts</div>

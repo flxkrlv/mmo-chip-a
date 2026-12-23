@@ -69,7 +69,7 @@ export function FolderPicker({
 
   return createPortal(
     <div
-      className="dark dialog-overlay"
+      className="dialog-overlay"
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

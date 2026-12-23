@@ -24,7 +24,6 @@ export function AppShell({
 }: Props) {
   return (
     <div
-      className="dark"
       style={{
         height: "100%",
         display: "flex",

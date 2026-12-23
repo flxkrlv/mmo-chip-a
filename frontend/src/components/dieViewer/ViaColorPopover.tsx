@@ -114,20 +114,20 @@ export function ViaColorPopover({ dieId, via, targets, anchor, viewportStore, ba
       style={{
         ...windowProps.style,
         zIndex: 1000,
-        background: "#2a2a2e",
-        border: "1px solid #444",
+        background: "var(--l1)",
+        border: "1px solid var(--l2)",
         borderRadius: 8,
         padding: 12,
         minWidth: 220,
         boxShadow: "0 8px 24px rgba(0,0,0,0.5)",
-        color: "#ddd",
+        color: "var(--ink)",
         fontSize: 13,
       }}
     >
       <div style={{ fontWeight: 600, marginBottom: 2 }}>
         {targets.length > 1 ? `${targets.length} vias` : via.layer ? `Via · ${via.layer}` : "Via"}
       </div>
-      <div style={{ fontSize: 11, color: "#888", marginBottom: 10 }}>
+      <div style={{ fontSize: 11, color: "var(--ink3)", marginBottom: 10 }}>
         {mixed && colorDraft === undefined
           ? "Mixed colors"
           : overridden > 0
@@ -138,7 +138,7 @@ export function ViaColorPopover({ dieId, via, targets, anchor, viewportStore, ba
       </div>
 
       <div style={{ marginBottom: 12 }}>
-        <span style={{ fontSize: 10, color: "#888", textTransform: "uppercase", marginBottom: 4, display: "block" }}>
+        <span style={{ fontSize: 10, color: "var(--ink3)", textTransform: "uppercase", marginBottom: 4, display: "block" }}>
           Color
         </span>
         <NetColorPickerBody currentColor={currentColor} onPick={setColorDraft} />

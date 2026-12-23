@@ -137,7 +137,7 @@ export function GdsExportDialog({ die, annotations, stack, cellScale, libraryLoa
   );
 
   return createPortal(
-    <div className="dark dialog-overlay" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="dialog-overlay" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div
         className="popover"
         ref={dialog}

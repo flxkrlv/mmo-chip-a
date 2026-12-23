@@ -675,7 +675,7 @@ export default function N2NComparePanel({ dieId, layoutNetlist, dialect, moduleN
             .length ?? 0;
           if (data.json.a_devices < rawDev) {
             return (
-              <div style={{ fontSize: 9, color: "#fd0", lineHeight: 1.4, width: "100%" }}>
+              <div style={{ fontSize: 9, color: "var(--warn)", lineHeight: 1.4, width: "100%" }}>
                 ⚠ vyges-lvs sees {data.json.a_devices} devices (raw netlist has {rawDev}). Resistors sharing nets may be collapsed — connection mismatches between active devices (BJTs, diodes) may be hidden. Use <strong>name-based</strong> engine for detailed verification.
               </div>
             );
@@ -693,7 +693,7 @@ export default function N2NComparePanel({ dieId, layoutNetlist, dialect, moduleN
             return (
               <span style={{ fontSize: 10, color: "var(--ink)", display: "flex", gap: 12, fontWeight: 500, flexWrap: "wrap" }}>
                  <span>Devices: <b>{json.a_devices}</b> / <b>{json.b_devices}</b> A/B</span>
-                {devClasses > 0 && <span style={{ color: "#fd0" }}>{devClasses} unbalanced classes</span>}
+                {devClasses > 0 && <span style={{ color: "var(--warn)" }}>{devClasses} unbalanced classes</span>}
                 <span style={{ color: "var(--ink3)" }}>Nets {json.a_nets}/{json.b_nets}{netD > 0 ? ` (Δ${netD})` : ""} | {json.iterations} iters</span>
               </span>
             );
@@ -706,7 +706,7 @@ export default function N2NComparePanel({ dieId, layoutNetlist, dialect, moduleN
           const connM = devices.filter(d => d.category === "mismatch" && terminalsDiffer(d.layoutLine, d.schematicLine)).length;
           return (
             <span style={{ fontSize: 10, color: "var(--ink)", display: "flex", gap: 12, fontWeight: 500, flexWrap: "wrap" }}>
-              <span>Devices: <b>{totalDev}</b> — <span style={{ color: devDiffs ? "#fd0" : "var(--okFg, #4f4)" }}>{devDiffs} diff{devDiffs !== 1 ? "s" : ""}</span></span>
+              <span>Devices: <b>{totalDev}</b> — <span style={{ color: devDiffs ? "var(--warn)" : "var(--okFg, #4f4)" }}>{devDiffs} diff{devDiffs !== 1 ? "s" : ""}</span></span>
               {devDiffs > 0 && <span style={{ color: "var(--ink3)" }}>
                 A-only:{lOnly} B-only:{sOnly} Type:{typeM} Param:{paramC} Conn:{connM}
               </span>}
@@ -762,11 +762,11 @@ export default function N2NComparePanel({ dieId, layoutNetlist, dialect, moduleN
 
     const dialectBadge = (dialect: SpiceDialect | "unknown" | null) => {
       if (!dialect || dialect === "unknown") return null;
-      const color = dialect === "spectre" ? "#48f" : dialect === "cdl" ? "#f80" : "#aaa";
+      const color = dialect === "spectre" ? "var(--accent)" : dialect === "cdl" ? "var(--warn)" : "#aaa";
       return (
         <span style={{
           fontSize: 8, fontWeight: 700, padding: "1px 5px", borderRadius: 3,
-          background: color, color: "#fff", marginLeft: 6, letterSpacing: 0.5,
+          background: color, color: "var(--accentInk)", marginLeft: 6, letterSpacing: 0.5,
         }}>
           {dialect.toUpperCase()}
         </span>
@@ -781,7 +781,7 @@ export default function N2NComparePanel({ dieId, layoutNetlist, dialect, moduleN
         {dialectMismatch && (
           <div style={{
             position: "absolute", top: 33, left: "50%", transform: "translateX(-50%)",
-            zIndex: 2, fontSize: 9, fontWeight: 600, color: "#fd0",
+            zIndex: 2, fontSize: 9, fontWeight: 600, color: "var(--warn)",
             background: "var(--card)", padding: "2px 8px", borderRadius: 3,
             border: "1px solid #fd0", whiteSpace: "nowrap",
           }}>
@@ -873,7 +873,7 @@ export default function N2NComparePanel({ dieId, layoutNetlist, dialect, moduleN
     const note = state.data.json.note;
     if (!note) return null;
     return (
-      <div style={{ margin: "0 10px 8px", fontSize: 10, color: "#fd0", lineHeight: 1.5, whiteSpace: "pre-wrap" }}>
+      <div style={{ margin: "0 10px 8px", fontSize: 10, color: "var(--warn)", lineHeight: 1.5, whiteSpace: "pre-wrap" }}>
         ⓘ {note}
       </div>
     );
@@ -907,9 +907,9 @@ export default function N2NComparePanel({ dieId, layoutNetlist, dialect, moduleN
                   <td style={{ padding: "2px 6px", color: "var(--ink)" }}>{d.kind}</td>
                   <td style={{ padding: "2px 6px", fontWeight: 600 }}>{d.param}</td>
                   <td style={{ padding: "2px 6px", color: "var(--ink2)" }}>{stripSide(d.a_device)}{parseCollapsedCount(d.a_device).count ? ` (×${parseCollapsedCount(d.a_device).count})` : ""}</td>
-                  <td style={{ padding: "2px 6px", textAlign: "right", color: isChange ? "#f55" : "var(--ink2)", fontFamily: "var(--mono)" }}>{fmtVal(d.a_value)}</td>
+                  <td style={{ padding: "2px 6px", textAlign: "right", color: isChange ? "var(--err)" : "var(--ink2)", fontFamily: "var(--mono)" }}>{fmtVal(d.a_value)}</td>
                   <td style={{ padding: "2px 6px", color: "var(--ink2)" }}>{stripSide(d.b_device)}{parseCollapsedCount(d.b_device).count ? ` (×${parseCollapsedCount(d.b_device).count})` : ""}</td>
-                  <td style={{ padding: "2px 6px", textAlign: "right", color: isChange ? "#48f" : "var(--ink2)", fontFamily: "var(--mono)" }}>{fmtVal(d.b_value)}</td>
+                  <td style={{ padding: "2px 6px", textAlign: "right", color: isChange ? "var(--accent)" : "var(--ink2)", fontFamily: "var(--mono)" }}>{fmtVal(d.b_value)}</td>
                   <td style={{
                     padding: "2px 6px", textAlign: "right", fontFamily: "var(--mono)",
                     color: isChange ? "var(--ink)" : "var(--ink3)",
@@ -964,7 +964,7 @@ export default function N2NComparePanel({ dieId, layoutNetlist, dialect, moduleN
               <span style={{
                 fontSize: 9, fontWeight: 700, padding: "1px 4px", borderRadius: 2,
                 background: c.side === "L" ? "var(--errBg)" : "var(--accentBg)",
-                color: c.side === "L" ? "#f55" : "#48f",
+                color: c.side === "L" ? "var(--err)" : "var(--accent)",
               }}>{c.side}</span>
               <span style={{ fontWeight: 600, color: "var(--ink0)" }}>{c.name}</span>
               <span style={{ fontSize: 9, color: "var(--ink3)" }}>
@@ -998,7 +998,7 @@ export default function N2NComparePanel({ dieId, layoutNetlist, dialect, moduleN
           {only_in_a_ports.map((p) => (
             <span key={p} style={{
               fontSize: 9, fontFamily: "var(--mono)", padding: "1px 6px", borderRadius: 3,
-              background: "var(--errBg)", color: "#f55",
+              background: "var(--errBg)", color: "var(--err)",
             }}>
               A-only: {p}
             </span>
@@ -1006,7 +1006,7 @@ export default function N2NComparePanel({ dieId, layoutNetlist, dialect, moduleN
           {only_in_b_ports.map((p) => (
             <span key={p} style={{
               fontSize: 9, fontFamily: "var(--mono)", padding: "1px 6px", borderRadius: 3,
-              background: "var(--accentBg)", color: "#48f",
+              background: "var(--accentBg)", color: "var(--accent)",
             }}>
               B-only: {p}
             </span>
@@ -1037,14 +1037,14 @@ export default function N2NComparePanel({ dieId, layoutNetlist, dialect, moduleN
             <div key={i} style={{ ...panelBase, borderLeft: `3px solid ${color}` }}>
               <div style={{ fontWeight: 600, color: "var(--ink0)", display: "flex", alignItems: "center", gap: 4 }}>
                 {d.name}
-                {d.collapsedLayout && <span style={{ fontSize: 8, fontWeight: 700, padding: "1px 4px", borderRadius: 2, background: "#f55", color: "#fff" }}>A×{d.collapsedLayout}</span>}
-                {d.collapsedSchematic && <span style={{ fontSize: 8, fontWeight: 700, padding: "1px 4px", borderRadius: 2, background: "#48f", color: "#fff" }}>B×{d.collapsedSchematic}</span>}
+                {d.collapsedLayout && <span style={{ fontSize: 8, fontWeight: 700, padding: "1px 4px", borderRadius: 2, background: "var(--err)", color: "var(--accentFg)" }}>A×{d.collapsedLayout}</span>}
+                {d.collapsedSchematic && <span style={{ fontSize: 8, fontWeight: 700, padding: "1px 4px", borderRadius: 2, background: "var(--accent)", color: "var(--accentInk)" }}>B×{d.collapsedSchematic}</span>}
               </div>
               <table style={{ width: "100%", fontSize: 11, borderCollapse: "collapse", marginTop: 2 }}>
                 <tbody>
-                   <tr><td style={{ color: "#f55", paddingRight: 8, verticalAlign: "top", whiteSpace: "nowrap", width: 16 }}>A</td>
+                   <tr><td style={{ color: "var(--err)", paddingRight: 8, verticalAlign: "top", whiteSpace: "nowrap", width: 16 }}>A</td>
                     <td style={{ color: "var(--ink2)", wordBreak: "break-all" }}>{d.layoutLine || "—"}</td></tr>
-                   <tr><td style={{ color: "#48f", paddingRight: 8, verticalAlign: "top", whiteSpace: "nowrap", width: 16 }}>B</td>
+                   <tr><td style={{ color: "var(--accent)", paddingRight: 8, verticalAlign: "top", whiteSpace: "nowrap", width: 16 }}>B</td>
                     <td style={{ color: "var(--ink2)", wordBreak: "break-all" }}>{d.schematicLine || "—"}</td></tr>
                 </tbody>
               </table>
@@ -1062,20 +1062,20 @@ export default function N2NComparePanel({ dieId, layoutNetlist, dialect, moduleN
     return (
       <>
         {hasCascadeNoise && (
-          <div style={{ fontSize: 9, color: "#fd0", marginBottom: 6, lineHeight: 1.4 }}>
+          <div style={{ fontSize: 9, color: "var(--warn)", marginBottom: 6, lineHeight: 1.4 }}>
             ⚠ For circuits with renamed devices/nets, some diffs below may be cascade noise from the 1-WL algorithm, not real errors. Compare with the report for details.
           </div>
         )}
         {highIters && (
-          <div style={{ fontSize: 9, color: "#fd0", marginBottom: 6, lineHeight: 1.4 }}>
+          <div style={{ fontSize: 9, color: "var(--warn)", marginBottom: 6, lineHeight: 1.4 }}>
             ⚠ {state.data.json.iterations} refinement iterations (high) — 1-WL may struggle on this graph. Cross-check with name-based engine.
           </div>
         )}
-        {catBlock("Only in Netlist A", lOnly, "#f55")}
-        {catBlock("Only in Netlist B", sOnly, "#48f")}
-        {catBlock("Device Type Mismatch", typeMism, "#f0f", "different model type (e.g. npn vs pnp)")}
-        {catBlock("Param Changed", paramOnly, "#fd0", "same topology, different W/L/R/m")}
-        {catBlock("Connection Mismatch", connMism, "#f80", "different terminal connections")}
+        {catBlock("Only in Netlist A", lOnly, "var(--err)")}
+        {catBlock("Only in Netlist B", sOnly, "var(--accent)")}
+        {catBlock("Device Type Mismatch", typeMism, "var(--accent)", "different model type (e.g. npn vs pnp)")}
+        {catBlock("Param Changed", paramOnly, "var(--warn)", "same topology, different W/L/R/m")}
+        {catBlock("Connection Mismatch", connMism, "var(--warn)", "different terminal connections")}
       </>
     );
   };
@@ -1162,7 +1162,6 @@ export default function N2NComparePanel({ dieId, layoutNetlist, dialect, moduleN
         flex: "1 1 auto", minWidth: 0, fontSize: 11, fontFamily: "var(--mono)",
         background: "var(--card)", border: "1px solid var(--l2)", borderRadius: 3,
         color: "var(--fg)", padding: "2px 4px", outline: "none",
-        colorScheme: "dark",
       };
       const optionStyle: React.CSSProperties = { background: "var(--card)", color: "var(--fg)" };
       const arrowStyle: React.CSSProperties = {
@@ -1236,12 +1235,12 @@ export default function N2NComparePanel({ dieId, layoutNetlist, dialect, moduleN
 
       return (
         <div style={{ display: "grid", gridTemplateColumns: cmpFullWidth ? "1fr 1fr" : `${colW}px ${colW}px`, columnGap: 8 }}>
-          {side("Netlist A", "#f55", layoutSel, layoutNets, pickLayout, stepLayout)}
-          {side("Netlist B", "#48f", schematicSel, schematicNets, pickSchematic, stepSchematic)}
+          {side("Netlist A", "var(--err)", layoutSel, layoutNets, pickLayout, stepLayout)}
+          {side("Netlist B", "var(--accent)", schematicSel, schematicNets, pickSchematic, stepSchematic)}
           {deviceKeys.map((k, i) => {
             const l = lByKey.get(k);
             const s = sByKey.get(k);
-            const color = l && s ? (sameElectrodes(l, s) ? "#4f4" : "#fd0") : "#fff";
+            const color = l && s ? (sameElectrodes(l, s) ? "var(--ok)" : "var(--warn)") : "var(--ink)";
             return (
               <Fragment key={k}>
                 {cell(i, netLine(l), color)}
@@ -1309,7 +1308,7 @@ export default function N2NComparePanel({ dieId, layoutNetlist, dialect, moduleN
   const renderEvents = () => {
     if (state.phase !== "done" || !state.data.events?.length) return null;
     const severityColor = (sev: string) =>
-      sev === "error" ? "#f55" : sev === "warn" ? "#fd0" : "#5c5";
+      sev === "error" ? "var(--err)" : sev === "warn" ? "var(--warn)" : "var(--ok)";
     const severityLabel = (sev: string) =>
       sev === "error" ? "ERR" : sev === "warn" ? "WRN" : "INF";
 
@@ -1325,7 +1324,7 @@ export default function N2NComparePanel({ dieId, layoutNetlist, dialect, moduleN
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <span style={{
                 fontSize: 9, fontWeight: 700, padding: "0 4px", borderRadius: 2,
-                background: severityColor(ev.severity) + "22",
+                background: `color-mix(in srgb, ${severityColor(ev.severity)} 18%, transparent)`,
                 color: severityColor(ev.severity),
               }}>
                 {severityLabel(ev.severity)}
@@ -1368,18 +1367,18 @@ export default function N2NComparePanel({ dieId, layoutNetlist, dialect, moduleN
             <div key={i} style={{ ...panelBase, borderLeft: `3px solid ${color}`, marginTop: i > 0 ? 1 : 0 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 10, fontWeight: 600, color: "var(--ink3)", marginBottom: 2 }}>
                 A {c.a_count} : B {c.b_count}
-                {c.a_count !== c.b_count && <span style={{ fontSize: 9, fontWeight: 700, color, padding: "0 4px", borderRadius: 2, background: color + "22" }}>Δ{c.a_count - c.b_count}</span>}
+                {c.a_count !== c.b_count && <span style={{ fontSize: 9, fontWeight: 700, color, padding: "0 4px", borderRadius: 2, background: `color-mix(in srgb, ${color} 18%, transparent)` }}>Δ{c.a_count - c.b_count}</span>}
               </div>
               <table style={{ width: "100%", fontSize: 11, borderCollapse: "collapse" }}>
                 <tbody>
                   <tr>
-                    <td style={{ color: "#f55", paddingRight: 8, verticalAlign: "top", whiteSpace: "nowrap", width: 16, fontSize: 10 }}>L</td>
+                    <td style={{ color: "var(--err)", paddingRight: 8, verticalAlign: "top", whiteSpace: "nowrap", width: 16, fontSize: 10 }}>L</td>
                     <td style={{ color: "var(--ink2)", wordBreak: "break-all", fontFamily: "var(--mono)", fontSize: 10 }}>
                       {c.a.map(n => stripSide(n)).join(", ") || "—"}
                     </td>
                   </tr>
                   <tr>
-                    <td style={{ color: "#48f", paddingRight: 8, verticalAlign: "top", whiteSpace: "nowrap", width: 16, fontSize: 10 }}>S</td>
+                    <td style={{ color: "var(--accent)", paddingRight: 8, verticalAlign: "top", whiteSpace: "nowrap", width: 16, fontSize: 10 }}>S</td>
                     <td style={{ color: "var(--ink2)", wordBreak: "break-all", fontFamily: "var(--mono)", fontSize: 10 }}>
                       {c.b.map(n => stripSide(n)).join(", ") || "—"}
                     </td>
@@ -1397,7 +1396,7 @@ export default function N2NComparePanel({ dieId, layoutNetlist, dialect, moduleN
       <div style={{ flex: "0 0 auto", margin: "0 10px 8px" }}>
         <div style={{ ...sectionTitle, fontSize: 12 }}>Unbalanced Devices ({unbalanced.length} classes, A {state.data.json.a_devices} : B {state.data.json.b_devices})</div>
         {highIters && (
-          <div style={{ fontSize: 9, color: "#fd0", marginBottom: 6, lineHeight: 1.4 }}>
+          <div style={{ fontSize: 9, color: "var(--warn)", marginBottom: 6, lineHeight: 1.4 }}>
             ⚠ {state.data.json.iterations} refinement iterations (high) — 1-WL may struggle on this graph.
           </div>
         )}
@@ -1406,10 +1405,10 @@ export default function N2NComparePanel({ dieId, layoutNetlist, dialect, moduleN
           Devices that share the same connection signature end up in the same class.
           A-only / B-only mean no counterpart existed with matching connectivity.
         </div>
-        {renderClass("Only in Netlist A", lOnly, "#f55")}
-        {renderClass("Only in Netlist B", sOnly, "#48f")}
-        {renderClass("Mismatch (same count)", sameCount, "#f80")}
-        {renderClass("Count Mismatch", diffCount, "#fd0")}
+        {renderClass("Only in Netlist A", lOnly, "var(--err)")}
+        {renderClass("Only in Netlist B", sOnly, "var(--accent)")}
+        {renderClass("Mismatch (same count)", sameCount, "var(--warn)")}
+        {renderClass("Count Mismatch", diffCount, "var(--warn)")}
       </div>
     );
   };

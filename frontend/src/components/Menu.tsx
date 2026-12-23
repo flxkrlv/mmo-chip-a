@@ -77,7 +77,7 @@ export function Menu({ items, ariaLabel = "more options" }: Props) {
           <div
             ref={dropdownRef}
             role="menu"
-            className="dark menu"
+            className="menu"
             style={{
               position: "fixed",
               top: position?.top ?? -9999,

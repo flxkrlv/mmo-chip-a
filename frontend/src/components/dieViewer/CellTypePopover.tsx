@@ -127,7 +127,7 @@ export function CellTypePopover({
 
   const popW = 300;
 
-  const label = { fontSize: 10, color: "#888", textTransform: "uppercase", marginBottom: 4, display: "block" } as const;
+  const label = { fontSize: 10, color: "var(--ink3)", textTransform: "uppercase", marginBottom: 4, display: "block" } as const;
 
   return (
     <div
@@ -136,24 +136,23 @@ export function CellTypePopover({
         popoverRef.current = el;
         windowProps.ref.current = el;
       }}
-      className="dark"
       onKeyDown={onKeyDown}
       style={{
         ...windowProps.style,
         zIndex: 1000,
-        background: "#2a2a2e",
-        border: "1px solid #444",
+        background: "var(--card)",
+        border: "1px solid var(--l2)",
         borderRadius: 8,
         padding: 12,
         width: popW,
-        boxShadow: "0 8px 24px rgba(0,0,0,0.5)",
-        color: "#ddd",
+        boxShadow: "0 8px 24px rgba(0,0,0,0.25)",
+        color: "var(--ink)",
         fontSize: 13,
       }}
     >
       <div style={{ marginBottom: 10 }}>
         <span style={label}>Cell type</span>
-        <div style={{ fontSize: 11.5, color: "#bbb" }}>
+        <div style={{ fontSize: 11.5, color: "var(--ink2)" }}>
           Current: {current?.name || "—"}
           {currentCount > 1 ? ` (shared by ${currentCount} instances)` : ""}
         </div>

@@ -118,18 +118,18 @@ export function NetRenamePopover({
       style={{
         ...windowProps.style,
         zIndex: 1000,
-        background: "#2a2a2e",
-        border: "1px solid #444",
+        background: "var(--l1)",
+        border: "1px solid var(--l2)",
         borderRadius: 8,
         padding: 12,
         minWidth: popW,
         boxShadow: "0 8px 24px rgba(0,0,0,0.5)",
-        color: "#ddd",
+        color: "var(--ink)",
         fontSize: 13,
       }}
     >
       <label style={{ display: "block", marginBottom: 10 }}>
-        <span style={{ fontSize: 10, color: "#888", textTransform: "uppercase", marginBottom: 2, display: "block" }}>
+        <span style={{ fontSize: 10, color: "var(--ink3)", textTransform: "uppercase", marginBottom: 2, display: "block" }}>
           Net name
         </span>
         <input
@@ -154,12 +154,12 @@ export function NetRenamePopover({
       </label>
 
       <div style={{ marginBottom: 12 }}>
-        <span style={{ fontSize: 10, color: "#888", textTransform: "uppercase", marginBottom: 4, display: "block" }}>
+        <span style={{ fontSize: 10, color: "var(--ink3)", textTransform: "uppercase", marginBottom: 4, display: "block" }}>
           Color
         </span>
         <NetColorPickerBody currentColor={shownColor} onPick={setColorDraft} />
         {!customColorsEnabled && (
-          <div style={{ fontSize: 10, color: "#888", marginTop: 6 }}>
+          <div style={{ fontSize: 10, color: "var(--ink3)", marginTop: 6 }}>
             Custom net colors are turned off in the net settings, so the canvas shows layer colors.
           </div>
         )}
@@ -168,13 +168,13 @@ export function NetRenamePopover({
       {duplicate && (
         <div
           style={{
-            background: "#3a3100",
-            border: "1px solid #665500",
+            background: "var(--warnBg)",
+            border: "1px solid var(--warn)",
             borderRadius: 6,
             padding: "6px 10px",
             marginBottom: 10,
             fontSize: 11,
-            color: "#ffd43b",
+            color: "var(--warn)",
             maxWidth: popW,
           }}
         >

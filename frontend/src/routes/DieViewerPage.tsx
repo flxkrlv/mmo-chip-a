@@ -5334,7 +5334,6 @@ function DieViewer({ dieId }: { dieId: string }) {
       </main>
       {selectedDevice && (
         <div
-          className="dark"
           style={{
             position: "fixed", right: 330, bottom: 40,
             width: 300, maxHeight: "50vh", zIndex: 100, overflow: "auto",

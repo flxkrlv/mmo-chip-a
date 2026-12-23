@@ -99,7 +99,7 @@ export function SettingsPopover({
         createPortal(
           <div
             ref={popoverRef}
-            className="dark popover"
+            className="popover"
             role="dialog"
             aria-label={label}
             onClick={(e) => e.stopPropagation()}

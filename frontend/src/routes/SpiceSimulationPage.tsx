@@ -414,7 +414,7 @@ function SpiceSimulator({ dieId }: { dieId: string }) {
             fontSize: 10, color: "var(--ink2)",
           }}
         >
-          <span style={{ color: "#20c997", fontWeight: 600 }}>⚡ MCP agent run</span>
+          <span style={{ color: "var(--ok)", fontWeight: 600 }}>⚡ MCP agent run</span>
           <span>{agentRun.summary ?? "block simulation"}</span>
           {agentRun.measurements && Object.keys(agentRun.measurements).length > 0 && (
             <span style={{ color: "var(--ink3)" }}>

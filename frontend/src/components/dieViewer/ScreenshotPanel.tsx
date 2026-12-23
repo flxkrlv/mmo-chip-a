@@ -83,7 +83,7 @@ export function ScreenshotPanel({
   const width = 290;
   const left = Math.max(8, Math.min(anchor.right - width, window.innerWidth - width - 8));
   const top = anchor.bottom + 6;
-  const muted = { fontSize: 10, color: "#888" } as const;
+  const muted = { fontSize: 10, color: "var(--ink3)" } as const;
 
   return (
     <div
@@ -95,12 +95,12 @@ export function ScreenshotPanel({
         top,
         width,
         zIndex: 1000,
-        background: "#2a2a2e",
-        border: "1px solid #444",
+        background: "var(--l1)",
+        border: "1px solid var(--l2)",
         borderRadius: 8,
         padding: 12,
         boxShadow: "0 8px 24px rgba(0,0,0,0.5)",
-        color: "#ddd",
+        color: "var(--ink)",
         fontSize: 12
       }}
     >
@@ -134,7 +134,7 @@ export function ScreenshotPanel({
       </div>
       <div className="m" style={{ margin: "10px 0 4px", fontSize: 12 }}>
         {out.width.toLocaleString()} × {out.height.toLocaleString()} px
-        <span style={{ color: "#888" }}> · {fmtPixels(out.width * out.height)}</span>
+        <span style={{ color: "var(--ink3)" }}> · {fmtPixels(out.width * out.height)}</span>
       </div>
       <div style={{ ...muted, marginBottom: 10 }}>
         {nativeCapped

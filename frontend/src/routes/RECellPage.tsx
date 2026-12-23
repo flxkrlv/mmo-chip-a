@@ -1479,7 +1479,7 @@ function tabStyle(active: boolean): React.CSSProperties {
     height: 30,
     padding: "0 12px",
     background: active ? "var(--canvas-bg)" : "transparent",
-    color: active ? "var(--ink)" : "var(--ink3)",
+    color: active ? "var(--canvas-text)" : "var(--ink3)",
     border: 0,
     borderRight: "1px solid var(--l2)",
     borderLeft: active ? "1px solid var(--l2)" : 0,
