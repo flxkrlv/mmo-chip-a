@@ -345,6 +345,10 @@ interface PreferencesState {
   perfHudOn: boolean;
   /** Die viewer: render net IDs next to terminals/wires instead of just net colors. */
   showTermNetIds: boolean;
+  /** Die viewer: net-ID label colour along the wires. Default white. */
+  netLabelColor: string;
+  /** Die viewer: screen-px distance between repeated net-ID labels. */
+  netLabelStepPx: number;
   /** Die viewer: render the floorplan regions overlay. */
   floorplanOverlayOn: boolean;
   /** Die viewer: render floorplan region I/O markers. */
@@ -494,6 +498,10 @@ interface PreferencesActions {
   setPerfHudOn: (visible: boolean) => void;
   /** Toggle net ID overlay on the die viewer canvas. */
   setShowTermNetIds: (visible: boolean) => void;
+  /** Set net-ID label colour along the wires on the die viewer canvas. */
+  setNetLabelColor: (color: string) => void;
+  /** Set screen-px distance between repeated net-ID labels (40..800, rounded). */
+  setNetLabelStepPx: (step: number) => void;
   /** Toggle floorplan overlay on the die viewer canvas. */
   setFloorplanOverlayOn: (visible: boolean) => void;
   /** Toggle floorplan I/O markers on the die viewer canvas. */
@@ -756,6 +764,8 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
         deviceOverlayOn: true,
         perfHudOn: false,
         showTermNetIds: false,
+        netLabelColor: "#ffffff",
+        netLabelStepPx: 160,
         floorplanOverlayOn: true,
         showFloorplanIO: false,
         showCellRelations: false,
@@ -819,6 +829,9 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
         setDeviceOverlayOn: (visible) => set({ deviceOverlayOn: visible }),
         setPerfHudOn: (visible) => set({ perfHudOn: visible }),
         setShowTermNetIds: (visible) => set({ showTermNetIds: visible }),
+        setNetLabelColor: (color) => set({ netLabelColor: color }),
+        setNetLabelStepPx: (step) =>
+          set({ netLabelStepPx: Math.max(40, Math.min(800, Math.round(step) || 160)) }),
         setFloorplanOverlayOn: (visible) => set({ floorplanOverlayOn: visible }),
         setShowFloorplanIO: (visible) => set({ showFloorplanIO: visible }),
         setShowCellRelations: (visible) => set({ showCellRelations: visible }),
@@ -1306,6 +1319,8 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
           deviceOverlayOn: state.deviceOverlayOn,
           perfHudOn: state.perfHudOn,
           showTermNetIds: state.showTermNetIds,
+          netLabelColor: state.netLabelColor,
+          netLabelStepPx: state.netLabelStepPx,
           floorplanOverlayOn: state.floorplanOverlayOn,
           showFloorplanIO: state.showFloorplanIO,
           showCellRelations: state.showCellRelations,

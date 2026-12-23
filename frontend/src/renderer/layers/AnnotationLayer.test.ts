@@ -61,3 +61,37 @@ describe("AnnotationLayer.hitTest broad phase", () => {
     expect(layer.hitTest({ x: 0, y: 12 }, 0.01, 16)?.partId).toBe("net:n1/node:a");
   });
 });
+
+describe("AnnotationLayer net label pass", () => {
+  it("shares one per-tile occupancy grid across nets and resets it next draw", () => {
+    const layer = new AnnotationLayer("labels");
+    const makeLabeled = (id: string, name: string) =>
+      buildNetAnnotation(
+        { ...net, id, name },
+        () => 10,
+        () => "#fff",
+        () => false,
+        undefined, undefined, () => 1.6, () => false, undefined, undefined,
+        () => ({ color: "#fff", stepPx: 160, fontPx: 11 }),
+      );
+    layer.add(makeLabeled("a", "NET_A"));
+    layer.add(makeLabeled("b", "NET_A"));
+    let filled = 0;
+    const ctx = {
+      lineCap: "", lineJoin: "", lineWidth: 0, strokeStyle: "", fillStyle: "",
+      font: "", textAlign: "", textBaseline: "",
+      beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {}, arc() {},
+      save() {}, restore() {}, translate() {}, rotate() {},
+      fillText() { filled++; }, strokeText() {},
+    } as unknown as CanvasRenderingContext2D;
+    const bounds = {
+      size: 512, i: 0, j: 0, dpr: 1, zoom: 1,
+      world: { x: -500, y: -500, width: 1000, height: 1000 },
+    } as never;
+    layer.draw(ctx, bounds);
+    expect(filled).toBe(1);
+    // A new tile draw starts with a fresh grid, so the label is painted again.
+    layer.draw(ctx, bounds);
+    expect(filled).toBe(2);
+  });
+});

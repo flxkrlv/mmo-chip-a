@@ -1309,6 +1309,15 @@ function DieViewer({ dieId }: { dieId: string }) {
       netNodeConnectionPoint: isDeviceConnectionPoint,
       netNodeJunctionCross: () =>
         usePreferences.getState().netNodeJunctionCross,
+      netLabel: () => {
+        const prefs = usePreferences.getState();
+        if (!prefs.showTermNetIds) return null;
+        return {
+          color: prefs.netLabelColor,
+          stepPx: prefs.netLabelStepPx,
+          fontPx: 11
+        };
+      },
       // Selecting a cell type (outline tree) highlights all its instances.
       isTypeSelected: (cellId: string) => {
         if (!annotations) return false;
@@ -1325,7 +1334,8 @@ function DieViewer({ dieId }: { dieId: string }) {
   useEffect(() => {
     const unsubs = (
       ["netWidth", "netWidthByDie", "netColor", "netColors", "customNetColorsEnabled", "cellColor", "cellShowShapes", "viaSize",
-       "viaColor", "wireLayerColors", "viaLayerColors", "netNodeSize", "netNodeVisible", "netNodeJunctionsOnly", "netNodeJunctionCross", "pinNamesVisible"] as const
+       "viaColor", "wireLayerColors", "viaLayerColors", "netNodeSize", "netNodeVisible", "netNodeJunctionsOnly", "netNodeJunctionCross", "pinNamesVisible",
+       "showTermNetIds", "netLabelColor", "netLabelStepPx"] as const
     ).map((key) =>
       usePreferences.subscribe(
         (s) => s[key],

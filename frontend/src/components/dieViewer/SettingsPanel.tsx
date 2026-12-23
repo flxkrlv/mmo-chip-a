@@ -12,6 +12,7 @@ import type { AssistantDataFlags, AssistantLlmConfig } from "shared";
 import { SheetRConfigPanel } from "../config/SheetRConfigPanel";
 import { CapDensityConfigPanel } from "../config/CapDensityConfigPanel";
 import { usePreferences } from "../../state/preferences";
+import { NumericInput } from "../NumericInput";
 
 type Props = {
   open: boolean;
@@ -110,6 +111,10 @@ export function SettingsPanel({
   const setBrowserWheelZoomEnabled = usePreferences((s) => s.setBrowserWheelZoomEnabled);
   const remoteCursorsVisible = usePreferences((s) => s.remoteCursorsVisible);
   const setRemoteCursorsVisible = usePreferences((s) => s.setRemoteCursorsVisible);
+  const netLabelColor = usePreferences((s) => s.netLabelColor);
+  const setNetLabelColor = usePreferences((s) => s.setNetLabelColor);
+  const netLabelStepPx = usePreferences((s) => s.netLabelStepPx);
+  const setNetLabelStepPx = usePreferences((s) => s.setNetLabelStepPx);
 
   useEffect(() => {
     if (!open) return;
@@ -204,6 +209,49 @@ export function SettingsPanel({
               onChange={setRemoteCursorsVisible}
               title="Show collaborators' mouse cursors in the Die Viewer (ephemeral, not saved to the project)."
             />
+          </div>
+          {/* Net-ID label look: colour + repetition step along the wires. */}
+          <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 0" }}>
+            <span style={{ fontSize: 12, color: "var(--ink)" }}>Net ID color</span>
+            <div style={{ flex: 1 }} />
+            <input
+              type="color"
+              aria-label="Net ID label color"
+              title="Net ID label color along the wires (default white)"
+              value={/^#[0-9a-fA-F]{6}$/.test(netLabelColor) ? netLabelColor : "#ffffff"}
+              onChange={(event) => setNetLabelColor(event.target.value)}
+              style={{
+                width: 34,
+                height: 22,
+                padding: 0,
+                border: "1px solid var(--l2)",
+                borderRadius: 4,
+                background: "transparent",
+                cursor: "pointer"
+              }}
+            />
+            <span style={{ fontSize: 10, color: "var(--ink3)" }}>step</span>
+            <NumericInput
+              min={40}
+              max={800}
+              step={10}
+              ariaLabel="Net ID label step in screen pixels"
+              title="Distance between net-ID labels along a wire, in screen pixels"
+              value={netLabelStepPx}
+              onChange={setNetLabelStepPx}
+              style={{
+                width: 62,
+                height: 22,
+                padding: "0 6px",
+                border: "1px solid var(--l2)",
+                borderRadius: 4,
+                background: "var(--panel)",
+                color: "var(--ink)",
+                font: "inherit",
+                textAlign: "right"
+              }}
+            />
+            <span style={{ fontSize: 10, color: "var(--ink3)" }}>px</span>
           </div>
         </div>
 

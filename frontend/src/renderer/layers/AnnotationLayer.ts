@@ -1,5 +1,6 @@
 import RBush from "rbush";
 import { pointInRectTolerant, type Rect } from "../../lib/geometry";
+import { createLabelSlots, type LabelSlots } from "../annotations/labelSlots";
 import type { Layer, TileBounds } from "../types";
 
 /** Sentinel `layerFilter` value selecting net edges with no `layer` set. */
@@ -33,8 +34,13 @@ export interface AnnotationDrawState {
    *  always ends up on top of everything, so painting it once there is the
    *  same raster as the old repaint-in-every-conductor-pass, at 1/8th the
    *  work) and "dots" (a final pass where net annotations paint ONLY their
-   *  node dots). */
-  pass?: "body" | "label" | "dots" | "select";
+   *  node dots); "netlabel" paints only the net-name labels along wires. */
+  pass?: "body" | "label" | "dots" | "select" | "netlabel";
+  /** Per-tile screen-space label occupancy, shared by every annotation in the
+   *  "netlabel" pass. Lets a label skip itself when another one already sits
+   *  at that spot instead of painting text on top of text. Absent → no
+   *  anti-overlap (direct draws / tests). */
+  labelSlots?: LabelSlots;
 }
 
 /** Result of a successful point-pick. */
@@ -454,6 +460,21 @@ export class AnnotationLayer implements Layer {
       if (!isVisible(h.annotation)) continue;
       netDotState.selected = selected.has(h.annotation.id);
       h.annotation.draw(ctx, bounds, netDotState);
+    }
+
+    // Net-ID labels along the wires — one final pass on top of edges and
+    // nodes. Reads its colour/step live so preference changes only repaint.
+    // A fresh per-tile occupancy grid stops crowded nets from stamping their
+    // names on top of each other.
+    const netLabelState: AnnotationDrawState = {
+      ...state,
+      pass: "netlabel",
+      labelSlots: createLabelSlots()
+    };
+    for (const h of nets) {
+      if (!isVisible(h.annotation)) continue;
+      netLabelState.selected = selected.has(h.annotation.id);
+      h.annotation.draw(ctx, bounds, netLabelState);
     }
 
     // Via labels — on top of everything (nets + via bodies).

@@ -8,6 +8,7 @@ import {
 import { UNTAGGED_LAYER, type Annotation } from "../layers/AnnotationLayer";
 import {
   NET_NODE_RADIUS_MULT,
+  NET_MAX_SCREEN_PX,
   PICK,
   SELECT_COLOR,
   SELECT_NODE_MULT,
@@ -19,6 +20,21 @@ import {
   netNodeWorldRadius,
   netScreenWidth
 } from "./style";
+
+/** Style for the net-name labels repeated along each wire. */
+export interface NetLabelStyle {
+  /** Label colour (defaults to white in preferences). */
+  color: string;
+  /** Screen-px distance between repeated labels along one edge. */
+  stepPx: number;
+  /** Label font size in screen px. */
+  fontPx: number;
+}
+
+/** Label pass guards. A pathological edge/name must not turn one tile draw
+ *  into an unbounded walk. */
+const NET_LABEL_MIN_FONT_PX = 6.5;
+const NET_LABEL_MAX_PER_EDGE = 256;
 
 /**
  * Build the spatially-indexed annotation for one net. Exported so callers can
@@ -63,6 +79,9 @@ export function buildNetAnnotation(
   /** Optional: when it returns false, junction dots (degree ≥ 3) are drawn
    *  without the contrasting cross. Default: true. */
   getJunctionCross?: () => boolean,
+  /** Optional: returns the net-ID label style, or null/undefined to hide the
+   *  labels drawn along the wire. Labels repeat every `stepPx` screen pixels. */
+  getNetLabel?: () => NetLabelStyle | null,
 ): Annotation {
   // Compute bbox from all nodes.
   let minX = Infinity,
@@ -270,14 +289,150 @@ export function buildNetAnnotation(
       //     raster as the old repaint-in-every-pass selection).
       //   - state.pass === "dots" → paint ONLY node dots (runs once,
       //     after the select pass).
+      //   - state.pass === "netlabel" → paint ONLY net-name labels (final
+      //     pass, with optional per-tile labelSlots collision tracking).
       // A state with a pass but none of the above (via body/label) → nothing.
       // A state with NO pass and NO layerFilter (direct callers, tests) keeps
       // the legacy everything-at-once draw.
       const isDotPass = state.pass === "dots";
       const isSelectPass = state.pass === "select";
+      const isLabelPass = state.pass === "netlabel";
       const isEdgePass = state.pass === undefined; // conductor pass or legacy
       const isLegacyDraw = isEdgePass && !state.layerFilter;
-      if (!isDotPass && !isSelectPass && !isEdgePass) return;
+      if (!isDotPass && !isSelectPass && !isEdgePass && !isLabelPass) return;
+
+      // Net-ID labels along the wire. Dedicated final pass: only label boxes
+      // fully inside this tile's own world rect paint, so a label is never
+      // duplicated across neighbouring tiles or clipped mid-glyph at a seam.
+      //
+      // LOD: a label only exists while it is legible. Its on-screen font is
+      // sized so the name fits the visible edge — full size on long edges,
+      // smoothly smaller as the die is zoomed out — and the label is dropped
+      // once it would shrink below `NET_LABEL_MIN_FONT_PX`. Crowded zoomed-out
+      // views therefore show clean wires instead of a pile of overlapping
+      // text. `state.labelSlots` additionally hides a label that would land on
+      // an already painted one.
+      if (isLabelPass) {
+        const style = getNetLabel?.();
+        const text = net.name?.trim();
+        if (!style || !text) return;
+        const zoom = bounds.zoom;
+        if (!Number.isFinite(zoom) || zoom <= 0) return;
+        const world = bounds.world;
+        const fontMaxPx = Math.max(
+          style.fontPx,
+          Math.min(NET_MAX_SCREEN_PX * 0.8, netScreenWidth(zoom, getWidth()) * 0.75)
+        );
+        // Do NOT truncate the name: at low zoom the fit calculation below
+        // shrinks it, at high zoom the full text fits the (now wide) wire.
+        const shown = text;
+        // Approximate em-width of the sans face below; decides how large the
+        // font may be while the name still fits the visible edge.
+        const textEm = Math.max(1, shown.length) * 0.58;
+        // No edge can be longer than the net's bbox diagonal: skip the grid
+        // query outright when even that is shorter than a minimal label.
+        if (Math.hypot(bbox.width, bbox.height) * zoom < NET_LABEL_MIN_FONT_PX * 3) {
+          return;
+        }
+        const labelCull = world ?? bbox;
+        const stepPx = Math.max(style.stepPx, fontMaxPx * 3);
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.lineJoin = "round";
+        ctx.fillStyle = style.color;
+        // Contrast outline so the name stays readable over bright metal as
+        // well as over the dark image background.
+        let labelOutline = "rgba(0,0,0,0.55)";
+        const colorMatch = /^#?([0-9a-f]{6})$/i.exec(style.color.trim());
+        if (colorMatch) {
+          const v = parseInt(colorMatch[1], 16);
+          const lum =
+            0.299 * ((v >> 16) & 0xff) +
+            0.587 * ((v >> 8) & 0xff) +
+            0.114 * (v & 0xff);
+          labelOutline = lum > 150 ? "rgba(0,0,0,0.6)" : "rgba(255,255,255,0.65)";
+        }
+        let lastFontKey = "";
+        forEdgesInRect(labelCull, (h) => {
+          const dx = h.b.x - h.a.x;
+          const dy = h.b.y - h.a.y;
+          const len = Math.hypot(dx, dy);
+          if (len <= 0) return;
+          const lenScreen = len * zoom;
+          // The name must fit BOTH the visible edge and one renderer tile:
+          // tile canvases clip at their edge, so a label wider than the tile
+          // could never be painted whole.
+          const tileScreen = world ? world.width * zoom : Infinity;
+          const fitPx = Math.min(lenScreen, tileScreen * 0.84) / (textEm + 2);
+          if (fitPx < NET_LABEL_MIN_FONT_PX) return;
+          const fontPx = Math.min(fontMaxPx, fitPx);
+          const fontWorld = fontPx / zoom;
+          const fullSize = fontPx >= fontMaxPx - 0.01;
+          // Repeat the name along long edges only at full size; a shrunk
+          // label is already a compromise, so one per edge stays readable.
+          const stepWorld = stepPx / zoom;
+          const rawCount = fullSize ? Math.max(1, Math.floor(len / stepWorld)) : 1;
+          const count = Math.min(rawCount, NET_LABEL_MAX_PER_EDGE);
+          let angle = Math.atan2(dy, dx);
+          // Keep text upright: never render upside down.
+          if (angle > Math.PI / 2) angle -= Math.PI;
+          else if (angle < -Math.PI / 2) angle += Math.PI;
+          const cos = Math.abs(Math.cos(angle));
+          const sin = Math.abs(Math.sin(angle));
+          const halfWs = (textEm * fontPx) / 2;
+          const halfHs = fontPx * 0.75;
+          // Rotated label box → axis-aligned box for the occupancy test.
+          const slotHalfW = halfWs * cos + halfHs * sin;
+          const slotHalfH = halfWs * sin + halfHs * cos;
+          // `slotHalfW/H` are SCREEN px (the occupancy grid works in screen
+          // space); the tile-cull rect below is in WORLD units.
+          const slotHalfWorldW = slotHalfW / Math.max(zoom, 1e-6);
+          const slotHalfWorldH = slotHalfH / Math.max(zoom, 1e-6);
+          // The text sits almost ON the wire centre: at high zoom the growing
+          // font fills the conductor instead of floating as a thin caption
+          // above it.
+          const offsetWorld = fontWorld * 0.1;
+          for (let i = 0; i < count; i += 1) {
+            const t = (i + 0.5) / count;
+            const x = h.a.x + dx * t;
+            const y = h.a.y + dy * t;
+            const lx = x + offsetWorld * Math.sin(angle);
+            const ly = y - offsetWorld * Math.cos(angle);
+            // Skip labels that would be CUT by this tile's edge (the text
+            // used to be clipped mid-glyph at tile boundaries).
+            if (
+              world &&
+              (lx - slotHalfWorldW < world.x ||
+                lx + slotHalfWorldW > world.x + world.width ||
+                ly - slotHalfWorldH < world.y ||
+                ly + slotHalfWorldH > world.y + world.height)
+            ) continue;
+            if (
+              state.labelSlots &&
+              !state.labelSlots.reserve(bounds, lx, ly, slotHalfW, slotHalfH)
+            ) {
+              continue;
+            }
+            const fontKey = fontPx.toFixed(1);
+            if (fontKey !== lastFontKey) {
+              ctx.font = `600 ${fontWorld}px "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif`;
+              lastFontKey = fontKey;
+            }
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(angle);
+            ctx.lineJoin = "round";
+            ctx.lineWidth = Math.max(1 / zoom, fontWorld * 0.12);
+            ctx.strokeStyle = labelOutline;
+            ctx.strokeText(shown, 0, -offsetWorld);
+            ctx.fillText(shown, 0, -offsetWorld);
+            ctx.restore();
+          }
+        });
+        ctx.restore();
+        return;
+      }
 
       // ML mode: the stroke is the real document-space width (source px), so
       // it scales with the image like the export footprint. Otherwise it's a

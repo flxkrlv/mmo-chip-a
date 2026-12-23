@@ -1,8 +1,8 @@
 # План избирательной интеграции contrib-кода MMO-CHIP-A (Gate 0)
 
 - **Дата:** 2026-12-22
-- **Статус:** Gate 0 утверждён с уточнениями; Gate 0.1 и Gate 1 завершены. Gate 2 разрешён и выполняется по пакетам; G2.1 (F002), G2.2 (F016/F024) и G2.3 (F045/F058) завершены; G2.4–G2.6 требуют отдельного технического согласования до реализации.
-- **Текущий этап:** Gate 0.1 завершён; Gate 1 завершён (F030, F033, F018, F051). Gate 2 выполняется: G2.1 (F002), G2.2 (F016, F024) и G2.3 (F045, F058) завершены. Gate 3–5 остаются в roadmap и не разрешены к реализации.
+- **Статус:** Gate 0 утверждён с уточнениями; Gate 0.1 и Gate 1 завершены. Gate 2 разрешён и выполняется по пакетам; G2.1 (F002), G2.2 (F016/F024), G2.3 (F045/F058) и G2.7 (F040) завершены; G2.8 (F039) — только обычные комментарии, карандашные заметки Deferred; G2.4–G2.6 требуют отдельного технического согласования до реализации.
+- **Текущий этап:** Gate 0.1 завершён; Gate 1 завершён (F030, F033, F018, F051). Gate 2 выполняется: G2.1 (F002), G2.2 (F016, F024), G2.3 (F045, F058) и G2.7 (F040) завершены; G2.8 (F039) закрывается проверкой обычных комментариев без новой подсистемы. Gate 3–5 остаются в roadmap и не разрешены к реализации.
 - **Ветка:** `integration/analog-re-wip` (отведена от базовой ревизии, коммитов сверх базы нет)
 - **Базовый HEAD:** `9e4b07613a2e5278dc0e942b197a0cf33937f02c`
 - **Версия проекта:** `2.0.0`
@@ -205,8 +205,8 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 | F036 | RE shape actions: move/paste/orient/copy | ADAPT | PASS для `analogShapeActions`/`analogShapeIds`; только текущая модель фигур и undo | Pending | — | `analogShapeActions.test.ts`, тесты paste/orient/ids, undo/redo | Без альтернативной layer-drawing модели; при необходимости менять схему — остановка |
 | F037 | Улучшения analog draw/wire tools | ADAPT | Частично PASS: ортогональные привязки, проводники, выбор слоёв; без F034 и GDS-хуков | Pending | — | тесты построения сегментов, snap/merge, ручной smoke инструментов | Не ломать текущие wire/analog-инструменты и GDS/ERC/N2N |
 | F038 | Draft readout, ruler colors, polygon/draft UX | ADOPT | PASS: точечные изменения совместимы с текущими файлами | Pending | — | unit для чистых расчётов readout; ручной UX-чеклист draft/ruler/delete/Esc | Зависит от F030 и ключа `rulerColor` из F032 |
-| F039 | Текстовые и карандашные заметки | ADAPT (частично) / DEFER | Карандашные заметки и сериализация структур в `noteText:`/`notePencil:` отклонены; исследовать/расширять только обычные комментарии | Deferred | — | обычные комментарии и их round-trip | Не использовать префиксы как контейнер; не добавлять новую подсистему; не экспортировать комментарии в GDSII |
-| F040 | Net label collision manager и рендер сетей | ADOPT | PASS с ручным отделением GDS-хуков в `dieAnnotations.ts` | Pending | — | unit `labelSlots.ts` на коллизии/шаг/края; тесты рендер-хелперов; smoke на сетях | Не менять GDSII-текст; metal6–12 только если уже поддержаны моделью |
+| F039 | Текстовые и карандашные заметки | ADAPT (частично) / DEFER | Карандашные заметки и сериализация структур в `noteText:`/`notePencil:` отклонены; обычные комментарии уже существуют и проверяются без новой подсистемы | Deferred (pencil) | G2.8: проверка обычных комментариев | обычные комментарии и их round-trip; отсутствие комментариев в GDSII | Не использовать префиксы как контейнер; не добавлять новую подсистему; не экспортировать комментарии в GDSII |
+| F040 | Net label collision manager и рендер сетей | ADOPT | PASS с ручным отделением GDS-хуков в `dieAnnotations.ts`; `labelSlots.ts` перенесён с защитными лимитами; GDS/электрика не затронуты | Done | коммит G2.7 в текущей ветке | `labelSlots.test.ts` (7), `nets.test.ts` (24: LOD/zoom, null/empty, slots, детерминизм, cap), `AnnotationLayer.test.ts` (общий grid + reset), `preferences.netLabel.test.ts`; targeted 35 тестов, frontend 79 файлов/647 тестов, backend 201 pass/1 skip, analog extraction 18 pass/4 skip, tsc/build/fixture round-trip зелёные | GDSII-текст, `getJunctionsOnly` defaults, `dieAnnotations` analog/GDS, metal7–12, halo и net-layer hide не менялись; `NetlistDraw` не применим к размещению подписей в Die Viewer и не изменялся |
 | F041 | Порядок слоёв и конвейер аннотаций | ADOPT | Отложено: не входит в утверждённые гейты; затрагивает z-order | Deferred | — | — | Не переносить |
 | F042 | Overlay transform/crop + tile retry/backoff | ADAPT | Отложено: бэклог; высокий риск регрессии multi-layer preview | Deferred | — | — | Не переносить |
 | F043 | Image Paint Dialog | ADAPT | Отложено: бэклог; зависит от Stitch/UI-контейнера | Deferred | — | — | Не переносить |
@@ -361,16 +361,23 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 - **Критерии приёмки:** поддержанные инструменты работают в текущей координатной системе; новые фигуры сохраняются в существующих `analogLayers`; GDS/ERC/N2N/NetlistDraw не затронуты.
 - **Риски:** сложность слияния hooks и `DieToolbar`; регрессии существующих инструментов. Митигация: дробление на подкоммиты/пакеты, smoke и тесты чистых функций.
 
-#### Пакет 2.9 — F040: labelSlots и рендер сетей
+#### Пакет 2.9 — F040: labelSlots и рендер сетей (Completed)
 
-- **Зависимости:** F035/F037 для отрисовки аналоговых фигур/сетей (если требуется), F032-ключи `netLabelColor`, `netLabelStepPx`, `netNodeSizeByDie`.
-- **Файлы:** новый `frontend/src/renderer/annotations/labelSlots.ts` + тест; правки `frontend/src/renderer/annotations/nets.ts`, `style.ts`, `dieAnnotations.ts` — только не-GDS-хунки; `nets.ts`/`style.ts` — рендер подписей/узлов/слоёв; при необходимости `SettingsPanel.tsx`/`InspectorPanel.tsx` — минимальные контролы цвета/шага/размера.
-- **Метод:** перенести алгоритм выбора свободного слота подписи с ограничением числа проверяемых слотов; в `nets.ts` использовать слоты, настраиваемый цвет/шаг, масштаб узлов; в `style.ts` поддержать metal6–12 только если эти слои уже есть в текущих типах (иначе не расширять схему); в `dieAnnotations.ts` аккуратно вставить не-GDS-часть, сохранив текущий GDSII-рендер и его тесты.
-- **Тесты:** unit `labelSlots` (коллизии, шаг, края, ограничение попыток), тесты вспомогательных функций рендера, smoke на сетях с большим числом подписей; существующие GDSII-тесты.
-- **Критерии приёмки:** подписи не накладываются в типовых сценариях; GDS-текст и текущий GDSII Export не изменены; настройки читаются из prefs.
-- **Риски:** конфликт с GDSII-кодом в `dieAnnotations.ts`, O(n²) на подписях. Митигация: ручной merge, лимиты, тесты.
+- **Зависимости:** F032-ключи `netLabelColor`/`netLabelStepPx` добавлены только в объёме F040; F035/F037 не требуются, аналоговые фигуры/сети не менялись.
+- **Реализация:**
+  - новый `frontend/src/renderer/annotations/labelSlots.ts`: `createLabelSlots()`, `LabelSlots.reserve(bounds, x, y, halfWidth, halfHeight)`; экранная сетка `CELL_PX=12`, упакованные ключи ячеек; самодобавленные защиты: проверка конечности `zoom`/координат/полуразмеров, `MAX_LABEL_CELLS=4096` (патологический бокс → `false`), выход за диапазон ячеек → `true`;
+  - `nets.ts`: экспортирован `NetLabelStyle { color; stepPx; fontPx }`, 11-й параметр `getNetLabel?: () => NetLabelStyle | null`, пасс `"netlabel"` (LOD-подгонка шрифта, upright-поворот, клиппинг по краю тайла, offset по центру провода, контрастный outline, fill+stroke, `labelSlots.reserve`); защиты `NET_LABEL_MIN_FONT_PX=6.5`, `NET_LABEL_MAX_PER_EDGE=256`, guard на неположительный/NaN zoom;
+  - `AnnotationLayer.ts`: `AnnotationDrawState.pass` расширен `"netlabel"` + `labelSlots?: LabelSlots`; `draw()` создаёт свежий `createLabelSlots()` после dots и перед via labels, поэтому сетка живёт один тайл и подписи детерминированы для вьюпорта;
+  - `dieAnnotations.ts`: `netLabel` в `PopulateOptions`, прокинут в `buildNetAnnotation`;
+  - `preferences.ts`: `netLabelColor` (default `#ffffff`), `netLabelStepPx` (default `160`, clamp `40..800`, округление, non-finite → `160`), сеттеры и partialize; `showTermNetIds` остаётся `false` по умолчанию;
+  - `DieViewerPage.tsx`: getter `netLabel` возвращает `{ color, stepPx, fontPx: 11 }` только при `showTermNetIds`, инвалидирует канвас на `showTermNetIds`/`netLabelColor`/`netLabelStepPx`;
+  - `SettingsPanel.tsx`: минимальные контролы Net ID color и step на существующем `NumericInput`.
+- **Осознанно исключено:** halo `getPhysicalWidthWorld`, глобальный hide net-layer при `zoom<0.04`, зависимость `LAYER_ORDER`, оптимизация `hasLayer`, `idSelectable`/lock, цвета metal7–12 в `style.ts`, изменение `NET_NODE_RADIUS_MULT`, изменения analog/GDS TEXT/physical-halo в `dieAnnotations.ts`, смена дефолтов `getJunctionsOnly`.
+- **NetlistDraw:** проверено — `netlistdraw`/`@netlistdraw/react` — внешний schematic-пакет с canvas-редактором и layout-движком; API размещения подписей для Die Viewer отсутствует. Для F040 не использовался и не изменялся; совместная работа ограничивается схематикой/экспортом и от F040 не зависит.
+- **Проверка:** targeted 4 файла/35 тестов; frontend 79 файлов/647 тестов; `npx tsc --noEmit -p frontend/tsconfig.json` чисто; `npm run build` зелёный (только известные dynamic-import/chunk-size предупреждения); backend 202 теста (201 pass, 1 skip vips CLI); analog extraction 22 теста (18 pass, 4 skip clipper); fixture-регенерация и ZIP round-trip прошли.
+- **Критерии приёмки:** подписи не накладываются (общий per-tile grid), повторяемый рендер; GDSII Export, GDS-текст, электрика, netlist/ERC/N2N не изменены; настройки читаются из prefs.
 
-#### Пакет 2.10 — F039: текстовые и карандашные заметки
+#### Пакет 2.10 — F039: текстовые и карандашные заметки (Deferred / только обычные комментарии)
 
 - **Зависимости:** текущий `CommentAnnotation`/comments overlay; F030/F038 для hotkeys/инструментов; минимальные кнопки в текущем `DieToolbar` без переноса F048.
 - **Файлы:** новые `frontend/src/components/dieViewer/NoteTextOverlay.tsx`, `NotePencilOverlay.tsx` (адаптированные); подключение рендера/инструментов в `DieViewerPage.tsx`/`DieViewerUI.tsx`/`renderer/annotations` и минимальные кнопки `noteText`/`notePencil` в `DieToolbar.tsx`; удаление через `useSelectionDelete.ts`; опционально секции Notes/Pencil в существующем OutlineTree без переноса F047.

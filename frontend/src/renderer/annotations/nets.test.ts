@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AnnotationNet } from "shared";
 import { buildNetAnnotation } from "./nets";
+import { createLabelSlots } from "./labelSlots";
 import { contrastColor } from "./style";
 
 const net: AnnotationNet = {
@@ -363,5 +364,128 @@ describe("AnnotationLayer pass semantics", () => {
     const sel = { strokes: 0, arcs: 0 };
     annotation.draw(makeCtx(sel), bounds, drawState({ pass: "select" }));
     expect(sel.strokes).toBe(1);
+  });
+});
+
+describe("net label LOD and anti-overlap", () => {
+  const labelNet: AnnotationNet = {
+    id: "n7",
+    name: "NET_A",
+    nodes: [
+      { id: "a", x: 0, y: 0 },
+      { id: "b", x: 1000, y: 0 },
+    ],
+    edges: [{ id: "ab", from: "a", to: "b" }],
+  };
+
+  function labelCtx() {
+    const calls: { text: string; font: string; stroked: boolean }[] = [];
+    const ctx = {
+      font: "", fillStyle: "", strokeStyle: "", textAlign: "", textBaseline: "",
+      lineJoin: "", lineWidth: 0,
+      save() {}, restore() {}, translate() {}, rotate() {},
+      fillText(text: string) { calls.push({ text, font: ctx.font, stroked: false }); },
+      strokeText(text: string) { calls.push({ text, font: ctx.font, stroked: true }); },
+    } as unknown as CanvasRenderingContext2D;
+    return { ctx, calls };
+  }
+
+  const style = () => ({ color: "#fff", stepPx: 1000, fontPx: 11 });
+  const annotation = (getStyle: () => { color: string; stepPx: number; fontPx: number } | null = style) =>
+    buildNetAnnotation(
+      labelNet, () => 2, () => "#fff", () => false,
+      undefined, undefined, undefined, undefined, undefined, undefined,
+      getStyle,
+    );
+  const bounds = (zoom: number) =>
+    ({ world: { x: -2000, y: -2000, width: 8000, height: 8000 }, zoom } as never);
+  const state = () =>
+    ({ selected: false, isSelected: () => false, pass: "netlabel" as const } as never);
+
+  it("shrinks the font with zoom and drops labels when the name no longer fits", () => {
+    const full = labelCtx();
+    annotation().draw(full.ctx, bounds(1), state());
+    expect(full.calls).toHaveLength(2); // fill + contrast outline
+    expect(full.calls[0].text).toBe("NET_A");
+    expect(full.calls[0].stroked).toBe(true);
+    expect(full.calls[1].stroked).toBe(false);
+    expect(full.calls[0].font).toContain("11px");
+
+    const mid = labelCtx();
+    annotation().draw(mid.ctx, bounds(0.05), state());
+    expect(mid.calls).toHaveLength(2);
+    // 50 screen px edge / (5 chars × 0.58em + padding) ≈ 10.2 px font,
+    // already smaller than the 11 px maximum.
+    const midPx = parseFloat(mid.calls[0].font.match(/^600 ([\d.]+)px/)?.[1] ?? "0");
+    expect(midPx * 0.05).toBeGreaterThan(9);
+    expect(midPx * 0.05).toBeLessThan(10.5);
+
+    const tiny = labelCtx();
+    annotation().draw(tiny.ctx, bounds(0.01), state());
+    expect(tiny.calls).toHaveLength(0);
+  });
+
+  it("paints no label when the getter returns null or the name is empty", () => {
+    const off = labelCtx();
+    annotation(() => null).draw(off.ctx, bounds(1), state());
+    expect(off.calls).toHaveLength(0);
+
+    const empty = buildNetAnnotation(
+      { ...labelNet, name: "   " }, () => 2, () => "#fff", () => false,
+      undefined, undefined, undefined, undefined, undefined, undefined,
+      style,
+    );
+    const blank = labelCtx();
+    empty.draw(blank.ctx, bounds(1), state());
+    expect(blank.calls).toHaveLength(0);
+  });
+
+  it("skips a label that would overlap one already painted in this tile", () => {
+    const { ctx, calls } = labelCtx();
+    const slots = createLabelSlots();
+    const ann = annotation();
+    ann.draw(ctx, bounds(1), { ...(state() as object), labelSlots: slots } as never);
+    ann.draw(ctx, bounds(1), { ...(state() as object), labelSlots: slots } as never);
+    expect(calls).toHaveLength(2); // one label = fill + outline
+  });
+
+  it("paints deterministically for the same viewport with fresh slots", () => {
+    const first = labelCtx();
+    annotation().draw(first.ctx, bounds(1), { ...(state() as object), labelSlots: createLabelSlots() } as never);
+    const second = labelCtx();
+    annotation().draw(second.ctx, bounds(1), { ...(state() as object), labelSlots: createLabelSlots() } as never);
+    expect(second.calls).toEqual(first.calls);
+  });
+
+  it("paints both labels when anti-overlap is not supplied", () => {
+    const { ctx, calls } = labelCtx();
+    const ann = annotation();
+    ann.draw(ctx, bounds(1), state());
+    ann.draw(ctx, bounds(1), state());
+    expect(calls).toHaveLength(4);
+  });
+
+  it("caps repeated labels on a very long edge", () => {
+    const longNet: AnnotationNet = {
+      id: "n8",
+      name: "LONG_NET",
+      nodes: [
+        { id: "a", x: 0, y: 0 },
+        { id: "b", x: 20_000_000, y: 0 },
+      ],
+      edges: [{ id: "ab", from: "a", to: "b" }],
+    };
+    const ann = buildNetAnnotation(
+      longNet, () => 2, () => "#fff", () => false,
+      undefined, undefined, undefined, undefined, undefined, undefined,
+      () => ({ color: "#fff", stepPx: 40, fontPx: 11 }),
+    );
+    const { ctx, calls } = labelCtx();
+    // No occupancy grid: every candidate would paint. The per-edge cap keeps
+    // this bounded. World x spans 20M; zoom 10 puts it across many tiles, so
+    // use bounds spanning the whole net.
+    ann.draw(ctx, { world: { x: -100, y: -100, width: 20_000_200, height: 200 }, zoom: 1 } as never, state());
+    expect(calls.length).toBeLessThanOrEqual(256 * 2);
+    expect(calls.length).toBeGreaterThan(2);
   });
 });

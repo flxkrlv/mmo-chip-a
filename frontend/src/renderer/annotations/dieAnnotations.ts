@@ -18,7 +18,7 @@ import {
   type Rect
 } from "../../lib/geometry";
 import type { AnnotationLayer, Annotation } from "../layers/AnnotationLayer";
-import { buildNetAnnotation } from "./nets";
+import { buildNetAnnotation, type NetLabelStyle } from "./nets";
 import { drawCellLayers } from "./shapes";
 import {
   CELL_COLOR,
@@ -125,6 +125,9 @@ export interface PopulateOptions {
   netNodeConnectionPoint?: (netId: string, x: number, y: number) => boolean;
   /** Live getter: draw the cross inside junction dots. Default true. */
   netNodeJunctionCross?: () => boolean;
+  /** Live getter: net-ID label style along the wires, or null to hide them.
+   *  Default: none. */
+  netLabel?: () => NetLabelStyle | null;
   /** Called at draw time for each cell: true → the cell's *type* is selected
    *  (e.g. from the outline tree), so draw it with the selection highlight. */
   isTypeSelected?: (cellId: string) => boolean;
@@ -163,6 +166,7 @@ export function populateAnnotationLayer(
   const getJunctionsOnly = options.netNodeJunctionsOnly;
   const getConnectionPoint = options.netNodeConnectionPoint;
   const getJunctionCross = options.netNodeJunctionCross;
+  const getNetLabel = options.netLabel;
 
   const cellTypeMap = new Map(annotations.cellTypes.map((ct) => [ct.id, ct]));
 
@@ -210,7 +214,7 @@ export function populateAnnotationLayer(
           buildNetAnnotation(
         net, getNetWidth, getNetColor, getNetNodeMatchesWidth,
         getNetOverrideColor, getLayerColor, getNodeRadiusMult, getJunctionsOnly,
-        getConnectionPoint, getJunctionCross
+        getConnectionPoint, getJunctionCross, getNetLabel
       )
     );
   }
