@@ -1,8 +1,8 @@
 # План избирательной интеграции contrib-кода MMO-CHIP-A (Gate 0)
 
 - **Дата:** 2026-12-22
-- **Статус:** Gate 0 утверждён с уточнениями; Gate 0.1 и Gate 1 завершены. Gate 2 разрешён и выполняется по пакетам; G2.1 (F002) и G2.2 (F016/F024) завершены; G2.4–G2.6 требуют отдельного технического согласования до реализации.
-- **Текущий этап:** Gate 0.1 завершён; Gate 1 завершён (F030, F033, F018, F051). Gate 2 выполняется: G2.1 (F002) и G2.2 (F016, F024) завершены. Gate 3–5 остаются в roadmap и не разрешены к реализации.
+- **Статус:** Gate 0 утверждён с уточнениями; Gate 0.1 и Gate 1 завершены. Gate 2 разрешён и выполняется по пакетам; G2.1 (F002), G2.2 (F016/F024) и G2.3 (F045/F058) завершены; G2.4–G2.6 требуют отдельного технического согласования до реализации.
+- **Текущий этап:** Gate 0.1 завершён; Gate 1 завершён (F030, F033, F018, F051). Gate 2 выполняется: G2.1 (F002), G2.2 (F016, F024) и G2.3 (F045, F058) завершены. Gate 3–5 остаются в roadmap и не разрешены к реализации.
 - **Ветка:** `integration/analog-re-wip` (отведена от базовой ревизии, коммитов сверх базы нет)
 - **Базовый HEAD:** `9e4b07613a2e5278dc0e942b197a0cf33937f02c`
 - **Версия проекта:** `2.0.0`
@@ -211,7 +211,7 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 | F042 | Overlay transform/crop + tile retry/backoff | ADAPT | Отложено: бэклог; высокий риск регрессии multi-layer preview | Deferred | — | — | Не переносить |
 | F043 | Image Paint Dialog | ADAPT | Отложено: бэклог; зависит от Stitch/UI-контейнера | Deferred | — | — | Не переносить |
 | F044 | Photo Stitch Editor + StitchPage | DEFER | Частично PASS только для исследования: код зависит от F015, тестов нет | Pending | — | — | Gate 5 — только research/design; код и маршруты не переносить |
-| F045 | Общие numeric/tooltip-виджеты | ADOPT | PASS: автономные компоненты, встраиваются в текущие CSS-токены | Pending | — | unit парсинга/commit/step/wheel/ARIA; ручной smoke в подключённых полях | Без визуального редизайна; подключать выборочно |
+| F045 | Общие numeric/tooltip-виджеты | ADOPT | PASS: автономные компоненты, встраиваются в текущие CSS-токены; `AppTooltip` исключён как глобальная визуальная замена | Done | коммит G2.3 в текущей ветке | `numericInputs.test.ts` (парсинг `.`/`,`, неполные черновики, clamp), `numericWheel.test.ts` (шаг, границы, округление 1e-6); frontend 77 файлов/632 теста, backend 201 pass/1 skip, build и fixture round-trip зелёные | Без визуального редизайна; `useNumericWheelStepping` подключён глобально, `NumericInput` — в ширине резистора Cell RE |
 | F046 | SettingsPanel: темы, фон, сетка, net labels, импорт | ADAPT | Отложено: зависит от F009–F013, F031, F032 | Deferred | — | — | Не переносить панель целиком |
 | F047 | OutlineTree: поиск, группы, RE-слои, удаление | ADAPT | Отложено: бэклог; монолитный компонент, зависит от многих фич | Deferred | — | — | Не переносить |
 | F048 | DieToolbar: RE-инструменты, TRACE, grid, note | ADAPT | Отложено: бэклог; пересекается с текущими GDS/ERC/N2N | Deferred | — | — | Не переносить целиком |
@@ -224,7 +224,7 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 | F055 | LoginPage: редизайн и русские строки | REJECT | Отклонено: редизайн и русификация не входят в задачу | Rejected | — | — | Не переносить |
 | F056 | NewYearEgg | REJECT | Отклонено: не относится к продукту | Rejected | — | — | Не переносить |
 | F057 | Performance mode и оптимизации рендера/жестов | ADOPT | PASS: `TiledRenderer`/`TiledCanvas`/`useCanvasGestures` совместимы; pref добавляется выборочно | Pending | — | unit rAF-коалесценции/resize cleanup; smoke drag/wheel; замер FPS/памяти | Без тем и шрифтов; DPR=1 только в performance mode |
-| F058 | Малые UX-исправления (группа) | ADOPT | Частично PASS: только фиксы без F015/F031/F032-зависимостей и без изменения viewport по умолчанию | Pending | — | выборочные unit/UI-smoke для принятых фиксов; регрессия текущих страниц | `hasBaseImage`, темы, токены F031 и fit-to-screen требуют отдельного решения |
+| F058 | Малые UX-исправления (группа) | ADOPT | Частично PASS: перенесены `SubBar` flex-wrap и `ShortcutsPanel` Esc/LVS; `hasBaseImage`, темы, токены, fit-to-screen и крупный рефакторинг `AnalogNetlistPage` не переносились | Done | коммит G2.3 в текущей ветке | frontend 77 файлов/632 теста, backend 201 pass/1 skip, build и fixture round-trip зелёные; viewport и формат данных не менялись | `hasBaseImage`, темы, токены F031 и fit-to-screen требуют отдельного решения |
 | F059 | Локализация и проблемы кодировки | REJECT | Отклонено: сквозная русификация/редизайн не входят в задачу | Rejected | — | — | Кодировку чинить только в переносимых фрагментах |
 | F060 | Дневники `memory/*.md` в дереве | REJECT | Отклонено: мета-файлы не относятся к продукту | Rejected | — | — | Не переносить |
 | F061 | Расхождение версии `0.1.0` и прочий шум | REJECT | Отклонено: версия проекта остаётся `2.0.0` | Rejected | — | — | Не переносить |
@@ -318,13 +318,12 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 - **Проверка:** тесты G2.2/F024 — 32/32 pass; backend 201 pass/1 skip; frontend 622 теста; build и fixture round-trip зелёные. `managedProjectDir`, `projects/dies`, Image Library, `updateUser`, миграции и image-only fallback не переносились.
 - **Ограничения:** существующий layout и формат проекта сохранены; старые проекты открываются как раньше.
 
-#### Пакет 2.4 — F045: numeric/tooltip-виджеты
+#### Пакет 2.4 — F045: numeric/tooltip-виджеты (Completed)
 
-- **Файлы:** новые `frontend/src/components/NumberField.tsx`, `NumericInput.tsx`, `AppTooltip.tsx`, `frontend/src/lib/numericWheel.ts`; тесты на парсинг/commit/шаг/ARIA; подключение выборочно в поля, которые уже затрагиваются пакетами Gate 2/3, и в `CellRERightPanel.tsx` (ширина резистора), без массового редизайна.
-- **Метод:** перенести компоненты, заменив стили/классы на текущие CAD-токены; не тянуть темы и шрифты F031. `NumberField` — commit по blur/Enter, локальное строковое состояние, `min/max/step/precision`; `numericWheel` — отключать прокрутку страницы при активном поле, учитывать десятичный разделитель; `AppTooltip` — портал и задержка, доступность с клавиатуры.
-- **Тесты:** unit парсинга, commit/cancel, шага колеса, границ, ARIA; ручной smoke фокуса/колеса на canvas-страницах.
-- **Критерии приёмки:** существующие поля не меняют значения скачком; визуально вписываются в компактный UI; сборка зелёная.
-- **Риски:** конфликт wheel с прокруткой/zoom canvas, локализованные числа. Митигация: тесты и явное поведение по фокусу.
+- **Файлы:** новые `frontend/src/components/NumberField.tsx`, `NumericInput.tsx`, `frontend/src/lib/numericWheel.ts`; тесты `frontend/src/components/numericInputs.test.ts`, `frontend/src/lib/numericWheel.test.ts`; подключены `NumericInput` в `CellRERightPanel.tsx` (ширина резистора) и `useNumericWheelStepping` в `App.tsx`. `AppTooltip` не переносился: глобальная замена native `title` меняет визуальный стиль всего приложения и отклонена рамками «no contributor visual style».
+- **Реализация:** `NumberField` — строковый draft, `parseNumberFieldDraft`/`isNumberFieldDraft`, commit по blur/Enter, Escape-возврат, ArrowUp/Down с `step`, clamp `min/max`, `commitOnChange`/`onEditStart`; `NumericInput` — draft с `.` и `,`, `parseNumericInputDraft`/`isNumericInputDraft`/`clampNumericValue`, commit по blur/Enter, Escape, стрелки, `min/max/step`, `inputMode="decimal"`; `numericWheel` — `nextWheelValue` с clamp и округлением 1e-6, глобальный capture-listener для `type=number`, `inputMode=decimal|numeric` и `data-wheel-step`, защита от модификаторов, `data-wheel-commit="blur"`. В резисторе Cell RE сохранены прежние визуальные стили и семантика округления µm→px.
+- **Проверка:** targeted 10/10; frontend 77 файлов/632 теста; backend 202 теста (201 pass, 1 skip — vips CLI); `npm run build` (tsc + vite) чисто; fixture round-trip/ZIP export-import зелёные. Файлы extraction/netlist/ERC/N2N/GDSII не изменялись; электрическая модель не затронута.
+- **Ограничения:** `AppTooltip` исключён; wheel-шаг действует только на числовые поля и не перехватывает canvas-zoom; формат данных и `umPerPx` не менялись.
 
 #### Пакет 2.5 — F038: draft readout, ruler colors, draft UX
 
@@ -380,14 +379,11 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 - **Критерии приёмки:** заметки работают без миграции данных; старые комментарии отображаются как раньше; схема и backend не изменены.
 - **Риски:** коллизии префикса с пользовательским текстом, объём точек в annotations/WS. Митигация: строгий парсер, лимиты, тесты.
 
-#### Пакет 2.11 — F058: выборочные малые UX-исправления
+#### Пакет 2.11 — F058: выборочные малые UX-исправления (Completed в составе G2.3)
 
-- **Файлы (кандидаты, каждый проходит проверку совместимости):** `frontend/src/components/shell/SubBar.tsx` (flex-wrap), `frontend/src/routes/CodePage.tsx` (ширина поиска), `frontend/src/components/dieViewer/ShortcutsPanel.tsx` (Esc), `frontend/src/routes/AnalogNetlistPage.tsx` (`RIGHT_VIEW_KEY` v2 и default schematic — только если не ломает текущие GDS/ERC/N2N сценарии), при необходимости мелкие токен-совместимые правки `Dialog`/`TreeRow`/`FolderPicker`/`PanelToggle`.
-- **Что исключается:** `MergeCellsPage.hasBaseImage` (F015 отклонён), `data-theme`/темы (F031), `usePersistedViewport` fit-to-screen (продуктовое изменение, вопрос в разделе 8), массовая замена цветов на токены контрибьютора (F031), всё, что требует F032/F009–F012.
-- **Метод:** перед переносом каждого хунка — статическая сверка с текущими файлами; переносить только независимые изменения, сохраняя текущий UI и локализацию (английский). Каждый хунк с риском регрессии либо покрывается smoke-проверкой, либо исключается.
-- **Тесты:** unit/UI-smoke для принятых мелких правок; регрессия текущих страниц; сборка.
-- **Критерии приёмки:** только совместимые правки; поведение viewport и формат данных не меняются без решения; все текущие страницы работают.
-- **Риски:** конфликт с текущими изменениями страниц. Митигация: хунк-за-хуком, ручная проверка.
+- **Реализация:** `frontend/src/components/shell/SubBar.tsx` получил flex-wrap вместо горизонтального скролла (outer border сохранён, right-группа прижата `marginLeft:auto`); `ShortcutsPanel.tsx` получил строку Esc и метку LVS, при этом сохранены ARIA-атрибуты диалога и `var(--mono, monospace)`. Не переносились: `CodePage.tsx` (hotkey-рефакторинг и класс без текущих CSS), крупный рефакторинг `AnalogNetlistPage.tsx` (`RIGHT_VIEW_KEY`/default schematic/редизайн), `MergeCellsPage.tsx` (`hasBaseImage`, F015 отклонён), темы/токены (F031), `usePersistedViewport` fit-to-screen, массовая замена цветов и всё, что требует F032/F009–F012.
+- **Проверка:** frontend 77 файлов/632 теста; backend 201 pass/1 skip; `npm run build` и fixture round-trip зелёные; поведение viewport и формат данных не менялись.
+- **Ограничения:** `hasBaseImage`, темы, токены F031 и fit-to-screen требуют отдельного решения.
 
 #### Пакет 2.12 — F025: тесты и регрессионная консолидация
 

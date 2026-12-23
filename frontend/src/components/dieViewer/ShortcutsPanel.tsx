@@ -25,6 +25,7 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
     title: "Die Viewer — Tools",
     items: [
       { key: "S", label: "Select" },
+      { key: "Esc", label: "Cancel active work / editor, then Select" },
       { key: "W", label: "Wire (repeat: cycle metal)" },
       { key: "B", label: "Multi-Wire / Bus" },
       { key: "O", label: "Via (repeat: cycle type)" },
@@ -122,7 +123,7 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { key: "H", label: "Toggle hierarchy" },
       { key: "R", label: "Resistor format toggle" },
       { key: "M", label: "Device matching toggle" },
-      { key: "Alt+1–4", label: "View: Code / Graph / Schematic / N2N" },
+      { key: "Alt+1–4", label: "View: Code / Graph / Schematic / LVS" },
     ],
   },
   {

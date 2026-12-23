@@ -16,6 +16,7 @@ import { parseShapeKey, shapeKey, useCellREStore } from "../../state/cellRE";
 import { usePreferences } from "../../state/preferences";
 import { setDeviceOverride, getDeviceRecord, getRegistryVersion } from "../../state/deviceRegistry";
 import { effectiveSheetR } from "../../lib/export/resistorDefaults";
+import { NumericInput } from "../NumericInput";
 import { effectiveCapacitance } from "../../lib/export/capacitorDefaults";
 import {
   rowMatchesEntity,
@@ -520,9 +521,15 @@ export function CellRERightPanel({
               <input type="range" min={1} max={50} step={0.5} value={Math.min(um, 50)}
                 onChange={e => commitWidthUm(parseFloat(e.target.value))}
                 style={{flex:1,height:14,accentColor:'var(--accent)',cursor:'pointer'}} />
-              <input type="number" min={0.5} step={0.5} value={um}
-                onChange={e => { const v = parseFloat(e.target.value); if (!isNaN(v) && v >= 0.5) commitWidthUm(v); }}
-                style={{width:44,background:'var(--bg1)',border:'1px solid var(--border)',color:'var(--ink0)',fontSize:10,padding:'1px 3px',borderRadius:3,textAlign:'center'}} />
+              <NumericInput
+                className=""
+                min={0.5}
+                step={0.5}
+                ariaLabel="Resistor width in micrometres"
+                value={um}
+                onChange={v => { if (v >= 0.5) commitWidthUm(v); }}
+                width={44}
+                style={{background:'var(--bg1)',border:'1px solid var(--border)',color:'var(--ink0)',fontSize:10,padding:'1px 3px',borderRadius:3,textAlign:'center'}} />
               <span style={{fontSize:9.5,color:'var(--ink3)'}}>µm</span>
             </div>
             <div className="m" style={{fontSize:9.5,color:'var(--ink3)',marginTop:1}}>corners: {selectedResistorInfo.corners} | squares: {selectedResistorInfo.squares}</div>

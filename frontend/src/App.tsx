@@ -16,6 +16,7 @@ import { useSession } from "./state/session";
 import { verify, checkAuthStatus } from "./api/auth";
 import { subscribePresence } from "./api/annotationsWebSocket";
 import { McpAccessPrompt } from "./components/McpAccessPrompt";
+import { useNumericWheelStepping } from "./lib/numericWheel";
 
 /**
  * Tab navigation routes for the number hotkeys (1–5).
@@ -171,6 +172,7 @@ function PublicRoute({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
+  useNumericWheelStepping();
   return (
     <>
       <NavigationHotkeys />
