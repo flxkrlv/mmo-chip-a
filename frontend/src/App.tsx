@@ -1,14 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
-import { LibraryPage } from "./routes/LibraryPage";
-import { DieViewerPage } from "./routes/DieViewerPage";
-import { MergeCellsPage } from "./routes/MergeCellsPage";
-import { RECellPage } from "./routes/RECellPage";
-import { CodePage } from "./routes/CodePage";
-import { AnalogNetlistPage } from "./routes/AnalogNetlistPage";
-import { IcPackagePage } from "./routes/IcPackagePage";
-import { SpiceSimulationPage } from "./routes/SpiceSimulationPage";
-import { LoginPage } from "./routes/LoginPage";
 import { eventKey, NAV_HOTKEYS } from "./lib/hotkeys";
 import { shouldIgnoreShortcut } from "./lib/keyboard";
 import { useAuth } from "./state/auth";
@@ -17,6 +8,57 @@ import { verify, checkAuthStatus } from "./api/auth";
 import { subscribePresence } from "./api/annotationsWebSocket";
 import { McpAccessPrompt } from "./components/McpAccessPrompt";
 import { useNumericWheelStepping } from "./lib/numericWheel";
+
+// Route-level code splitting: each page owns its heavy panels/workers and is
+// loaded on first navigation. Named exports are mapped to the default shape
+// React.lazy expects.
+const LibraryPage = lazy(() =>
+  import("./routes/LibraryPage").then((m) => ({ default: m.LibraryPage }))
+);
+const DieViewerPage = lazy(() =>
+  import("./routes/DieViewerPage").then((m) => ({ default: m.DieViewerPage }))
+);
+const MergeCellsPage = lazy(() =>
+  import("./routes/MergeCellsPage").then((m) => ({ default: m.MergeCellsPage }))
+);
+const RECellPage = lazy(() =>
+  import("./routes/RECellPage").then((m) => ({ default: m.RECellPage }))
+);
+const CodePage = lazy(() =>
+  import("./routes/CodePage").then((m) => ({ default: m.CodePage }))
+);
+const AnalogNetlistPage = lazy(() =>
+  import("./routes/AnalogNetlistPage").then((m) => ({ default: m.AnalogNetlistPage }))
+);
+const IcPackagePage = lazy(() =>
+  import("./routes/IcPackagePage").then((m) => ({ default: m.IcPackagePage }))
+);
+const SpiceSimulationPage = lazy(() =>
+  import("./routes/SpiceSimulationPage").then((m) => ({
+    default: m.SpiceSimulationPage
+  }))
+);
+const LoginPage = lazy(() =>
+  import("./routes/LoginPage").then((m) => ({ default: m.LoginPage }))
+);
+
+function RouteFallback() {
+  return (
+    <div
+      style={{
+        height: "100%",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        background: "var(--bg)",
+        color: "var(--ink3)",
+        fontSize: 12
+      }}
+    >
+      Loading…
+    </div>
+  );
+}
 
 /**
  * Tab navigation routes for the number hotkeys (1–5).
@@ -176,7 +218,8 @@ export default function App() {
   return (
     <>
       <NavigationHotkeys />
-      <Routes>
+      <Suspense fallback={<RouteFallback />}>
+        <Routes>
         <Route
           path="/login"
           element={
@@ -257,8 +300,9 @@ export default function App() {
             </AuthGate>
           }
         />
-        <Route path="*" element={<Navigate to="/login" replace />} />
-      </Routes>
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        </Routes>
+      </Suspense>
     </>
   );
 }
