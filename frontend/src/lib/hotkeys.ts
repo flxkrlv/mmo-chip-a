@@ -136,11 +136,12 @@ export const DIE_VIEWER_HOTKEYS: Record<string, DieViewerToolId> = {
 
 // ── Cell RE hotkeys ───────────────────────────────────────────
 
-export type ReToolId = "select" | "pan" | "rect" | "polygon" | "point" | "polyline";
+export type ReToolId = "select" | "pan" | "rect" | "polygon" | "circle" | "point" | "polyline";
 
 export const CELL_RE_HOTKEYS: Record<string, ReToolId> = {
   "r": "rect",
   "p": "polygon",
+  "c": "circle",
   "o": "point",     // o = via/contact point
   "l": "polyline",
 };

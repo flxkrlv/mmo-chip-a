@@ -461,7 +461,7 @@ export function CellRELeftPanel({
   );
 }
 
-const DRAWING_TOOLS: ReToolKind[] = ["rect", "polygon", "point", "polyline"];
+const DRAWING_TOOLS: ReToolKind[] = ["rect", "polygon", "circle", "point", "polyline"];
 
 function LayerRow({ layer }: { layer: LayerType }) {
   const visible = usePreferences(selectReLayerVisible(layer));

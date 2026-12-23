@@ -111,6 +111,7 @@ import {
 import type { CellType } from "shared";
 import { useLayerPolyTool } from "../components/cellRE/useLayerPolyTool";
 import { useLayerPolylineTool } from "../components/cellRE/useLayerPolylineTool";
+import { useLayerCircleTool } from "../components/cellRE/useLayerCircleTool";
 import { parseShapeKey, shapeKey } from "../state/cellRE";
 import { useCellExtraction } from "../api/cellExtraction";
 import { specimenImageUrl, useCellSpecimens } from "../api/cellImaging";
@@ -429,6 +430,13 @@ function RE({ dieId }: { dieId: string }) {
     activeLayer,
     active: activeTool === "polyline",
     umPerPx: annotations?.umPerPx,
+  });
+
+  const circle = useLayerCircleTool({
+    dispatcher,
+    cellType,
+    activeLayer,
+    active: activeTool === "circle",
   });
 
   // ── Cell orientation (right-click) ────────────────────────────────
@@ -1047,6 +1055,11 @@ function RE({ dieId }: { dieId: string }) {
                 onPolylineCommit={polyline.commit}
                 onPolylineCancel={polyline.cancel}
                 polylineWidth={polyline.width}
+                circleCenter={circle.center}
+                onCirclePointerDown={circle.pointerDown}
+                onCirclePointerMove={circle.pointerMove}
+                onCirclePointerUp={circle.pointerUp}
+                onCircleCancel={circle.cancel}
                 umPerPx={annotations?.umPerPx}
                 onEscape={() => setActiveTool("select")}
                 onShapeContextMenu={(target, x, y) => {
@@ -1092,6 +1105,18 @@ function RE({ dieId }: { dieId: string }) {
           umPerPx={annotations?.umPerPx}
           onHoverEntity={setHoveredEntity}
           onSelect={setSelectedShapeIds}
+          onUpdateCircleRadius={(layer, shapeId, radiusPx) => {
+            if (!cellType) return;
+            const current = (cellType.layers?.[layer] ?? []).find(
+              (s) => s.id === shapeId && s.kind === "circle"
+            );
+            if (!current || current.kind !== "circle" || !Number.isFinite(radiusPx) || radiusPx <= 0) return;
+            const action = buildUpsertShapeAction(cellType, layer, {
+              ...current,
+              radius: radiusPx
+            });
+            void dispatcher.dispatch(action);
+          }}
           onUpdateLineWidths={(layer, shapeIds, widthPx) => {
             if (!cellType) return;
             const actions: AnnotationAction[] = [];

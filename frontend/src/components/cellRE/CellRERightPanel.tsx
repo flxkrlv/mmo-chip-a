@@ -17,6 +17,7 @@ import { usePreferences } from "../../state/preferences";
 import { setDeviceOverride, getDeviceRecord, getRegistryVersion } from "../../state/deviceRegistry";
 import { effectiveSheetR } from "../../lib/export/resistorDefaults";
 import { NumericInput } from "../NumericInput";
+import { MIN_CIRCLE_RADIUS_PX } from "../../lib/cellLayers";
 import { effectiveCapacitance } from "../../lib/export/capacitorDefaults";
 import {
   rowMatchesEntity,
@@ -78,6 +79,7 @@ interface Props {
   /** Callback to update width of selected line shapes.
    *  Receives layer, array of shape ids, and new width in pixels. */
   onUpdateLineWidths?: (layer: LayerType, shapeIds: string[], widthPx: number) => void;
+  onUpdateCircleRadius?: (layer: LayerType, shapeId: string, radiusPx: number) => void;
   /** Replace the canvas selection with these shape keys. */
   onSelect: (ids: Set<string>) => void;
   /** Rename the active cell type. Called by the header's double-click
@@ -130,6 +132,7 @@ export function CellRERightPanel({
   onSetNetLabel,
   onSetDiffusionForcedType,
   onUpdateLineWidths,
+  onUpdateCircleRadius,
   onDomainOpen,
 }: Props) {
   const inferred =
@@ -503,6 +506,41 @@ export function CellRERightPanel({
         </Section>
       </div>
   
+      {(() => {
+        if (!cellType || !effectiveSelection || effectiveSelection.size !== 1) return null;
+        const key = effectiveSelection.values().next().value as string;
+        for (const [layer, shapes] of Object.entries(cellType.layers ?? {})) {
+          for (const shape of shapes ?? []) {
+            if (shape.kind === "circle" && key === `${layer}:${shape.id}`) {
+              const r = shape.radius;
+              const umReadout = umPerPx && umPerPx > 0 ? `${(r * umPerPx).toFixed(2)} µm` : "uncalibrated";
+              return (
+                <div style={{borderTop:'1px solid var(--l1)',padding:'6px 10px',fontSize:10,color:'var(--ink2)'}}>
+                  <div className="u" style={{fontSize:9,color:'var(--ink3)',marginBottom:3}}>CIRCLE ({layer})</div>
+                  <div style={{display:'flex',alignItems:'center',gap:6}}>
+                    <span style={{fontSize:9.5,color:'var(--ink3)'}}>R:</span>
+                    <NumericInput
+                      min={MIN_CIRCLE_RADIUS_PX}
+                      step={0.5}
+                      commitOnChange={false}
+                      ariaLabel="Circle radius in pixels"
+                      value={r}
+                      onChange={(v) => {
+                        if (Number.isFinite(v) && v >= MIN_CIRCLE_RADIUS_PX) {
+                          onUpdateCircleRadius?.(layer as LayerType, shape.id, v);
+                        }
+                      }}
+                      width={56}
+                      style={{background:'var(--bg1)',border:'1px solid var(--border)',color:'var(--ink0)',fontSize:10,padding:'1px 3px',borderRadius:3,textAlign:'center'}} />
+                    <span style={{fontSize:9.5,color:'var(--ink3)'}}>px · {umReadout}</span>
+                  </div>
+                </div>
+              );
+            }
+          }
+        }
+        return null;
+      })()}
       {selectedResistorInfo && (() => {
         const px = selectedResistorInfo.width;
         const um = umPerPx ? Math.round(px * umPerPx) : px;

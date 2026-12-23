@@ -101,6 +101,14 @@ export const Ic = {
       <rect x="2.6" y="11" width="2.4" height="2.4" fill="currentColor" stroke="none" />
     </>
   ),
+  cellCircle: Icon(
+    <>
+      <circle cx="8" cy="8" r="5" />
+      <circle cx="8" cy="8" r="1" fill="currentColor" stroke="none" />
+      <path d="M8 8h4.6" />
+      <circle cx="12.6" cy="8" r="1.2" fill="currentColor" stroke="none" />
+    </>
+  ),
   // Infinite guide: a full-bleed dashed line with outward arrow tips.
   gridLine: Icon(
     <>

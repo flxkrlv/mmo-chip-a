@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { LayerShape, LayerType } from "shared";
 
-export type ReToolKind = "select" | "pan" | "rect" | "polygon" | "point" | "polyline";
+export type ReToolKind = "select" | "pan" | "rect" | "polygon" | "circle" | "point" | "polyline";
 
 export interface CellREClipboardItem { layer: LayerType; shape: LayerShape; }
 
@@ -106,14 +106,14 @@ function isClipboardItem(value: unknown): value is CellREClipboardItem {
   if (!shape || typeof shape !== "object") return false;
   const s = shape as Record<string, unknown>;
   if (typeof s.id !== "string") return false;
-  const num = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+  const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
   switch (s.kind) {
     case "rect":
       return num(s.x) && num(s.y) && num(s.width) && num(s.height);
     case "point":
       return num(s.x) && num(s.y) && num(s.size);
     case "circle":
-      return num(s.x) && num(s.y) && num(s.radius);
+      return num(s.x) && num(s.y) && num(s.radius) && s.radius > 0;
     case "line":
       return num(s.x1) && num(s.y1) && num(s.x2) && num(s.y2) && num(s.width);
     case "polygon":
@@ -253,9 +253,10 @@ if (typeof window !== "undefined") {
   });
 }
 
-export const TOOL_LAYERS: Record<"rect" | "polygon" | "point" | "polyline", LayerType[]> = {
+export const TOOL_LAYERS: Record<"rect" | "polygon" | "circle" | "point" | "polyline", LayerType[]> = {
   rect: ["diffusion","polysilicon","metal1","metal2","nwell","pwell","base","emitter","resistor_body","hsr","film","capacitor_bottom","capacitor_top","metal3","metal4","metal5","metal6","npn_id","pnp_id","lpnp_id","vpnp","res_id","cap_id","diode_id","collector","bulk","wire_hitbox"],
   polygon: ["diffusion","polysilicon","metal1","metal2","nwell","pwell","base","emitter","resistor_body","hsr","film","capacitor_bottom","capacitor_top","metal3","metal4","metal5","metal6","npn_id","pnp_id","lpnp_id","vpnp","res_id","cap_id","diode_id","collector","bulk","wire_hitbox"],
+  circle: ["diffusion","polysilicon","metal1","metal2","nwell","pwell","base","emitter","resistor_body","hsr","film","capacitor_bottom","capacitor_top","metal3","metal4","metal5","metal6","npn_id","pnp_id","lpnp_id","vpnp","res_id","cap_id","diode_id","collector","bulk","wire_hitbox"],
   point: ["contact","via1","via2","via3","via4","via5"],
   polyline: ["resistor_body","polysilicon","base","emitter","hsr","film"],
 };

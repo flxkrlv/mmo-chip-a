@@ -102,6 +102,14 @@ describe("resolveDieViewerModHotkey", () => {
   });
 });
 
+describe("Cell RE hotkeys", () => {
+  it("maps c to circle regardless of layout", async () => {
+    const { CELL_RE_HOTKEYS, eventKey } = await import("./hotkeys");
+    expect(CELL_RE_HOTKEYS.c).toBe("circle");
+    expect(eventKey({ key: "с", code: "KeyC" } as KeyboardEvent)).toBe("c");
+  });
+});
+
 describe("shortcut guards", () => {
   it("detects editable fields and selects", () => {
     expect(isTypingTarget(target("INPUT"))).toBe(true);

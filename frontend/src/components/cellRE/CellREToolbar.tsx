@@ -117,6 +117,7 @@ const TOOL_GROUPS: ToolGroup[] = [
     items: [
       { kind: "rect", icon: Ic.cellRect, label: "Draw layer rectangle" },
       { kind: "polygon", icon: Ic.viaPolygon, label: "Draw layer polygon" },
+      { kind: "circle", icon: Ic.cellCircle, label: "Draw layer circle" },
       { kind: "point", icon: Ic.viaPoint, label: "Place via/contact point" },
       { kind: "polyline", icon: Ic.wire, label: "Draw polyline (resistor)" }
     ]
@@ -248,6 +249,22 @@ export function CellREToolbar({
             value={isInList(activeLayer, TOOL_LAYERS.rect) ? activeLayer : TOOL_LAYERS.rect[0]}
             onChange={setActiveLayer}
           />
+        </>
+      )}
+      {activeTool === "circle" && (
+        <>
+          <BigToolDivider />
+          <LayerChips
+            options={TOOL_LAYERS.circle}
+            value={isInList(activeLayer, TOOL_LAYERS.circle) ? activeLayer : TOOL_LAYERS.circle[0]}
+            onChange={setActiveLayer}
+          />
+          <span
+            className="m"
+            style={{ fontSize: 10.5, color: "var(--ink3)", fontStyle: "italic" }}
+          >
+            drag from center or click center then radius
+          </span>
         </>
       )}
       {activeTool === "polygon" && (

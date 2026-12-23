@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { gdsFixture, hierarchy, simple } from "../../../../testdata/gdsii/fixtures";
-import { buildGdsExport, collectGdsGeometry, serializeGdsExport } from "./gdsExport";
+import { approximateGdsCircle, buildGdsExport, collectGdsGeometry, serializeGdsExport } from "./gdsExport";
 import { readGdsLayerMap, resolveGdsLayerMap, withGdsSources } from "./gdsLayerMap";
 import { gdsReal8, writeGds, type GdsLibrary } from "./gdsWriter";
 import { DEFAULT_METAL_STACK } from "../../state/session";
@@ -72,6 +72,64 @@ test("missing calibration, physical size, reference or an overflowing coordinate
   expect(() => buildGdsExport(geometry, { ...options, dbuUm: 1e-10 })).toThrow(/32-bit/);
   const missing = collectGdsGeometry({ ...hierarchy, cellTypes: [] }, DEFAULT_METAL_STACK);
   expect(() => buildGdsExport(missing, options)).toThrow(/Cell definition type is not available/);
+});
+
+test("adaptive circle approximation bounds sagitta and respects vertex limits", () => {
+  const tiny = approximateGdsCircle(0, 0, 1);
+  expect(tiny.segments).toBe(8);
+  expect(tiny.capped).toBe(false);
+  expect(tiny.points).toHaveLength(8);
+
+  const small = approximateGdsCircle(0, 0, 10);
+  expect(small.segments).toBeGreaterThanOrEqual(8);
+  expect(small.segments).toBeLessThan(16);
+  expect(small.points).toHaveLength(small.segments);
+
+  const large = approximateGdsCircle(100, -50, 1000);
+  expect(large.segments).toBeGreaterThan(16);
+  expect(large.capped).toBe(false);
+  const tolerance = Math.max(0.5, 0.001 * 1000);
+  const sagittaBound = 1000 * (1 - Math.cos(Math.PI / large.segments));
+  expect(sagittaBound).toBeLessThanOrEqual(tolerance + 1e-9);
+  for (const p of large.points) {
+    expect(Number.isInteger(p.x)).toBe(true);
+    expect(Number.isInteger(p.y)).toBe(true);
+  }
+
+  const capped = approximateGdsCircle(0, 0, 1000, 16);
+  expect(capped.segments).toBe(16);
+  expect(capped.capped).toBe(true);
+  expect(capped.points).toHaveLength(16);
+
+  expect(() => approximateGdsCircle(0, 0, 0)).toThrow(/Invalid/);
+  expect(() => approximateGdsCircle(NaN, 0, 1)).toThrow(/Invalid/);
+});
+
+test("explicit LayerCircle uses adaptive approximation while via circles stay unchanged", () => {
+  const annotations = {
+    ...simple,
+    analogLayers: {
+      metal1: [{ id: "c", kind: "circle" as const, x: 20, y: 10, radius: 15 }]
+    }
+  };
+  const withVia = {
+    ...annotations,
+    annotations: [{
+      id: "via1", class: "point_via" as const, layer: "VIA12",
+      geometry: { kind: "point" as const, x: 20, y: 10 }
+    }]
+  };
+  const { geometry, options } = gdsFixture(withVia);
+  const output = buildGdsExport(geometry, { ...options, viaRadiusUm: 0.2 });
+  const circleRing = output.library.structures[0].boundaries.find((b) => b.layer === 21)!;
+  const viaRing = output.library.structures[0].boundaries.find((b) => b.layer === 30)!;
+  expect(circleRing.points.length).toBeGreaterThan(16);
+  expect(viaRing.points.length).toBe(16);
+  const minX = Math.min(...circleRing.points.map((p) => p.x));
+  const maxX = Math.max(...circleRing.points.map((p) => p.x));
+  // Radius 15 px = 1500 DBU at 0.1 um/px and 0.001 um DBU.
+  expect(Math.abs(minX - 500)).toBeLessThanOrEqual(1);
+  expect(Math.abs(maxX - 3500)).toBeLessThanOrEqual(1);
 });
 
 test("writer accepts nested SREF and rejects cycles and dangling names", () => {

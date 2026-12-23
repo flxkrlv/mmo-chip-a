@@ -90,3 +90,24 @@ test("parseClipboard rejects anything malformed", () => {
   const good = copied("d", 0);
   assert.deepEqual(parseClipboard(serializeClipboard(good)), good);
 });
+
+test("clipboard round-trips a circle and still accepts old payloads", () => {
+  const withCircle: CellREClipboard = {
+    dieId: "d",
+    cellTypeId: "t1",
+    items: [
+      ...copied("d", 0).items,
+      { layer: "metal1", shape: { id: "circ", kind: "circle", x: -1.5, y: 2.5, radius: 3.25 } }
+    ]
+  };
+  assert.deepEqual(parseClipboard(serializeClipboard(withCircle)), withCircle);
+  const oldPayload = JSON.stringify({ version: 1, ...copied("d", 0) });
+  assert.deepEqual(parseClipboard(oldPayload), copied("d", 0));
+  const badCircle = JSON.stringify({
+    version: 1,
+    dieId: "d",
+    cellTypeId: "t1",
+    items: [{ layer: "metal1", shape: { id: "c", kind: "circle", x: 0, y: 0, radius: 0 } }]
+  });
+  assert.equal(parseClipboard(badCircle), null);
+});

@@ -2,6 +2,7 @@ import type {
   CellType,
   CellLayers,
   ForcedDiffusionType,
+  LayerCircle,
   LayerPolygon,
   LayerPoint,
   LayerRect,
@@ -70,6 +71,42 @@ export function makePoint(p: Point, size = 4, preserveFraction = false): LayerPo
     y: preserveFraction ? p.y : Math.round(p.y),
     size
   };
+}
+
+/**
+ * Numeric floor for a circle radius, in source-cell pixels. This is not a
+ * visibility threshold: it is the smallest radius that stays well above
+ * floating-point noise while still allowing fractional grid steps and
+ * uncalibrated models. GDSII database-unit rounding and degeneracy are handled
+ * at export, where the physical scale is known.
+ */
+export const MIN_CIRCLE_RADIUS_PX = 1e-3;
+
+export function isValidCircle(x: number, y: number, radius: number): boolean {
+  return (
+    Number.isFinite(x) &&
+    Number.isFinite(y) &&
+    Number.isFinite(radius) &&
+    radius >= MIN_CIRCLE_RADIUS_PX
+  );
+}
+
+export function isValidCircleShape(shape: LayerCircle): boolean {
+  return isValidCircle(shape.x, shape.y, shape.radius);
+}
+
+/** Explicit circle constructor. Throws when the boundary input is not finite
+ *  or the radius is below `MIN_CIRCLE_RADIUS_PX`. */
+export function makeCircle(
+  x: number,
+  y: number,
+  radius: number,
+  id: string = uuid()
+): LayerCircle {
+  if (!isValidCircle(x, y, radius)) {
+    throw new RangeError(`Invalid circle: center (${x}, ${y}), radius ${radius}`);
+  }
+  return { id, kind: "circle", x, y, radius };
 }
 
 // ── Hit-test / containment ────────────────────────────────────────────
@@ -329,13 +366,82 @@ export function scaleAbout(anchor: Point, sx: number, sy: number): (p: Point) =>
   });
 }
 
+/**
+ * Explicit scale semantics for a shape. Circles scale uniformly: center moves
+ * about the anchor and radius is multiplied by the scale (`sx === sy > 0`).
+ * Non-uniform or invalid circle scaling is fail-closed (the shape is returned
+ * unchanged). Every other shape maps its points through `scaleAbout`.
+ */
+export function scaleShape(
+  shape: LayerShape,
+  anchor: Point,
+  sx: number,
+  sy: number
+): LayerShape {
+  if (!Number.isFinite(anchor.x) || !Number.isFinite(anchor.y) ||
+      !Number.isFinite(sx) || !Number.isFinite(sy)) {
+    return shape;
+  }
+  if (shape.kind === "circle") {
+    const uniform = sx > 0 && sy > 0 && Math.abs(sx - sy) <= 1e-9 * Math.max(1, Math.abs(sx), Math.abs(sy));
+    if (!uniform) return shape;
+    const x = anchor.x + (shape.x - anchor.x) * sx;
+    const y = anchor.y + (shape.y - anchor.y) * sx;
+    const radius = shape.radius * sx;
+    if (!isValidCircle(x, y, radius)) return shape;
+    return { ...shape, x, y, radius };
+  }
+  return mapShapePoints(shape, scaleAbout(anchor, sx, sy));
+}
+
+/** Structural shape equality used to suppress no-op group edits. */
+export function shapesEqual(a: LayerShape, b: LayerShape): boolean {
+  if (a.kind !== b.kind || a.id !== b.id ||
+      a.label !== b.label || a.forcedType !== b.forcedType || a.customName !== b.customName) {
+    return false;
+  }
+  switch (a.kind) {
+    case "rect": {
+      const r = b as typeof a;
+      return a.x === r.x && a.y === r.y && a.width === r.width && a.height === r.height;
+    }
+    case "point": {
+      const p = b as typeof a;
+      return a.x === p.x && a.y === p.y && a.size === p.size;
+    }
+    case "circle": {
+      const c = b as typeof a;
+      return a.x === c.x && a.y === c.y && a.radius === c.radius;
+    }
+    case "line": {
+      const l = b as typeof a;
+      return a.x1 === l.x1 && a.y1 === l.y1 && a.x2 === l.x2 && a.y2 === l.y2 && a.width === l.width;
+    }
+    case "polygon": {
+      const p = b as typeof a;
+      return a.points.length === p.points.length &&
+        a.points.every((point, i) => point.x === p.points[i].x && point.y === p.points[i].y);
+    }
+  }
+}
+
 // ── Group transforms (a multi-selection edited as one) ────────────────
 
-/** Joint bounds of the shapes' vertices (their `shapeHandles`) — the box a
- *  group rotates and scales by. Null when there are no shapes. */
+/** Joint bounds of the selection — the box a group rotates and scales by.
+ *  Circles contribute their full bounding box (not just the two handles).
+ *  Null when there are no shapes. */
 export function shapesBounds(shapes: Iterable<LayerShape>): Rect | null {
   const pts: Point[] = [];
-  for (const s of shapes) pts.push(...shapeHandles(s));
+  for (const s of shapes) {
+    if (s.kind === "circle") {
+      pts.push(
+        { x: s.x - s.radius, y: s.y - s.radius },
+        { x: s.x + s.radius, y: s.y + s.radius }
+      );
+    } else {
+      pts.push(...shapeHandles(s));
+    }
+  }
   return polygonBounds(pts);
 }
 
@@ -366,6 +472,12 @@ export function cornerScale(
   return { sx, sy };
 }
 
+function assertValidCircleShape(shape: LayerShape): void {
+  if (shape.kind === "circle" && !isValidCircleShape(shape)) {
+    throw new RangeError(`Invalid circle: center (${shape.x}, ${shape.y}), radius ${shape.radius}`);
+  }
+}
+
 /** Replace several existing shapes (matched by layer + id) in one cell-type
  *  upsert — a single undo step for a group edit. Null when none of them
  *  exist. */
@@ -375,6 +487,7 @@ export function buildReplaceShapesAction(
 ): AnnotationAction | null {
   const byLayer = new Map<LayerType, Map<string, LayerShape>>();
   for (const r of replacements) {
+    assertValidCircleShape(r.shape);
     let m = byLayer.get(r.layer);
     if (!m) {
       m = new Map();
@@ -396,6 +509,24 @@ export function buildReplaceShapesAction(
   }
   if (!touched) return null;
   return { kind: "upsertCellType", cellType: { ...cellType, layers }, prevCellType: cellType };
+}
+
+/** Uniformly or explicitly scale a group about `anchor` in one undo step.
+ *  Circles refuse non-uniform/invalid scaling per `scaleShape`; null when no
+ *  shape actually changed. */
+export function buildScaleShapesAction(
+  cellType: CellType,
+  items: ReadonlyArray<{ layer: LayerType; shape: LayerShape }>,
+  anchor: Point,
+  sx: number,
+  sy: number
+): AnnotationAction | null {
+  const replacements: Array<{ layer: LayerType; shape: LayerShape }> = [];
+  for (const i of items) {
+    const shape = scaleShape(i.shape, anchor, sx, sy);
+    if (!shapesEqual(i.shape, shape)) replacements.push({ layer: i.layer, shape });
+  }
+  return buildReplaceShapesAction(cellType, replacements);
 }
 
 /** Quarter-turn a group of shapes about the centre of their joint bounds, in
@@ -421,7 +552,7 @@ export function buildFlipShapesAction(
 }
 
 /** Map a group's vertices through `mapFor(centre of their joint bounds)` as
- *  one replace; null when every vertex stays where it was. */
+ *  one replace; null when every shape is structurally unchanged. */
 function buildGroupMapAction(
   cellType: CellType,
   items: ReadonlyArray<{ layer: LayerType; shape: LayerShape }>,
@@ -433,15 +564,7 @@ function buildGroupMapAction(
   let moved = false;
   const replacements = items.map((i) => {
     const shape = mapShapePoints(i.shape, f);
-    const before = shapeHandles(i.shape);
-    const after = shapeHandles(shape);
-    if (
-      after.some(
-        (p, k) => Math.abs(p.x - before[k].x) > 1e-9 || Math.abs(p.y - before[k].y) > 1e-9
-      )
-    ) {
-      moved = true;
-    }
+    if (!shapesEqual(i.shape, shape)) moved = true;
     return { layer: i.layer, shape };
   });
   return moved ? buildReplaceShapesAction(cellType, replacements) : null;
@@ -450,8 +573,9 @@ function buildGroupMapAction(
 // ── Per-vertex handles ────────────────────────────────────────────────
 
 /** Vertices to render as drag handles for `shape` — corners for rect-likes,
- *  vertices for polygons, the centre for point/circle, both endpoints for
- *  line. Returned in stable order; callers may index into the array. */
+ *  vertices for polygons, the centre for point, centre + radius handle for
+ *  circle, both endpoints for line. Returned in stable order; callers may
+ *  index into the array. */
 export function shapeHandles(shape: LayerShape): Point[] {
   switch (shape.kind) {
     case "rect":
@@ -459,8 +583,12 @@ export function shapeHandles(shape: LayerShape): Point[] {
     case "polygon":
       return shape.points;
     case "point":
-    case "circle":
       return [{ x: shape.x, y: shape.y }];
+    case "circle":
+      return [
+        { x: shape.x, y: shape.y },
+        { x: shape.x + shape.radius, y: shape.y }
+      ];
     case "line":
       return [
         { x: shape.x1, y: shape.y1 },
@@ -501,8 +629,17 @@ export function moveShapeVertex(
         points: shape.points.map((p, i) => (i === vIdx ? { x: newPt.x, y: newPt.y } : p))
       };
     case "point":
-    case "circle":
       return { ...shape, x: newPt.x, y: newPt.y };
+    case "circle": {
+      if (!Number.isFinite(newPt.x) || !Number.isFinite(newPt.y)) return shape;
+      if (vIdx === 0) return { ...shape, x: newPt.x, y: newPt.y };
+      if (vIdx === 1) {
+        const radius = Math.hypot(newPt.x - shape.x, newPt.y - shape.y);
+        if (!isValidCircle(shape.x, shape.y, radius)) return shape;
+        return { ...shape, radius };
+      }
+      return shape;
+    }
     case "line":
       return vIdx === 0
         ? { ...shape, x1: newPt.x, y1: newPt.y }
@@ -553,6 +690,7 @@ export function buildUpsertShapeAction(
   layer: LayerType,
   shape: LayerShape
 ): AnnotationAction {
+  assertValidCircleShape(shape);
   const next: CellType = {
     ...cellType,
     layers: withLayer(cellType.layers, layer, (cur) => {
@@ -797,6 +935,7 @@ export function buildInsertShapesAction(
   layer: LayerType,
   shapes: LayerShape[]
 ): { action: AnnotationAction; insertedIds: string[] } {
+  for (const s of shapes) assertValidCircleShape(s);
   const fresh = shapes.map((s) => ({ ...s, id: uuid() } as LayerShape));
   const next: CellType = {
     ...cellType,

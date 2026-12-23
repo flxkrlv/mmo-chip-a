@@ -159,6 +159,59 @@ export interface GdsExportOptions {
 const positive = (value: number | undefined): value is number =>
   value !== undefined && Number.isFinite(value) && value > 0;
 
+export interface GdsCircleApproximation {
+  points: GdsPoint[];
+  segments: number;
+  capped: boolean;
+}
+
+export const GDS_CIRCLE_MIN_SEGMENTS = 8;
+export const GDS_CIRCLE_RELATIVE_TOLERANCE = 0.001;
+
+/**
+ * Adaptive polygon approximation of an explicit circle in database units.
+ * The sagitta error is bounded by max(0.5 DBU, 0.001 * radius) so very small
+ * radii do not explode the vertex count while large radii remain smooth at the
+ * fabrication grid. Vertices are rounded to integer DBU after sampling.
+ */
+export function approximateGdsCircle(
+  centerX: number,
+  centerY: number,
+  radius: number,
+  maxPoints: number = GDS_MAX_XY_POINTS - 1
+): GdsCircleApproximation {
+  if (!Number.isFinite(centerX) || !Number.isFinite(centerY) ||
+      !Number.isFinite(radius) || radius <= 0) {
+    throw new Error(`Invalid GDSII circle: center (${centerX}, ${centerY}), radius ${radius}`);
+  }
+  if (!Number.isInteger(maxPoints) || maxPoints < 4) {
+    throw new Error(`Invalid GDSII circle vertex cap: ${maxPoints}`);
+  }
+  const tolerance = Math.max(0.5, GDS_CIRCLE_RELATIVE_TOLERANCE * radius);
+  const ratio = 1 - tolerance / radius;
+  let segments: number;
+  if (ratio <= -1) {
+    segments = GDS_CIRCLE_MIN_SEGMENTS;
+  } else if (ratio >= 1) {
+    segments = maxPoints;
+  } else {
+    const step = Math.acos(ratio);
+    segments = step > 0 ? Math.ceil(Math.PI / step) : maxPoints;
+  }
+  segments = Math.max(GDS_CIRCLE_MIN_SEGMENTS, segments);
+  const capped = segments > maxPoints;
+  if (capped) segments = maxPoints;
+  const points: GdsPoint[] = [];
+  for (let i = 0; i < segments; i++) {
+    const theta = (i / segments) * Math.PI * 2;
+    points.push({
+      x: dbu(centerX + radius * Math.cos(theta)),
+      y: dbu(centerY + radius * Math.sin(theta))
+    });
+  }
+  return { points, segments, capped };
+}
+
 function dbu(value: number): number {
   const rounded = Math.sign(value) * Math.round(Math.abs(value));
   if (!isGdsCoordinate(rounded)) throw new Error(`Coordinate or width exceeds signed 32-bit GDSII DBU: ${value}`);
@@ -272,8 +325,18 @@ export function buildGdsExport(geometry: GdsGeometry, options: GdsExportOptions)
   const pxToDbu = options.umPerPx / options.dbuUm;
   const pointToDbu = ({ x, y }: Point): GdsPoint => ({ x: dbu(x * pxToDbu), y: dbu(-y * pxToDbu) });
   const topPoint = ({ x, y }: Point) => pointToDbu({ x: x - options.origin.x, y: y - options.origin.y });
+  const topDbuFloat = ({ x, y }: Point) => ({
+    x: (x - options.origin.x) * pxToDbu,
+    y: -(y - options.origin.y) * pxToDbu
+  });
   let skipped = 0;
-  const buildShapes = (objects: PhysicalObject[], convert: (p: Point) => GdsPoint, scale: number) => {
+  let cappedCircles = 0;
+  const buildShapes = (
+    objects: PhysicalObject[],
+    convert: (p: Point) => GdsPoint,
+    scale: number,
+    toDbuFloat: (p: Point) => { x: number; y: number }
+  ) => {
     const boundaries: GdsBoundary[] = [];
     const paths: GdsPath[] = [];
     for (const object of objects) {
@@ -289,6 +352,7 @@ export function buildGdsExport(geometry: GdsGeometry, options: GdsExportOptions)
         else skipped++;
       } else {
         let shape: LayerShape;
+        const explicitCircle = object.kind === "shape" && object.shape.kind === "circle";
         if (object.kind === "via") {
           if (!positive(options.viaRadiusUm)) throw new Error("Specify a positive physical radius for point vias");
           shape = {
@@ -317,6 +381,19 @@ export function buildGdsExport(geometry: GdsGeometry, options: GdsExportOptions)
           skipped++;
           continue;
         }
+        if (explicitCircle && shape.kind === "circle") {
+          const center = toDbuFloat({ x: shape.x, y: shape.y });
+          const approximation = approximateGdsCircle(
+            center.x,
+            center.y,
+            shape.radius * scale * pxToDbu
+          );
+          if (approximation.capped) cappedCircles++;
+          const ring = cleanBoundary(approximation.points);
+          if (ring) boundaries.push({ layer, datatype, points: ring });
+          else skipped++;
+          continue;
+        }
         const ring = cleanBoundary(shapeToPolygon(shape).map(convert));
         if (ring) boundaries.push({ layer, datatype, points: ring });
         else skipped++;
@@ -326,7 +403,7 @@ export function buildGdsExport(geometry: GdsGeometry, options: GdsExportOptions)
   };
 
   const top: GdsStructure & { references: GdsReference[] } = {
-    name: "TOP", ...buildShapes(geometry.top, topPoint, 1), references: []
+    name: "TOP", ...buildShapes(geometry.top, topPoint, 1, topDbuFloat), references: []
   };
   validateExtent(structureBounds(top));
   const names = new Set([top.name]);
@@ -343,7 +420,15 @@ export function buildGdsExport(geometry: GdsGeometry, options: GdsExportOptions)
     let variant = byScale.get(scale);
     if (!variant) {
       const name = structureName(byScale.size ? `${type.name}_V${byScale.size + 1}` : type.name, names);
-      const structure = { name, ...buildShapes(objects, (p) => pointToDbu({ x: p.x * scale, y: p.y * scale }), scale) };
+      const structure = {
+        name,
+        ...buildShapes(
+          objects,
+          (p) => pointToDbu({ x: p.x * scale, y: p.y * scale }),
+          scale,
+          (p) => ({ x: p.x * scale * pxToDbu, y: -p.y * scale * pxToDbu })
+        )
+      };
       structures.push(structure);
       const bounds = structureBounds(structure);
       validateExtent(bounds);
@@ -370,10 +455,15 @@ export function buildGdsExport(geometry: GdsGeometry, options: GdsExportOptions)
   const boundaries = structures.reduce((sum, s) => sum + s.boundaries.length, 0);
   const paths = structures.reduce((sum, s) => sum + (s.paths?.length ?? 0), 0);
   if (boundaries + paths === 0) throw new Error("No mapped physical geometry remains to export");
+  const warnings = [...geometry.warnings];
+  if (cappedCircles) {
+    warnings.push(`${cappedCircles} circle(s) were capped at the GDSII vertex limit; increase the database unit for finer approximation.`);
+  }
+  if (skipped) warnings.push(`${skipped} degenerate or self-intersecting shapes were omitted.`);
   return {
     library, layers: rows,
     counts: { structures: structures.length, references: top.references.length, boundaries, paths },
-    warnings: skipped ? [...geometry.warnings, `${skipped} degenerate or self-intersecting shapes were omitted.`] : geometry.warnings
+    warnings
   };
 }
 

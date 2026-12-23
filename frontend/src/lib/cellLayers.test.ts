@@ -3,12 +3,25 @@ import type { CellType, LayerShape, LayerType } from "shared";
 import type { AnnotationAction } from "../api/actions";
 import {
   buildFlipShapesAction,
+  buildInsertShapesAction,
   buildReplaceShapesAction,
   buildRotateShapesAction,
+  buildScaleShapesAction,
+  buildUpsertShapeAction,
   cornerScale,
+  isValidCircle,
+  isValidCircleShape,
+  makeCircle,
   mapShapePoints,
+  MIN_CIRCLE_RADIUS_PX,
+  moveShapeVertex,
   scaleAbout,
-  shapesBounds
+  scaleShape,
+  shapeHandleAt,
+  shapeHandles,
+  shapesBounds,
+  shapesEqual,
+  translateShape
 } from "./cellLayers";
 
 interface Assert {
@@ -149,4 +162,102 @@ test("buildReplaceShapesAction swaps listed shapes in one upsert", () => {
   assert.equal(next.layers?.metal1, cellType.layers?.metal1);
   // A shape that isn't there (wrong layer) changes nothing.
   assert.equal(buildReplaceShapesAction(cellType, [{ layer: "metal2", shape: moved }]), null);
+});
+
+const circle = makeCircle(-12.5, 7.25, 4.5, "c1");
+const circleCellType: CellType = {
+  ...cellType,
+  layers: {
+    metal1: [rect, circle],
+    contact: [via],
+    diffusion: [poly]
+  }
+};
+
+test("circle validation accepts fractional and negative centres and rejects bad radii", () => {
+  assert.equal(MIN_CIRCLE_RADIUS_PX, 1e-3);
+  assert.equal(isValidCircle(-12.5, 7.25, MIN_CIRCLE_RADIUS_PX), true);
+  assert.equal(isValidCircle(0, 0, 0), false);
+  assert.equal(isValidCircle(0, 0, MIN_CIRCLE_RADIUS_PX / 2), false);
+  assert.equal(isValidCircle(Infinity, 0, 1), false);
+  assert.equal(isValidCircle(0, NaN, 1), false);
+  assert.equal(isValidCircle(0, 0, -1), false);
+  assert.equal(isValidCircleShape(makeCircle(1, 2, 3)), true);
+  assert.equal(isValidCircleShape({ id: "x", kind: "circle", x: 1, y: 2, radius: 0 }), false);
+  expect(() => makeCircle(0, 0, 0)).toThrow(RangeError);
+  expect(() => makeCircle(NaN, 0, 1)).toThrow(RangeError);
+});
+
+test("circle handles, bounds and vertex edits keep the radius finite and positive", () => {
+  assert.deepEqual(shapeHandles(circle), [
+    { x: -12.5, y: 7.25 },
+    { x: -8, y: 7.25 }
+  ]);
+  assert.equal(shapeHandleAt(circle, { x: -12.5, y: 7.25 }, 1), 0);
+  assert.equal(shapeHandleAt(circle, { x: -8, y: 7.25 }, 1), 1);
+  assert.deepEqual(shapesBounds([circle]), { x: -17, y: 2.75, width: 9, height: 9 });
+  assert.deepEqual(shapesBounds([circle, rect]), { x: -17, y: 2.75, width: 57, height: 27.25 });
+
+  const movedCenter = moveShapeVertex(circle, 0, { x: 5, y: -6 });
+  assert.deepEqual(movedCenter, { ...circle, x: 5, y: -6 });
+  const resized = moveShapeVertex(circle, 1, { x: -12.5, y: 17.25 });
+  assert.equal((resized as typeof circle).radius, 10);
+  assert.equal(moveShapeVertex(circle, 1, circle), circle, "zero radius is a fail-closed no-op");
+  assert.equal(moveShapeVertex(circle, 1, { x: -12.5, y: 7.25 + 1e-4 }), circle);
+  assert.equal(moveShapeVertex(circle, 1, { x: Infinity, y: 0 }), circle);
+});
+
+test("circle transforms scale uniformly and reject non-uniform or invalid scales", () => {
+  assert.deepEqual(translateShape(circle, 3, -2), { ...circle, x: -9.5, y: 5.25 });
+  const scaled = scaleShape(circle, { x: 0, y: 0 }, 2, 2);
+  assert.deepEqual(scaled, { ...circle, x: -25, y: 14.5, radius: 9 });
+  const shifted = scaleShape(circle, { x: -12.5, y: 7.25 }, 0.5, 0.5);
+  assert.deepEqual(shifted, { ...circle, radius: 2.25 });
+  assert.equal(scaleShape(circle, { x: 0, y: 0 }, 2, 3), circle);
+  assert.equal(scaleShape(circle, { x: 0, y: 0 }, -1, -1), circle);
+  assert.equal(scaleShape(circle, { x: 0, y: 0 }, NaN, NaN), circle);
+  assert.equal(scaleShape(circle, { x: Infinity, y: 0 }, 2, 2), circle);
+  // A circle shrunk below the numeric floor is refused unchanged.
+  assert.equal(scaleShape(circle, { x: 0, y: 0 }, 1e-5, 1e-5), circle);
+  // Non-circle shapes keep explicit per-axis scaling.
+  assert.deepEqual(
+    scaleShape(rect, { x: 10, y: 20 }, 2, 0.5),
+    { ...rect, x: 10, y: 20, width: 60, height: 5 }
+  );
+});
+
+test("scale action suppresses unchanged circles and lone-circle rotate/flip", () => {
+  assert.equal(shapesEqual(circle, { ...circle }), true);
+  assert.equal(shapesEqual(circle, { ...circle, radius: 5 }), false);
+  assert.equal(buildScaleShapesAction(cellType, [{ layer: "metal1", shape: circle }], { x: 0, y: 0 }, 2, 3), null);
+  assert.equal(buildRotateShapesAction(cellType, [{ layer: "metal1", shape: circle }], 90), null);
+  assert.equal(buildFlipShapesAction(cellType, [{ layer: "metal1", shape: circle }], "h"), null);
+
+  const scaled = upserted(buildScaleShapesAction(
+    circleCellType,
+    [{ layer: "metal1", shape: rect }, { layer: "metal1", shape: circle }],
+    { x: 0, y: 0 },
+    2,
+    2
+  ));
+  assert.deepEqual(scaled.layers?.metal1?.[0], { ...rect, x: 20, y: 40, width: 60, height: 20 });
+  assert.deepEqual(scaled.layers?.metal1?.[1], { ...circle, x: -25, y: 14.5, radius: 9 });
+
+  // Non-uniform group scaling leaves the circle untouched but still updates the rect.
+  const nonUniform = upserted(buildScaleShapesAction(
+    circleCellType,
+    [{ layer: "metal1", shape: rect }, { layer: "metal1", shape: circle }],
+    { x: 0, y: 0 },
+    2,
+    0.5
+  ));
+  assert.deepEqual(nonUniform.layers?.metal1?.[1], circle);
+  assert.deepEqual(nonUniform.layers?.metal1?.[0], { ...rect, x: 20, y: 10, width: 60, height: 5 });
+});
+
+test("action builders refuse invalid circles", () => {
+  const bad = { id: "bad", kind: "circle", x: 0, y: 0, radius: 0 } as LayerShape;
+  expect(() => buildUpsertShapeAction(cellType, "metal1", bad)).toThrow(RangeError);
+  expect(() => buildReplaceShapesAction(cellType, [{ layer: "metal1", shape: bad }])).toThrow(RangeError);
+  expect(() => buildInsertShapesAction(cellType, "metal1", [bad])).toThrow(RangeError);
 });

@@ -23,14 +23,13 @@ import type { AnnotationAction } from "../../api/actions";
 import { shouldIgnoreShortcut } from "../../lib/keyboard";
 import {
   buildRemoveShapesAction,
-  buildReplaceShapesAction,
+  buildScaleShapesAction,
   buildUpsertShapeAction,
   cornerScale,
   makePoint,
   makeRect,
-  mapShapePoints,
   moveShapeVertex,
-  scaleAbout,
+  scaleShape,
   shapeHandleAt,
   shapeHandles,
   shapeHit,
@@ -155,6 +154,12 @@ interface Props {
   onPolylineCommit: () => void;
   onPolylineCancel: () => void;
   polylineWidth: number;
+  /** In-progress circle centre (handled by `useLayerCircleTool`). */
+  circleCenter: Point | null;
+  onCirclePointerDown: (p: Point) => void;
+  onCirclePointerMove: (p: Point) => void;
+  onCirclePointerUp: (p: Point, moved: boolean) => void;
+  onCircleCancel: () => void;
   /** µm per pixel — for converting polyline width from µm to px. */
   umPerPx?: number;
   /** Esc with no draft cancels the active tool back to select. */
@@ -225,6 +230,7 @@ type DragKind =
   | "vertex"
   | "scale"
   | "rect-draw"
+  | "circle-draw"
   | null;
 
 /** A box grown by `pad` on every side. */
@@ -267,6 +273,11 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     onPolylineCommit,
     onPolylineCancel,
     polylineWidth,
+    circleCenter,
+    onCirclePointerDown,
+    onCirclePointerMove,
+    onCirclePointerUp,
+    onCircleCancel,
     umPerPx,
     onEscape,
     onShapeContextMenu,
@@ -319,8 +330,9 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     /** "move" / "scale" drag: original shapes snapshot keyed by shape-key. */
     movingSnapshot: Map<string, { layer: LayerType; shape: LayerShape }> | null;
     /** "scale" drag: the grabbed corner of the group bounds and the fixed
-     *  opposite one. */
-    scale: { corner: Point; anchor: Point } | null;
+     *  opposite one. `uniformOnly` forces aspect lock when a circle is in
+     *  the selection. */
+    scale: { corner: Point; anchor: Point; uniformOnly?: boolean } | null;
     /** Pointer has actually moved (a tiny wiggle still reads as a click). */
     moved: boolean;
   } | null>(null);
@@ -349,6 +361,11 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     onPolylineCommit: Props["onPolylineCommit"];
     onPolylineCancel: Props["onPolylineCancel"];
     polylineWidth: Props["polylineWidth"];
+    circleCenter: Props["circleCenter"];
+    onCirclePointerDown: Props["onCirclePointerDown"];
+    onCirclePointerMove: Props["onCirclePointerMove"];
+    onCirclePointerUp: Props["onCirclePointerUp"];
+    onCircleCancel: Props["onCircleCancel"];
     umPerPx: Props["umPerPx"];
     onEscape: Props["onEscape"];
     onShapeContextMenu: Props["onShapeContextMenu"];
@@ -376,6 +393,11 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     onPolylineCommit,
     onPolylineCancel,
     polylineWidth,
+    circleCenter,
+    onCirclePointerDown,
+    onCirclePointerMove,
+    onCirclePointerUp,
+    onCircleCancel,
     umPerPx,
     onEscape,
     onShapeContextMenu: undefined as Props["onShapeContextMenu"],
@@ -403,6 +425,11 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     onPolylineCommit,
     onPolylineCancel,
     polylineWidth,
+    circleCenter,
+    onCirclePointerDown,
+    onCirclePointerMove,
+    onCirclePointerUp,
+    onCircleCancel,
     umPerPx,
     onEscape,
     onShapeContextMenu,
@@ -670,6 +697,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
         }
         const cs = rectCorners(box);
         const anchor = cs[(corner + 2) % 4];
+        const uniformOnly = [...snap.values()].some(({ shape }) => shape.kind === "circle");
         dragRef.current = {
           kind: "scale",
           sx: e.clientX,
@@ -680,7 +708,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
           vertex: null,
           duplicateIds: null,
           movingSnapshot: snap,
-          scale: { corner: cs[corner], anchor },
+          scale: { corner: cs[corner], anchor, uniformOnly },
           moved: false
         };
         liveScaleRef.current = { anchor, sx: 1, sy: 1 };
@@ -814,6 +842,28 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
       return;
     }
 
+    if (tool === "circle") {
+      const start = snapCellPoint(world, e.altKey);
+      dragRef.current = {
+        kind: "circle-draw",
+        sx: e.clientX,
+        sy: e.clientY,
+        wx: start.x,
+        wy: start.y,
+        startView: v,
+        vertex: null,
+        duplicateIds: null,
+        movingSnapshot: null,
+        scale: null,
+        moved: false
+      };
+      cursorRef.current = world;
+      snappedCursorRef.current = start;
+      propsRef.current.onCirclePointerDown(start);
+      redraw();
+      return;
+    }
+
     if (tool === "point") {
       // Single click drops a point on pointer-up; track to suppress click on
       // drag (so a tiny accidental wiggle still places).
@@ -934,6 +984,12 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
       return;
     }
 
+    if (d.kind === "circle-draw") {
+      propsRef.current.onCirclePointerMove(snapCellPoint(world, e.altKey));
+      redraw();
+      return;
+    }
+
     if (d.kind === "move") {
       let dx = world.x - d.wx;
       let dy = world.y - d.wy;
@@ -992,7 +1048,10 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
         { x: corner.x + world.x - d.wx, y: corner.y + world.y - d.wy },
         e.altKey
       );
-      liveScaleRef.current = { anchor, ...cornerScale(anchor, corner, target, e.shiftKey) };
+      liveScaleRef.current = {
+        anchor,
+        ...cornerScale(anchor, corner, target, e.shiftKey || d.scale.uniformOnly === true)
+      };
       redraw();
       return;
     }
@@ -1069,6 +1128,12 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
       return;
     }
 
+    if (d.kind === "circle-draw") {
+      propsRef.current.onCirclePointerUp(snappedWorld, d.moved);
+      redraw();
+      return;
+    }
+
     if (d.kind === "move") {
       const live = liveMoveRef.current;
       liveMoveRef.current = null;
@@ -1137,7 +1202,10 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
         return;
       }
       const parsed = parseShapeKey(d.vertex.key);
-      if (parsed) {
+      const current = parsed
+        ? cellType.layers?.[parsed.layer]?.find((s) => s.id === parsed.id)
+        : undefined;
+      if (parsed && current && live.shape !== current) {
         dispatch(buildUpsertShapeAction(cellType, parsed.layer, live.shape));
       }
       redraw();
@@ -1152,12 +1220,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
         redraw();
         return;
       }
-      // One upsert for the whole group; the selection keeps its ids.
-      const f = scaleAbout(live.anchor, live.sx, live.sy);
-      const action = buildReplaceShapesAction(
-        cellType,
-        [...snap.values()].map(({ layer, shape }) => ({ layer, shape: mapShapePoints(shape, f) }))
-      );
+      const action = buildScaleShapesAction(cellType, [...snap.values()], live.anchor, live.sx, live.sy);
       if (action) dispatch(action);
       redraw();
       return;
@@ -1230,6 +1293,16 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
         // tool to select.
         if (liveRectRef.current) {
           liveRectRef.current = null;
+          redraw();
+          return;
+        }
+        if (
+          activeTool === "circle" &&
+          (propsRef.current.circleCenter != null ||
+            (dragRef.current?.kind === "circle-draw" && dragRef.current.moved))
+        ) {
+          dragRef.current = null;
+          propsRef.current.onCircleCancel();
           redraw();
           return;
         }
@@ -1465,7 +1538,6 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     const moving = drag?.kind === "move" ? drag.movingSnapshot : null;
     const duplicating = drag?.kind === "move" ? drag.duplicateIds : null;
     const scaling = drag?.kind === "scale" ? drag.movingSnapshot : null;
-    const scaleMap = liveScale ? scaleAbout(liveScale.anchor, liveScale.sx, liveScale.sy) : null;
     /** A shape as the in-flight drag shows it: mid vertex-edit, moved, or
      *  scaled with its group. */
     const preview = (key: string, s: LayerShape): LayerShape => {
@@ -1473,7 +1545,9 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
       if (moving && moving.has(key) && !duplicating && liveMove) {
         return translateShape(s, liveMove.dx, liveMove.dy);
       }
-      if (scaling && scaling.has(key) && scaleMap) return mapShapePoints(s, scaleMap);
+      if (scaling && scaling.has(key) && liveScale) {
+        return scaleShape(s, liveScale.anchor, liveScale.sx, liveScale.sy);
+      }
       return s;
     };
 
@@ -1792,6 +1866,64 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
       }
     }
 
+    // ── In-progress circle ────────────────────────────────────────────
+    {
+      const snapCenter =
+        activeTool === "circle"
+          ? circleCenter ??
+            (drag?.kind === "circle-draw" ? { x: drag.wx, y: drag.wy } : null)
+          : null;
+      if (snapCenter) {
+        const cur =
+          drag?.kind === "circle-draw" || circleCenter
+            ? snappedCursorRef.current ?? cursorRef.current
+            : null;
+        const r = cur ? Math.hypot(cur.x - snapCenter.x, cur.y - snapCenter.y) : 0;
+        const color = COLOR_LAYER[activeLayer] ?? "#fff";
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.5 / v.zoom;
+        ctx.beginPath();
+        ctx.arc(snapCenter.x, snapCenter.y, Math.max(0, r), 0, Math.PI * 2);
+        if (r > 0) {
+          ctx.fillStyle = color;
+          ctx.globalAlpha = 0.15;
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(snapCenter.x, snapCenter.y, 3 / v.zoom, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        if (cur && r > 0) {
+          ctx.beginPath();
+          ctx.moveTo(snapCenter.x, snapCenter.y);
+          ctx.lineTo(cur.x, cur.y);
+          ctx.setLineDash([5 / v.zoom, 4 / v.zoom]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          const um = propsRef.current.umPerPx;
+          const label = um && Number.isFinite(um) && um > 0
+            ? `${r.toFixed(1)} px · ${(r * um).toFixed(2)} µm`
+            : `${r.toFixed(1)} px`;
+          const sx = (cur.x - v.ox) * v.zoom;
+          const sy = (cur.y - v.oy) * v.zoom;
+          ctx.save();
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.font = "600 11px ui-monospace, SFMono-Regular, Menlo, monospace";
+          ctx.textBaseline = "middle";
+          const w = ctx.measureText(label).width + 10;
+          const lx = Math.min(cw - w - 4, Math.max(4, sx + 12));
+          const ly = Math.min(ch - 14, Math.max(10, sy - 12));
+          ctx.fillStyle = "rgba(0,0,0,0.72)";
+          ctx.fillRect(lx, ly - 8, w, 16);
+          ctx.fillStyle = "#f5e7c8";
+          ctx.fillText(label, lx + 5, ly);
+          ctx.restore();
+        }
+      }
+    }
+
     // ── In-progress polyline ──────────────────────────────────────────
     if (activeTool === "polyline" && polylineDraft.length > 0) {
       // Convert µm to px; fallback to store value if no umPerPx
@@ -2016,7 +2148,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     if (activeTool === "select" && selectedShapeIds.size >= 2 && corner != null) {
       return corner % 2 === 0 ? ("nwse-resize" as const) : ("nesw-resize" as const);
     }
-    if (activeTool === "rect" || activeTool === "polygon" || activeTool === "point" || activeTool === "polyline") {
+    if (activeTool === "rect" || activeTool === "polygon" || activeTool === "circle" || activeTool === "point" || activeTool === "polyline") {
       return "crosshair" as const;
     }
     return "default" as const;
