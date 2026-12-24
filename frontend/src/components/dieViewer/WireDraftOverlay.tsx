@@ -11,8 +11,8 @@ import {
   snapRingRadiusPx
 } from "./snapHalo";
 import type { TerminalSnapTarget, WireSnap } from "./useWireTool";
+import { getWorkspaceTheme, subscribeWorkspaceTheme } from "../../lib/workspaceTheme";
 
-const DRAFT_COLOR = "#7fb2ff";
 const POINT_RADIUS_PX = 4;
 
 /** Preview endpoint of the rubber-band; `onNode` when snapped to an existing
@@ -112,10 +112,11 @@ export function WireDraftOverlay({
 
       const preview = previewStore.get();
 
+      const draftColor = getWorkspaceTheme().canvasDraft;
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
-      ctx.strokeStyle = DRAFT_COLOR;
-      ctx.fillStyle = DRAFT_COLOR;
+      ctx.strokeStyle = draftColor;
+      ctx.fillStyle = draftColor;
 
       // Committed segments (solid).
       ctx.lineWidth = 2;
@@ -183,6 +184,7 @@ export function WireDraftOverlay({
     const unsubVp = viewportStore.subscribe(schedule);
     const unsubPv = previewStore.subscribe(schedule);
     const unsubSnap = startSnapStore.subscribe(schedule);
+    const unsubTheme = subscribeWorkspaceTheme(schedule);
     const ro = new ResizeObserver(schedule);
     ro.observe(canvas);
     return () => {
@@ -190,6 +192,7 @@ export function WireDraftOverlay({
       unsubVp();
       unsubPv();
       unsubSnap();
+      unsubTheme();
       ro.disconnect();
     };
   }, [points, anchored, previewStore, startSnapStore, viewportStore]);

@@ -13,7 +13,7 @@ import { useLiveValue } from "../../lib/liveValue";
 import type { Viewport } from "../../renderer/types";
 import type { FloorplanDraft } from "../../state/floorplan";
 
-const STROKE = "#aaa";
+const STROKE = "var(--canvas-draft)";
 
 export function FloorplanPolyDraft({
   draft,
@@ -77,8 +77,8 @@ export function FloorplanPolyDraft({
           cx={p.x}
           cy={p.y}
           r={i === 0 ? 4.5 : 3}
-          fill="#fff"
-          stroke={i === 0 ? "#4dabf7" : "#888"}
+          fill="var(--selection-handle)"
+          stroke={i === 0 ? "var(--selection-outline)" : "var(--helper-text)"}
           strokeWidth={1.5}
         />
       ))}

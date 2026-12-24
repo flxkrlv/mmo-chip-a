@@ -1,4 +1,5 @@
 import type { DieMetadata, MLTracePolyline, VectorizeParams } from "shared";
+import { getWorkspaceTheme } from "../../lib/workspaceTheme";
 import { rectsIntersect, type Point, type Rect } from "../../lib/geometry";
 import { polylineEntersRect, traceRegionBox, type TraceRegionLike } from "../../components/dieViewer/userNetFilter";
 import { fetchVectorBlocks, fetchVectorLayerBlocks, vectorizeRegion } from "../../api/ml";
@@ -720,7 +721,7 @@ export class VectorizeLayer implements Layer {
         const tw = ctx.measureText(text).width;
         const lx = s.x + r + 2 / zoom;
         const ly = s.y - r - 2 / zoom;
-        ctx.fillStyle = "rgba(16, 18, 24, 0.78)";
+        ctx.fillStyle = getWorkspaceTheme().dataLabelBg;
         ctx.fillRect(lx - padX, ly - fs - padY, tw + padX * 2, fs + padY * 2);
         ctx.fillStyle = "rgba(253, 224, 71, 0.95)";
         ctx.fillText(text, lx, ly);

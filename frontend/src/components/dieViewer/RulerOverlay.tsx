@@ -3,6 +3,7 @@ import { lightenColor } from "../../lib/color";
 import type { LiveValue } from "../../lib/liveValue";
 import type { Viewport } from "../../renderer/types";
 import type { RulerMeasurement } from "shared";
+import { getWorkspaceTheme, subscribeWorkspaceTheme } from "../../lib/workspaceTheme";
 
 const DEFAULT_RULER_COLOR = "#ffd966";
 
@@ -89,7 +90,8 @@ function drawRuler(
   ctx.textBaseline = "middle";
   const textWidth = ctx.measureText(label).width;
   const boxHeight = fontSize + 8;
-  ctx.fillStyle = selected ? "rgba(55,55,55,0.92)" : "rgba(0,0,0,0.75)";
+  const theme = getWorkspaceTheme();
+  ctx.fillStyle = theme.dataLabelBg;
   ctx.fillRect(labelX - textWidth / 2 - 6, labelY - boxHeight / 2, textWidth + 12, boxHeight);
   ctx.fillStyle = stroke;
   ctx.fillText(label, labelX, labelY);
@@ -158,7 +160,7 @@ export function RulerOverlay({
         );
       }
     };
-    const unsubs = [draftStore.subscribe(draw), pendingStore.subscribe(draw), viewportStore.subscribe(draw)];
+    const unsubs = [draftStore.subscribe(draw), pendingStore.subscribe(draw), viewportStore.subscribe(draw), subscribeWorkspaceTheme(draw)];
     draw();
     return () => unsubs.forEach((unsubscribe) => unsubscribe());
   }, [draftStore, pendingStore, viewportStore, rulers, selectedIds, umPerPx, showPx, showUm, showNm, color]);

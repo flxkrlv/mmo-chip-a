@@ -8,6 +8,7 @@ import { loadClipper } from "./lib/extraction";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { installWheelZoomGuard } from "./lib/zoomGuard";
 import { usePreferences } from "./state/preferences";
+import { applyWorkspaceTheme } from "./lib/workspaceTheme";
 import { ToastProvider } from "./components/Toast";
 import { DialogProvider } from "./components/Dialog";
 import "./styles/tokens.css";
@@ -23,13 +24,11 @@ installWheelZoomGuard(window, {
   isAllowed: () => usePreferences.getState().browserWheelZoomEnabled,
 });
 
-// Keep the root theme class in sync with the persisted preference. The
-// prepaint script in index.html already set the initial class before React ran.
-function applySiteTheme(theme: "dark" | "light") {
-  document.documentElement.classList.toggle("dark", theme !== "light");
-}
-applySiteTheme(usePreferences.getState().siteTheme);
-usePreferences.subscribe((s) => s.siteTheme, applySiteTheme);
+// Keep the root theme class and the shared workspace snapshot in sync with
+// the persisted preference. The prepaint script in index.html already set the
+// initial class before React ran.
+applyWorkspaceTheme(usePreferences.getState().siteTheme);
+usePreferences.subscribe((s) => s.siteTheme, applyWorkspaceTheme);
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

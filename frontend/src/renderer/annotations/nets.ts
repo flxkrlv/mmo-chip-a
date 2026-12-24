@@ -6,14 +6,13 @@ import {
   type Rect
 } from "../../lib/geometry";
 import { UNTAGGED_LAYER, type Annotation } from "../layers/AnnotationLayer";
+import { getWorkspaceTheme } from "../../lib/workspaceTheme";
 import {
   NET_NODE_RADIUS_MULT,
   NET_MAX_SCREEN_PX,
   PICK,
-  SELECT_COLOR,
   SELECT_NODE_MULT,
   SELECT_OUTLINE_PX,
-  SELECT_RING,
   SELECT_WIDTH_MULT,
   WIRE_LAYER_COLOR,
   contrastColor,
@@ -602,7 +601,7 @@ export function buildNetAnnotation(
         });
       }
       if ((isSelectPass || isLegacyDraw) && selectedHits.length > 0) {
-        ctx.strokeStyle = SELECT_COLOR;
+        ctx.strokeStyle = getWorkspaceTheme().selectionOutline;
         ctx.lineWidth = worldWidth * SELECT_WIDTH_MULT;
         ctx.beginPath();
         for (const h of selectedHits) {
@@ -706,14 +705,15 @@ export function buildNetAnnotation(
         }
         const selRadius = nodeRadius * SELECT_NODE_MULT;
         if (selNodes.length > 0) {
-          ctx.fillStyle = SELECT_COLOR;
+          const theme = getWorkspaceTheme();
+          ctx.fillStyle = theme.selectionOutline;
           ctx.beginPath();
           for (const n of selNodes) {
             ctx.moveTo(n.x + selRadius, n.y);
             ctx.arc(n.x, n.y, selRadius, 0, Math.PI * 2);
           }
           ctx.fill();
-          ctx.strokeStyle = SELECT_RING;
+          ctx.strokeStyle = theme.selectionHandle;
           ctx.lineWidth = SELECT_OUTLINE_PX / bounds.zoom;
           ctx.beginPath();
           for (const n of selNodes) {

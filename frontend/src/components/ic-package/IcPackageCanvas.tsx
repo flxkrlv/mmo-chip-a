@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import type { DieTransform, IOPin, PackagePin, WireBond } from "shared";
 import type { PackageGeom } from "../../lib/ic-package/footprinter";
 import { transformDiePoint, findNearestPad, findClickedPin } from "../../lib/ic-package/transform";
+import { useWorkspaceTheme } from "../../lib/workspaceTheme";
 
 export interface IcPackageCanvasProps {
   dieImage: HTMLImageElement | null;
@@ -34,7 +35,6 @@ interface Viewport {
   zoom: number;
 }
 
-const BG = "#0c0c08";
 const PAD_R = 5;
 const PIN_HIT_R = 20;
 const PAD_HIT_R = 40;
@@ -48,6 +48,9 @@ export function IcPackageCanvas({
   const containerRef = useRef<HTMLDivElement>(null);
   const vpRef = useRef<Viewport>({ ox: 0, oy: 0, zoom: 1 });
   const dragRef = useRef<{ sx: number; sy: number; sox: number; soy: number } | null>(null);
+  const workspaceTheme = useWorkspaceTheme();
+  const light = workspaceTheme.mode === "light";
+  const canvasBg = workspaceTheme.canvasBackground;
 
   // ── Resize canvas to match container ────────────────────────────
   useEffect(() => {
@@ -255,7 +258,7 @@ export function IcPackageCanvas({
 
       // Clear with identity transform.
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.fillStyle = BG;
+      ctx.fillStyle = canvasBg;
       ctx.fillRect(0, 0, cw, ch);
 
       if (!dieImage) return;
@@ -276,14 +279,14 @@ export function IcPackageCanvas({
 
       // Package outline.
       if (geom) {
-        drawPackageOutline(ctx, geom, pins, packageOrigin, pxPerMm, selectedPinNumber, vp.zoom * dpr);
+        drawPackageOutline(ctx, geom, pins, packageOrigin, pxPerMm, selectedPinNumber, vp.zoom * dpr, light);
       }
 
       // Die pad markers.
-      drawPadMarkers(ctx, pads, imgW, imgH, transform, bondedPadIds, hoveredPadId, vp.zoom * dpr);
+      drawPadMarkers(ctx, pads, imgW, imgH, transform, bondedPadIds, hoveredPadId, vp.zoom * dpr, light);
 
       // Wire bonds.
-      drawBonds(ctx, bonds, pins, pads, imgW, imgH, transform, pxPerMm, packageOrigin, vp.zoom * dpr, bondWireWidthUm);
+      drawBonds(ctx, bonds, pins, pads, imgW, imgH, transform, pxPerMm, packageOrigin, vp.zoom * dpr, bondWireWidthUm, light);
     };
 
     rafId = requestAnimationFrame(draw);
@@ -293,10 +296,10 @@ export function IcPackageCanvas({
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", markDirty);
     };
-  }, [dieImage, imgW, imgH, transform, pxPerMm, packageOrigin, geom, pins, pads, bonds, bondedPadIds, hoveredPadId, selectedPinNumber, bondWireWidthUm]);
+  }, [dieImage, imgW, imgH, transform, pxPerMm, packageOrigin, geom, pins, pads, bonds, bondedPadIds, hoveredPadId, selectedPinNumber, bondWireWidthUm, light, canvasBg]);
 
   return (
-    <div ref={containerRef} style={{ flex: "1 1 auto", position: "relative", minWidth: 0, background: BG }}>
+    <div ref={containerRef} style={{ flex: "1 1 auto", position: "relative", minWidth: 0, background: canvasBg }}>
       <canvas ref={canvasRef} style={{ display: "block" }} />
     </div>
   );

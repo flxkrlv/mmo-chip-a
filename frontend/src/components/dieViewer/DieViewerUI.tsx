@@ -20,8 +20,8 @@ export function MarqueeOverlay({ store }: { store: LiveValue<Rect | null> }) {
         top: rect.y,
         width: rect.width,
         height: rect.height,
-        border: "1px solid rgba(58, 169, 255, 0.95)",
-        background: "rgba(58, 169, 255, 0.12)",
+        border: "1px solid var(--selection-outline)",
+        background: "var(--selection-fill)",
         pointerEvents: "none"
       }}
     />
@@ -300,7 +300,7 @@ export function CenteredStatus({ children }: { children: React.ReactNode }) {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        color: "rgba(255,255,255,0.6)",
+        color: "var(--helper-text)",
         fontSize: 11,
         letterSpacing: 0.4
       }}

@@ -32,8 +32,8 @@ import { gateLabel } from "../extraction/gates";
 
 /** Background fill — matches the CMOS-schematic canvas so symbols sit
  *  flush on either tab without a colour pop. */
-const FILL = "var(--canvas-bg)";
-const STROKE = "var(--ink2)";
+const FILL = "var(--schematic-background)";
+const STROKE = "var(--schematic-symbol)";
 const LINE_W = 1.5;
 /** Output-bubble + input-bubble radius. Small enough to read as a
  *  marker, big enough to land click hit-tests later. */
@@ -455,7 +455,7 @@ function renderConst(value: 0 | 1): RenderedSymbol {
           y={H / 2 + 4}
           fontFamily="var(--mono, ui-monospace)"
           fontSize={11}
-          fill="var(--ink2)"
+          fill="var(--schematic-text)"
         >
           {value}
         </text>
@@ -528,7 +528,7 @@ function renderPlaceholder(gate: GateMatch): RenderedSymbol {
           textAnchor="middle"
           fontFamily="var(--mono, ui-monospace)"
           fontSize={10.5}
-          fill="var(--ink2)"
+          fill="var(--schematic-text)"
         >
           {label}
         </text>

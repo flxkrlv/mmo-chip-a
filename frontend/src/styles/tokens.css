@@ -26,12 +26,51 @@
   --sb-thumb: #b4b1a7;
   --sb-thumb-hover: #8a877f;
 
-  --canvas-bg: #0c0c08;
-  --canvas-text: #ece8de;
-  --canvas-muted: #a6a297;
-  --canvas-amber: #f5d68a;
-  --canvas-wire: #82d6a6;
-  --canvas-sel: #7fb2ff;
+  /* Legacy canvas tokens (kept for UI chrome that sits beside the canvas). */
+  --canvas-bg: var(--canvas-background);
+  --canvas-text: var(--canvas-foreground);
+  --canvas-muted: #6b675f;
+  --canvas-amber: #7e6125;
+  --canvas-wire: #24506e;
+  --canvas-sel: var(--selection-outline);
+
+  /* Workspace / CAD canvas semantic tokens. Engineering data (source
+     micrographs, layer/process colors, user net/annotation colors, physical
+     geometry) never reads these — only editor chrome and schematic chrome do. */
+  --workspace-background: #e9e6df;
+  --canvas-background: #f4f2ec;
+  --canvas-foreground: #1c1c1a;
+  --canvas-surface: #fbfaf7;
+  --grid-minor: rgba(28, 28, 26, 0.055);
+  --grid-major: rgba(28, 28, 26, 0.11);
+  --canvas-axis: rgba(28, 28, 26, 0.28);
+  --canvas-crosshair: #0e7490;
+  --selection-outline: #9a5b00;
+  --selection-fill: rgba(154, 91, 0, 0.12);
+  --selection-handle: #ffffff;
+  --selection-handle-stroke: #9a5b00;
+  --hover-indicator: #1f5fa8;
+  --canvas-guide: #0e7490;
+  --canvas-draft: #1f5fa8;
+  --helper-text: #4d4b46;
+  --helper-chip-bg: rgba(251, 250, 247, 0.88);
+  --helper-chip-border: rgba(28, 28, 26, 0.18);
+  --data-label-bg: rgba(20, 20, 18, 0.78);
+  --data-label-text: #ece8de;
+  --data-label-stroke: rgba(0, 0, 0, 0.7);
+  --snap-ring: #1f5fa8;
+  --snap-ring-fill: rgba(31, 95, 168, 0.18);
+  --snap-virtual: #17805a;
+  --snap-terminal: #a86408;
+  --schematic-background: #f7f5f0;
+  --schematic-grid: rgba(28, 28, 26, 0.07);
+  --schematic-wire: #24506e;
+  --schematic-symbol: #1c1c1a;
+  --schematic-text: #1c1c1a;
+  --schematic-junction: #24506e;
+  --schematic-selection: #1f5fa8;
+  --schematic-port: #6b4a1f;
+  --preview-placeholder: #6b675f;
 
   /* Legacy UI aliases kept so older components follow the active theme. */
   --fg: var(--ink);
@@ -84,4 +123,42 @@
 
   --accentInk: #0c1626;
   --canvas-muted: var(--ink3);
+  --canvas-amber: #f5d68a;
+  --canvas-wire: #82d6a6;
+
+  /* Workspace / CAD canvas semantic tokens — Dark engineering CAD surfaces. */
+  --workspace-background: #0c0c08;
+  --canvas-background: #0c0c08;
+  --canvas-foreground: #ece8de;
+  --canvas-surface: #15140f;
+  --grid-minor: rgba(255, 255, 255, 0.04);
+  --grid-major: rgba(255, 255, 255, 0.08);
+  --canvas-axis: rgba(255, 255, 255, 0.18);
+  --canvas-crosshair: #65dcff;
+  --selection-outline: #f3b351;
+  --selection-fill: rgba(243, 179, 81, 0.22);
+  --selection-handle: #ffffff;
+  --selection-handle-stroke: #f3b351;
+  --hover-indicator: #7fb2ff;
+  --canvas-guide: #67e8f9;
+  --canvas-draft: #7fb2ff;
+  --helper-text: #e6e1d6;
+  --helper-chip-bg: rgba(20, 20, 18, 0.82);
+  --helper-chip-border: rgba(255, 255, 255, 0.16);
+  --data-label-bg: rgba(20, 20, 18, 0.78);
+  --data-label-text: #f5e7c8;
+  --data-label-stroke: rgba(0, 0, 0, 0.7);
+  --snap-ring: #2e97ff;
+  --snap-ring-fill: rgba(46, 151, 255, 0.25);
+  --snap-virtual: #3ddc97;
+  --snap-terminal: #f0a030;
+  --schematic-background: #0c0c08;
+  --schematic-grid: rgba(255, 255, 255, 0.06);
+  --schematic-wire: #82d6a6;
+  --schematic-symbol: #ece8de;
+  --schematic-text: #ece8de;
+  --schematic-junction: #82d6a6;
+  --schematic-selection: #7fb2ff;
+  --schematic-port: #f5d68a;
+  --preview-placeholder: #a6a297;
 }

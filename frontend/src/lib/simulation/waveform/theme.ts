@@ -28,6 +28,21 @@ export const LIGHT_THEME: ThemeConfig = {
   fontSize: 11,
 };
 
+/** Fixed white-background theme used for exported PNGs, independent of the workspace theme. */
+export const EXPORT_THEME: ThemeConfig = {
+  background: '#ffffff',
+  surface: '#ffffff',
+  border: '#cccccc',
+  grid: '#e5e5e5',
+  text: '#1a1a1a',
+  textMuted: '#666666',
+  cursor: '#999999',
+  tooltipBg: '#ffffff',
+  tooltipBorder: '#cccccc',
+  font: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+  fontSize: 11,
+};
+
 export function mergeTheme(base: ThemeConfig, overrides: Partial<ThemeConfig>): ThemeConfig {
   return { ...base, ...overrides };
 }

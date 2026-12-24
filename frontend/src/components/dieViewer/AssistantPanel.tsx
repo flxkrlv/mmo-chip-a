@@ -893,7 +893,7 @@ function ToolUseCard({ toolUse }: { toolUse: AssistantVisionToolUse }) {
       {expanded && (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
           {toolUse.images.map((img, i) => (
-            <div key={i} style={{ border: "1px solid var(--l2)", borderRadius: 4, overflow: "hidden", background: "#1a1a18" }}>
+            <div key={i} style={{ border: "1px solid var(--l2)", borderRadius: 4, overflow: "hidden", background: "var(--canvas-bg)" }}>
               <img
                 src={`data:image/png;base64,${img}`}
                 alt={toolUse.deviceNames[i] ?? "device crop"}

@@ -18,6 +18,7 @@ import { useMemo } from "react";
 import type { AnalogDevice, DeviceGeometry, DeviceKind } from "shared";
 import type { Rect } from "../../lib/geometry";
 import { usePreferences } from "../../state/preferences";
+import { useWorkspaceTheme } from "../../lib/workspaceTheme";
 import { effectiveCapacitance } from "../../lib/export/capacitorDefaults";
 
 const DEVICE_COLORS: Record<DeviceKind, string> = {
@@ -83,6 +84,7 @@ export function AnalogDeviceLayer({
   const visible = useMemo(() => devices.length > 0, [devices]);
   // Specific capacitance per unit area [fF/μm²].
   const capDensity = usePreferences((s) => s.capDensity);
+  const theme = useWorkspaceTheme();
 
   if (!visible) return null;
 
@@ -118,7 +120,7 @@ export function AnalogDeviceLayer({
               points={pts.join(" ")}
               fill={color}
               fillOpacity={isSelected ? 0.35 : 0.15}
-              stroke={isSelected ? "#fff" : color}
+              stroke={isSelected ? theme.selectionOutline : color}
               strokeWidth={isSelected ? 2.5 : 1.2}
               strokeOpacity={0.9}
             />
@@ -128,11 +130,11 @@ export function AnalogDeviceLayer({
                 x={screenC.x}
                 y={screenC.y - 4}
                 textAnchor="middle"
-                fill={isSelected ? "#fff" : color}
+                fill={isSelected ? theme.selectionOutline : color}
                 fontSize={fontSize}
                 fontWeight="bold"
                 style={{
-                  textShadow: "0 1px 2px rgba(0,0,0,0.6)",
+                  textShadow: `0 1px 2px ${theme.dataLabelStroke}`,
                   pointerEvents: "none",
                   fontFamily: "monospace",
                 }}
@@ -146,10 +148,10 @@ export function AnalogDeviceLayer({
                 x={screenC.x}
                 y={screenC.y + fontSize + 2}
                 textAnchor="middle"
-                fill={isSelected ? "#ddd" : "#aaa"}
+                fill={theme.dataLabelText}
                 fontSize={fontSize * 0.8}
                 style={{
-                  textShadow: "0 1px 2px rgba(0,0,0,0.6)",
+                  textShadow: `0 1px 2px ${theme.dataLabelStroke}`,
                   pointerEvents: "none",
                   fontFamily: "monospace",
                 }}
@@ -171,7 +173,7 @@ export function AnalogDeviceLayer({
                   cy={sc.y}
                   r={3}
                   fill={color}
-                  stroke="#fff"
+                  stroke={theme.selectionHandleStroke}
                   strokeWidth={1}
                 />
               );

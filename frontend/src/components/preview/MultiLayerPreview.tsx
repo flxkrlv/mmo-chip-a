@@ -273,8 +273,8 @@ function PreviewPane({
       <div style={{ position: "relative", height: "clamp(72px, 20vh, 185px)", overflow: "hidden", background: "var(--canvas-bg)" }}>
         <canvas aria-label={`${context.label} preview`} ref={canvasRef} style={{ display: "block", width: "100%", height: "100%" }} />
         <span ref={crossRef} hidden aria-hidden="true" style={{ position: "absolute", top: 0, left: 0, pointerEvents: "none" }}>
-          <span style={{ position: "absolute", left: -9, top: -1, width: 19, height: 2, background: "#65dcff", boxShadow: "0 0 2px #000" }} />
-          <span style={{ position: "absolute", left: -1, top: -9, width: 2, height: 19, background: "#65dcff", boxShadow: "0 0 2px #000" }} />
+          <span style={{ position: "absolute", left: -9, top: -1, width: 19, height: 2, background: "var(--canvas-crosshair)", boxShadow: "0 0 2px var(--data-label-stroke)" }} />
+          <span style={{ position: "absolute", left: -1, top: -9, width: 2, height: 19, background: "var(--canvas-crosshair)", boxShadow: "0 0 2px var(--data-label-stroke)" }} />
         </span>
       </div>
     </section>

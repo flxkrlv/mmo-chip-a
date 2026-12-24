@@ -13,26 +13,12 @@ import type { WaveformTrace } from "../../lib/simulation/types";
 import { TransientRenderer } from "../../lib/simulation/waveform/renderer";
 import { InteractionHandler } from "../../lib/simulation/waveform/interaction";
 import { normalizeWaveformTraces } from "../../lib/simulation/waveform/data";
-import { resolveTheme } from "../../lib/simulation/waveform/theme";
+import { EXPORT_THEME, resolveTheme } from "../../lib/simulation/waveform/theme";
 import type { ThemeConfig, CursorState } from "../../lib/simulation/waveform/types";
 import { CursorTooltip } from "../../lib/simulation/waveform/CursorTooltip";
 import { Legend, type LegendSignal } from "../../lib/simulation/waveform/Legend";
 import { useCanvas } from "../../lib/simulation/waveform/use-renderer";
-
-/** White-background theme for export. */
-const EXPORT_THEME: ThemeConfig = {
-  background: "#ffffff",
-  surface: "#ffffff",
-  border: "#cccccc",
-  grid: "#e5e5e5",
-  text: "#1a1a1a",
-  textMuted: "#666666",
-  cursor: "#999999",
-  tooltipBg: "#ffffff",
-  tooltipBorder: "#cccccc",
-  font: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
-  fontSize: 11,
-};
+import { useWorkspaceTheme } from "../../lib/workspaceTheme";
 
 /** Export composite canvas to PNG with white background. */
 function exportToPng(
@@ -153,12 +139,23 @@ function PlotPanel({
 }: PlotPanelProps) {
   const [cursor, setCursor] = useState<CursorState | null>(null);
   const [allSignals, setAllSignals] = useState<LegendSignal[]>([]);
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
 
   const handleResize = useCallback(() => {
     rendererRef.current?.render();
   }, [rendererRef]);
 
   const { refCallback } = useCanvas(handleResize);
+
+  // Theme changes recolor the existing renderer in place so pan/zoom and
+  // signal visibility survive the switch.
+  useEffect(() => {
+    const renderer = rendererRef.current;
+    if (!renderer) return;
+    renderer.setTheme(theme);
+    renderer.render();
+  }, [theme, rendererRef]);
 
   // Create renderer and interaction handler once when canvas mounts
   const canvasRefCallback = useCallback(
@@ -171,7 +168,7 @@ function PlotPanel({
       refCallback(canvas);
 
       if (canvas) {
-        const renderer = new TransientRenderer(canvas, { theme });
+        const renderer = new TransientRenderer(canvas, { theme: themeRef.current });
         rendererRef.current = renderer;
 
         renderer.on("cursorMove", (state) => {
@@ -199,7 +196,7 @@ function PlotPanel({
         interactionRef.current = interaction;
       }
     },
-    [theme, refCallback, rendererRef, interactionRef],
+    [refCallback, rendererRef, interactionRef],
   );
 
   // Update data when traces change
@@ -312,7 +309,13 @@ export const WaveformViewer = forwardRef<WaveformViewerHandle, Props>(function W
   { traces, height = 120 },
   ref,
 ) {
-  const theme: ThemeConfig = resolveTheme("dark");
+  // Display follows the workspace theme; PNG export still swaps in
+  // EXPORT_THEME (white background) and restores afterwards.
+  const workspaceTheme = useWorkspaceTheme();
+  const theme: ThemeConfig = useMemo(
+    () => resolveTheme(workspaceTheme.mode),
+    [workspaceTheme.mode],
+  );
 
   // Separate voltage and current traces
   const { voltageTraces, currentTraces } = useMemo(() => {

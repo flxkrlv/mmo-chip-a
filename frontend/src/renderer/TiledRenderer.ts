@@ -54,7 +54,7 @@ export class TiledRenderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly tileSize: number;
-  private readonly background: string;
+  private background: string;
   private readonly onViewportChange?: (v: Viewport) => void;
 
   private dpr = 1;
@@ -130,6 +130,13 @@ export class TiledRenderer {
     this.cssHeight = rect.height;
     this.canvas.width = Math.max(1, Math.round(rect.width * dpr));
     this.canvas.height = Math.max(1, Math.round(rect.height * dpr));
+    this.requestRender();
+  }
+
+  /** Swap the composite background (theme switch); repaints without dropping viewport. */
+  setBackground(background: string) {
+    if (this.background === background) return;
+    this.background = background;
     this.requestRender();
   }
 

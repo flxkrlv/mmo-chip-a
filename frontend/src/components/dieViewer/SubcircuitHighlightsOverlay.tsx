@@ -3,6 +3,7 @@ import type { AnalogDevice, AssistantFinding } from "shared";
 import type { LiveValue } from "../../lib/liveValue";
 import { useLiveValue } from "../../lib/liveValue";
 import type { Viewport } from "../../renderer/types";
+import { getWorkspaceTheme, subscribeWorkspaceTheme } from "../../lib/workspaceTheme";
 
 const FINDING_COLORS: Record<AssistantFinding["kind"], string> = {
   diode_connected_device: "#9aa7bd",
@@ -101,7 +102,7 @@ export function SubcircuitHighlightsOverlay({ devices, findings, activeFindingId
             const text = `${deviceName} · ${finding.confidenceLevel}${finding.userCorrected ? " · ✓" : ""}`;
             ctx.font = "600 11px monospace";
             const textWidth = ctx.measureText(text).width + 10;
-            ctx.fillStyle = "rgba(8, 12, 24, .88)";
+            ctx.fillStyle = getWorkspaceTheme().dataLabelBg;
             ctx.fillRect(sx, Math.max(0, sy - 20), textWidth, 18);
             ctx.fillStyle = color;
             ctx.textBaseline = "middle";
@@ -116,10 +117,12 @@ export function SubcircuitHighlightsOverlay({ devices, findings, activeFindingId
     const observer = new ResizeObserver(schedule);
     observer.observe(canvas);
     const unsubscribe = viewportStore.subscribe(schedule);
+    const unsubscribeTheme = subscribeWorkspaceTheme(schedule);
     return () => {
       if (raf) cancelAnimationFrame(raf);
       observer.disconnect();
       unsubscribe();
+      unsubscribeTheme();
     };
   }, [devices, findings, activeFindingId, viewportStore]);
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { withAlpha } from "../../lib/color";
+import { getWorkspaceTheme } from "../../lib/workspaceTheme";
 import { normalizeRect, type Rect } from "../../lib/geometry";
 import type { LiveValue } from "../../lib/liveValue";
 import type { Viewport } from "../../renderer/types";
@@ -68,7 +69,7 @@ export function RectDraftOverlay({
       if (handles) {
         // Filled-white grab squares at each corner — same look as the
         // selection handles, so the rect reads as editable.
-        ctx.fillStyle = "#fff";
+        ctx.fillStyle = getWorkspaceTheme().selectionHandle;
         ctx.strokeStyle = color;
         ctx.lineWidth = 1.5;
         const corners: [number, number][] = [

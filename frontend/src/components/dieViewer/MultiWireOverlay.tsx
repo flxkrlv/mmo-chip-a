@@ -6,8 +6,8 @@ import { usePreferences, selectNetWidth } from "../../state/preferences";
 import { useSession } from "../../state/session";
 import { drawSnapHalo, snapRingRadiusPx } from "./snapHalo";
 import { previewEnds, tipOf, type Draft } from "./useMultiWireTool";
+import { getWorkspaceTheme, subscribeWorkspaceTheme } from "../../lib/workspaceTheme";
 
-const COLOR = "#7fb2ff";
 const DOT_PX = 3.5;
 
 /**
@@ -96,6 +96,8 @@ export function MultiWireOverlay({
       }
       if (points.length === 0) return;
 
+      const theme = getWorkspaceTheme();
+      const COLOR = theme.canvasDraft;
       ctx.strokeStyle = COLOR;
       ctx.fillStyle = COLOR;
       ctx.lineCap = "round";
@@ -187,6 +189,7 @@ export function MultiWireOverlay({
     const unsubSnap = snapStore.subscribe(schedule);
     const unsubEndSnap = endSnapStore.subscribe(schedule);
     const unsubShift = shiftStore.subscribe(schedule);
+    const unsubTheme = subscribeWorkspaceTheme(schedule);
     const ro = new ResizeObserver(schedule);
     ro.observe(canvas);
     return () => {
@@ -196,6 +199,7 @@ export function MultiWireOverlay({
       unsubSnap();
       unsubEndSnap();
       unsubShift();
+      unsubTheme();
       ro.disconnect();
     };
   }, [

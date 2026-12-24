@@ -7,12 +7,11 @@ import { enterCellDieFrame } from "../../renderer/annotations/cellFrame";
 import { drawCellLayers } from "../../renderer/annotations/shapes";
 import { dieRegion } from "../../renderer/dieRegion";
 import type { TileBounds, Viewport } from "../../renderer/types";
+import { getWorkspaceTheme, subscribeWorkspaceTheme } from "../../lib/workspaceTheme";
 import type { LibraryCellTool } from "./useLibraryCellTool";
 
 /** Visual handle size in CSS px — matches the other editable overlays. */
 const HANDLE_PX = 10;
-const COLOR = "#7fb2ff";
-
 /**
  * The "Place library cell" template: the chosen type drawn where the draft
  * sits — its layer annotations (and, when asked, its pixels from its own die)
@@ -69,7 +68,8 @@ export function LibraryCellOverlay({
       ctx.rotate((d.rotation * Math.PI) / 180);
       ctx.scale(d.flippedH ? -1 : 1, d.flippedV ? -1 : 1);
       ctx.translate(-w / 2, -h / 2);
-      ctx.fillStyle = "rgba(127,178,255,0.10)";
+      const theme = getWorkspaceTheme();
+      ctx.fillStyle = theme.selectionFill;
       ctx.fillRect(0, 0, w, h);
       ctx.scale(d.k, d.k);
       const zoom = vp.zoom * d.k;
@@ -98,7 +98,7 @@ export function LibraryCellOverlay({
       drawCellLayers(ctx, T.layers, bounds, { outline: true });
       // Orientation mark: the type's own top-left corner.
       const m = Math.min(T.cropRect.width, T.cropRect.height) * 0.18;
-      ctx.fillStyle = COLOR;
+      ctx.fillStyle = theme.hoverIndicator;
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.lineTo(m, 0);
@@ -114,12 +114,12 @@ export function LibraryCellOverlay({
       const sy = (fp.y - vp.originY) * vp.zoom;
       const sw = fp.width * vp.zoom;
       const sh = fp.height * vp.zoom;
-      ctx.strokeStyle = COLOR;
+      ctx.strokeStyle = theme.selectionOutline;
       ctx.lineWidth = 1.5;
       ctx.setLineDash([6, 4]);
       ctx.strokeRect(sx, sy, sw, sh);
       ctx.setLineDash([]);
-      ctx.fillStyle = "#fff";
+      ctx.fillStyle = theme.selectionHandle;
       for (const c of rectCornerPoints({ x: sx, y: sy, width: sw, height: sh })) {
         ctx.beginPath();
         ctx.rect(c.x - HANDLE_PX / 2, c.y - HANDLE_PX / 2, HANDLE_PX, HANDLE_PX);
@@ -130,21 +130,23 @@ export function LibraryCellOverlay({
       ctx.font = "500 11px ui-monospace, SFMono-Regular, Menlo, monospace";
       const tw = ctx.measureText(tag).width + 10;
       const ty = sy - 24 < 0 ? sy + sh + 6 : sy - 24;
-      ctx.fillStyle = "rgba(20,24,32,0.85)";
+      ctx.fillStyle = theme.dataLabelBg;
       ctx.fillRect(sx, ty, tw, 18);
-      ctx.fillStyle = COLOR;
+      ctx.fillStyle = theme.hoverIndicator;
       ctx.fillText(tag, sx + 5, ty + 13);
     }
 
     draw();
     const unsubDraft = draftLive.subscribe(schedule);
     const unsubVp = viewportStore.subscribe(schedule);
+    const unsubTheme = subscribeWorkspaceTheme(schedule);
     const ro = new ResizeObserver(schedule);
     ro.observe(canvas);
     return () => {
       if (raf) cancelAnimationFrame(raf);
       unsubDraft();
       unsubVp();
+      unsubTheme();
       ro.disconnect();
     };
   }, [draftLive, viewportStore, library, showImage, ownerDie, ownerMember]);

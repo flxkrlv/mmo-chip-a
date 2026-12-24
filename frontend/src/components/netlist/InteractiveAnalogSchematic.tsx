@@ -29,6 +29,7 @@ import {
   type SchematicScene,
 } from "netlistdraw";
 import { usePreferences } from "../../state/preferences";
+import { useWorkspaceTheme } from "../../lib/workspaceTheme";
 import { useInteractiveSchematic } from "../../state/interactiveSchematic";
 import { collapseEquivalentDevices, type EquivalentConnection } from "../../lib/schematic/equivalentDevices";
 
@@ -146,6 +147,7 @@ export function InteractiveAnalogSchematic({
 }: Props) {
   const capDensity = usePreferences((s) => s.capDensity);
   const sheetR = usePreferences((s) => s.sheetR);
+  const themeMode = useWorkspaceTheme().mode;
 
   const ports = useMemo(() => regionPins?.map(({ netId, name }) => ({ netId, name }))
     ?? sourcePorts ?? portsFrom(ioNetIds, namedNets),
@@ -336,7 +338,7 @@ export function InteractiveAnalogSchematic({
       scopeKey={layoutScope}
       vdd={vdd}
       gnd={gnd}
-      theme="dark"
+      theme={themeMode}
       engine={engine}
       rails={rails}
       layoutStrategy={layoutStrategy}

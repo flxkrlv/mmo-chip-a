@@ -266,7 +266,7 @@ export async function layoutNetlist(
               key={`cw-${i}`}
               points={w.points.map((p) => `${p.x},${p.y}`).join(" ")}
               fill="none"
-              stroke="var(--ink2)"
+              stroke="var(--schematic-wire)"
               strokeWidth={1.4}
               strokeLinejoin="round"
               strokeLinecap="round"
@@ -1055,9 +1055,9 @@ function renderIoPin(
   //     found, check if this is a real cell input or an annotation
   //     gap." Pin is functional (the boundary works the same as a
   //     cell-input) but the styling tells the user to investigate.
-  let stroke = "var(--ink2)";
-  let fill = "var(--ink2)";
-  let textColor = "var(--ink2)";
+  let stroke = "var(--schematic-port)";
+  let fill = "var(--schematic-port)";
+  let textColor = "var(--schematic-text)";
   let strokeDasharray: string | undefined;
   if (meta.kind === "rail-input") {
     const c = meta.rail === "vcc" ? "#ff4040" : "#4080ff";
@@ -1083,7 +1083,7 @@ function renderIoPin(
         width={w}
         height={h}
         rx={3}
-        fill="var(--canvas-bg)"
+        fill="var(--schematic-background)"
         stroke={stroke}
         strokeWidth={1.4}
         strokeDasharray={strokeDasharray}

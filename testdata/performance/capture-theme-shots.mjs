@@ -12,8 +12,13 @@
 // (testdata/performance/.out/data), drives one fresh headless Edge profile,
 // captures the themed views, and writes screenshots + audit.json. With
 // --functional-theme it also runs the pre-paint / legacy-preference /
-// Settings toggle / persistence / viewer-canvas-invariance checks in a
-// second fresh profile.
+// Settings toggle / reload + browser-restart persistence checks, plus the
+// viewer state-preserving runtime switch: viewport / selection / active tool
+// / (enabled) undo-redo survive a Dark<->Light click without a page reload or
+// canvas remount, chrome tokens change while the engineering-data canvas keeps
+// the same pixels (no inversion / global CSS filters), and the engineering
+// data (project JSON, analog devices, SPICE config, image and tile bytes)
+// fingerprints identically before and after.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -67,6 +72,24 @@ if (distDir.split(path.sep).some((seg) => seg.startsWith(".") && seg.length > 1)
   log("serving dot-directory dist via temp copy", tempServeDir);
 }
 
+// Same constraint for the fixture data: Express res.sendFile refuses paths
+// containing a dot-directory, so /image and /tiles/* would 500 with
+// "Not Found" when DATA_ROOT lives under .out. Junction the data root to a
+// plain temp path; all reads/writes still land in the real fixture tree.
+let dataRootDir = DATA_ROOT;
+let tempDataLink = null;
+if (DATA_ROOT.split(path.sep).some((seg) => seg.startsWith(".") && seg.length > 1)) {
+  tempDataLink = path.join(os.tmpdir(), `mmo-theme-data-${tag}-${Date.now()}`);
+  try {
+    fs.symlinkSync(DATA_ROOT, tempDataLink, "junction");
+    dataRootDir = tempDataLink;
+    log("serving dot-directory data root via temp junction", tempDataLink);
+  } catch (error) {
+    log("data junction failed, falling back to direct data root:", String(error && error.message || error));
+    tempDataLink = null;
+  }
+}
+
 const fixture = JSON.parse(fs.readFileSync(FIXTURES_JSON, "utf8")).fixtures.find(
   (f) => f.slug === "small"
 );
@@ -95,7 +118,7 @@ async function startBackend() {
     ...process.env,
     PORT: String(port),
     JWT_SECRET: "",
-    CHIPTOOL_DATA_ROOT: DATA_ROOT,
+    CHIPTOOL_DATA_ROOT: dataRootDir,
     CHIPTOOL_FRONTEND_DIST: serveDistDir,
     CHIPTOOL_ML_SIDECAR_URL: "http://127.0.0.1:1",
     NODE_ENV: "production"
@@ -422,6 +445,33 @@ async function getAnnotations(base) {
   const res = await fetch(`${base}/api/dies/${encodeURIComponent(dieId)}/annotations`);
   if (!res.ok) throw new Error(`annotations GET ${res.status}`);
   return res.json();
+}
+
+// Engineering-data fingerprint: raw response bytes for every project / die /
+// micrograph endpoint the canvas reads. A theme switch must not alter any of
+// them (geometry, coords, process + user colors, extraction config, pixels).
+async function fetchDataFingerprint(base) {
+  const id = encodeURIComponent(dieId);
+  const targets = {
+    die: `/api/dies/${id}`,
+    annotations: `/api/dies/${id}/annotations`,
+    analogDevices: `/api/dies/${id}/analog-devices`,
+    spiceConfig: `/api/dies/${id}/spice-config`,
+    image: `/api/dies/${id}/image`,
+    tile: `/api/dies/${id}/tiles/2/0/0`
+  };
+  const out = {};
+  for (const [name, url] of Object.entries(targets)) {
+    const res = await fetch(`${base}${url}`);
+    const buf = Buffer.from(await res.arrayBuffer());
+    out[name] = {
+      status: res.status,
+      contentType: res.headers.get("content-type"),
+      bytes: buf.length,
+      sha256: crypto.createHash("sha256").update(buf).digest("hex")
+    };
+  }
+  return out;
 }
 
 // ── Main capture pass ───────────────────────────────────────────────────
@@ -775,8 +825,8 @@ async function setPrefs(page, value) {
 async function functionalChecks(base) {
   const audit = { tag, checks: {}, errors: [], pages: {}, screenshots: [] };
   const profile = path.join(outDir, `profile-func-${Date.now()}`);
-  const browser = await launchBrowser({ profile, width: 1440, height: 900 });
-  const page = new Page(browser, { width: 1440, height: 900 });
+  let browser = await launchBrowser({ profile, width: 1440, height: 900 });
+  let page = new Page(browser, { width: 1440, height: 900 });
   const fail = [];
   const check = (name, ok, detail) => {
     audit.checks[name] = { ok: !!ok, detail };
@@ -927,36 +977,253 @@ async function functionalChecks(base) {
     await page.pressKey("Escape");
     await sleep(120);
 
-    // 2. Viewer runtime switch: canvas pixels identical dark vs light.
+    // 2. Viewer runtime switch: instant theme swap, no reload, no canvas
+    // remount, state preserved, chrome tokens + canvas changed, engineering
+    // data untouched, no CSS filters.
     await page.navigate(`${base}/die/${encodeURIComponent(dieId)}`);
     await waitDieReady(page);
+    const readViewerState = () => page.evaluate(`(() => {
+      const zoomIn = document.querySelector('button[title^="Zoom in"]');
+      const zoomChip = zoomIn ? zoomIn.nextElementSibling : null;
+      const activeTool = document.querySelector('.tool.on');
+      const selectedRow = document.querySelector('.trow.sel');
+      const undo = document.querySelector('button[title^="Undo"]');
+      const redo = document.querySelector('button[title^="Redo"]');
+      const canvas = document.querySelector("section canvas");
+      return {
+        zoomText: zoomChip ? (zoomChip.textContent || "").trim() : null,
+        activeTool: activeTool ? (activeTool.title || "") : null,
+        selectedRow: selectedRow ? (selectedRow.textContent || "").trim().slice(0, 80) : null,
+        undoDisabled: undo ? undo.disabled : null,
+        redoDisabled: redo ? redo.disabled : null,
+        sameCanvasNode: !!canvas && canvas === window.__viewerCanvasRef,
+        marker: window.__themeSwitchMarker || null
+      };
+    })()`);
+    const readRootTokens = () => page.evaluate(`(() => {
+      const cs = getComputedStyle(document.documentElement);
+      return {
+        canvasBackground: cs.getPropertyValue("--canvas-background").trim(),
+        gridMinor: cs.getPropertyValue("--grid-minor").trim(),
+        selectionOutline: cs.getPropertyValue("--selection-outline").trim(),
+        schematicBackground: cs.getPropertyValue("--schematic-background").trim()
+      };
+    })()`);
+    const readCssFilters = () => page.evaluate(`(() => {
+      const nodes = [
+        document.documentElement,
+        document.body,
+        ...document.querySelectorAll("section, section canvas, img")
+      ];
+      return nodes
+        .map((el) => ({
+          tag: el.tagName.toLowerCase(),
+          cls: typeof el.className === "string" ? el.className : "",
+          filter: getComputedStyle(el).filter
+        }))
+        .filter((x) => x.filter && x.filter !== "none");
+    })()`);
+
+    const initialState = await readViewerState();
+    await page.waitFor(`document.querySelectorAll('.trow').length > 0`, {
+      timeoutMs: 15000,
+      label: "outline rows"
+    });
+    // Pick the tool BEFORE selecting the row: switching to a non-select tool
+    // clears selection by design (state/dieViewer.ts setActiveTool).
+    await page.clickByExpression(
+      `[...document.querySelectorAll('.tool')].find((b) => (b.title || '').startsWith('Draw wire'))`
+    );
+    await page.settleFrames(2);
+    await page.clickByExpression(
+      `[...document.querySelectorAll('.trow')].find((r) => (r.textContent || '').includes('VCC'))`
+    );
+    await page.waitFor(`!!document.querySelector('.trow.sel')`, {
+      timeoutMs: 5000,
+      label: "net row selected"
+    });
+    await page.clickByExpression(`document.querySelector('button[title^="Zoom in"]')`);
+    await sleep(60);
+    await page.clickByExpression(`document.querySelector('button[title^="Zoom in"]')`);
+    await page.settleFrames(2);
+    await page.evaluate(`(() => {
+      window.__themeSwitchMarker = "preserved";
+      window.__viewerCanvasRef = document.querySelector("section canvas");
+    })()`);
+
     const rect = await page.boundingRect(`document.querySelector("section canvas")`);
-    const darkHash = await clipHash(page, rect, path.join(outDir, "functional-viewer-dark-clip.png"));
     const darkClass = await page.evaluate(`document.documentElement.className`);
+    const darkTokens = await readRootTokens();
+    const darkFilters = await readCssFilters();
+    const preState = await readViewerState();
+    const loadsBefore = page.loadEvents;
+    const dataBefore = await fetchDataFingerprint(base);
+    const darkHash = await clipHash(page, rect, path.join(outDir, "functional-viewer-dark-clip.png"));
+
     await page.clickByExpression(`[...document.querySelectorAll('button')].find((b) => (b.title || "").startsWith("Project settings"))`);
     await page.waitFor(`!!document.querySelector('[role="dialog"][aria-label="Project Settings"]')`, {
       label: "viewer settings"
     });
-    await page.evaluate(`(() => {
+    const switchTiming = await page.evaluate(`(async () => {
+      const start = performance.now();
       const b = [...document.querySelectorAll('[role="dialog"][aria-label="Project Settings"] button')]
         .find((x) => (x.textContent || "").trim() === "Light");
-      if (b) b.click();
+      if (!b) return { error: "Light button missing" };
+      b.click();
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const end = performance.now();
+      const cs = getComputedStyle(document.documentElement);
+      const stored = JSON.parse(localStorage.getItem("mmo-chip-preferences") || "{}");
+      return {
+        ms: Math.round((end - start) * 100) / 100,
+        cls: document.documentElement.className,
+        storedTheme: stored.state && stored.state.siteTheme,
+        tokens: {
+          canvasBackground: cs.getPropertyValue("--canvas-background").trim(),
+          gridMinor: cs.getPropertyValue("--grid-minor").trim(),
+          selectionOutline: cs.getPropertyValue("--selection-outline").trim(),
+          schematicBackground: cs.getPropertyValue("--schematic-background").trim()
+        }
+      };
     })()`);
-    await page.waitFor(`!document.documentElement.classList.contains("dark")`, {
-      timeoutMs: 5000,
-      label: "viewer light"
-    });
     await page.pressKey("Escape");
-    await page.settleFrames(6);
-    await sleep(400);
-    const lightHash = await clipHash(page, rect, path.join(outDir, "functional-viewer-light-clip.png"));
+    await page.settleFrames(4);
+    await sleep(300);
+
     const lightClass = await page.evaluate(`document.documentElement.className`);
+    const lightTokens = await readRootTokens();
+    const lightFilters = await readCssFilters();
+    const postState = await readViewerState();
+    const loadsAfter = page.loadEvents;
+    const dataAfter = await fetchDataFingerprint(base);
+    const lightHash = await clipHash(page, rect, path.join(outDir, "functional-viewer-light-clip.png"));
+
+    audit.viewerSwitch = {
+      rect,
+      ms: switchTiming.ms,
+      darkClass,
+      lightClass,
+      darkTokens,
+      lightTokens,
+      darkFilters,
+      lightFilters,
+      initialState,
+      preState,
+      postState,
+      loadsBefore,
+      loadsAfter,
+      dataBefore,
+      dataAfter
+    };
+
+    const tokenChanged = Object.keys(darkTokens).every(
+      (k) => darkTokens[k] && lightTokens[k] && darkTokens[k] !== lightTokens[k]
+    );
     check(
-      "viewer_canvas_identical_dark_vs_light",
-      darkHash === lightHash && /\bdark\b/.test(darkClass) && !/\bdark\b/.test(lightClass),
-      { darkHash, lightHash, darkClass, lightClass, rect }
+      "viewer_theme_tokens_change_engineering_canvas_unchanged",
+      tokenChanged &&
+        !!switchTiming.tokens &&
+        switchTiming.tokens.canvasBackground === lightTokens.canvasBackground &&
+        // The main die canvas is engineering data (micrograph + fixed project
+        // colors + geometry): a theme switch must not repaint/invert it.
+        darkHash === lightHash &&
+        /\bdark\b/.test(darkClass) &&
+        !/\bdark\b/.test(lightClass),
+      {
+        darkTokens,
+        lightTokens,
+        darkHash,
+        lightHash,
+        darkClass,
+        lightClass,
+        rect
+      }
+    );
+    check(
+      "viewer_no_global_css_filters",
+      Array.isArray(darkFilters) &&
+        darkFilters.length === 0 &&
+        Array.isArray(lightFilters) &&
+        lightFilters.length === 0,
+      { darkFilters, lightFilters }
+    );
+    const stateFields = ["zoomText", "activeTool", "selectedRow", "undoDisabled", "redoDisabled"];
+    const statePreserved = stateFields.every((k) => preState[k] === postState[k]);
+    const setupLanded =
+      !!preState.zoomText &&
+      preState.zoomText !== initialState.zoomText &&
+      !!preState.activeTool &&
+      /^Draw wire/.test(preState.activeTool) &&
+      preState.activeTool !== initialState.activeTool &&
+      !!preState.selectedRow &&
+      /VCC/.test(preState.selectedRow);
+    check(
+      "viewer_runtime_switch_state_preserved",
+      setupLanded &&
+        statePreserved &&
+        preState.sameCanvasNode === true &&
+        postState.sameCanvasNode === true &&
+        preState.marker === "preserved" &&
+        postState.marker === "preserved" &&
+        loadsAfter === loadsBefore,
+      { initialState, preState, postState, loadsBefore, loadsAfter }
+    );
+    check(
+      "viewer_theme_switch_instant_no_reload",
+      typeof switchTiming.ms === "number" &&
+        switchTiming.ms >= 0 &&
+        switchTiming.ms < 1000 &&
+        switchTiming.storedTheme === "light" &&
+        !/\bdark\b/.test(switchTiming.cls || "") &&
+        loadsAfter === loadsBefore,
+      { ms: switchTiming.ms, cls: switchTiming.cls, storedTheme: switchTiming.storedTheme, loadsBefore, loadsAfter }
+    );
+    const dataAllOk =
+      Object.values(dataBefore).every((e) => e.status === 200) &&
+      Object.values(dataAfter).every((e) => e.status === 200) &&
+      /^image\//.test(dataBefore.image.contentType || "") &&
+      /^image\//.test(dataBefore.tile.contentType || "");
+    check(
+      "viewer_engineering_data_unchanged",
+      dataAllOk &&
+        JSON.stringify(dataBefore) === JSON.stringify(dataAfter) &&
+        dataBefore.image.sha256 === dataAfter.image.sha256 &&
+        dataBefore.tile.sha256 === dataAfter.tile.sha256 &&
+        dataBefore.annotations.sha256 === dataAfter.annotations.sha256,
+      { dataAllOk, dataBefore, dataAfter }
     );
     await auditPage(page, audit, "functional-viewer-light");
+
+    // 3. Real browser restart on the same profile: persisted Light must be
+    // applied before first paint (no Dark flash), with the same stored prefs.
+    await browser.close().catch(() => {});
+    browser = await launchBrowser({ profile, width: 1440, height: 900 });
+    page = new Page(browser, { width: 1440, height: 900 });
+    await page.init();
+    await page.addInitScript(legacySeed);
+    await page.addInitScript(PAINT_PROBE);
+    await page.navigate(`${base}/`);
+    await waitLibrary(page);
+    await page.settleFrames(4);
+    const restartProbe = await page.evaluate(`window.__themeProbe && window.__themeProbe[0]`);
+    const restartState = await page.evaluate(`(() => {
+      const stored = JSON.parse(localStorage.getItem("mmo-chip-preferences") || "{}");
+      return {
+        cls: document.documentElement.className,
+        storedTheme: stored.state && stored.state.siteTheme,
+        bodyBg: getComputedStyle(document.body).backgroundColor
+      };
+    })()`);
+    check(
+      "theme_persists_across_browser_restart_no_dark_flash",
+      !!restartProbe &&
+        !/\bdark\b/.test(restartProbe.cls) &&
+        restartProbe.bodyBg === "rgb(245, 243, 238)" &&
+        !/\bdark\b/.test(restartState.cls) &&
+        restartState.storedTheme === "light" &&
+        restartState.bodyBg === "rgb(245, 243, 238)",
+      { probe: restartProbe, after: restartState }
+    );
   } catch (error) {
     fail.push("functional_exception");
     audit.errors.push(String((error && error.stack) || error));
@@ -1018,5 +1285,12 @@ try {
 } finally {
   await backend.stop();
   if (tempServeDir) fs.rmSync(tempServeDir, { recursive: true, force: true });
+  if (tempDataLink) {
+    try {
+      fs.rmdirSync(tempDataLink);
+    } catch {
+      // junction removal is best-effort; never touch the target tree
+    }
+  }
 }
 process.exit(exitCode);

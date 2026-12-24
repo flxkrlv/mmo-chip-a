@@ -1,4 +1,5 @@
 import { netNodeScreenRadius } from "../../renderer/annotations/dieAnnotations";
+import { getWorkspaceTheme } from "../../lib/workspaceTheme";
 
 /**
  * Shared "snapping to an existing net vertex" indicator (the single-wire look:
@@ -32,8 +33,9 @@ export function drawVirtualVertex(
   ringR: number
 ): void {
   ctx.save();
-  ctx.strokeStyle = VIRTUAL_RING_COLOR;
-  ctx.fillStyle = VIRTUAL_RING_COLOR;
+  const theme = getWorkspaceTheme();
+  ctx.strokeStyle = theme.snapVirtual;
+  ctx.fillStyle = theme.snapVirtual;
   ctx.lineWidth = 2;
   ctx.setLineDash([4, 3]);
   ctx.beginPath();
@@ -57,12 +59,13 @@ export function drawSnapHalo(
   y: number,
   ringR: number
 ): void {
+  const theme = getWorkspaceTheme();
   ctx.beginPath();
   ctx.arc(x, y, ringR, 0, Math.PI * 2);
-  ctx.fillStyle = NODE_RING_FILL;
+  ctx.fillStyle = theme.snapRingFill;
   ctx.fill();
   ctx.lineWidth = 2;
-  ctx.strokeStyle = NODE_RING_COLOR;
+  ctx.strokeStyle = theme.snapRing;
   ctx.beginPath();
   ctx.arc(x, y, ringR, 0, Math.PI * 2);
   ctx.stroke();
@@ -83,12 +86,13 @@ export function drawTerminalHalo(
   y: number,
   ringR: number
 ): void {
+  const theme = getWorkspaceTheme();
   ctx.beginPath();
   ctx.arc(x, y, ringR, 0, Math.PI * 2);
-  ctx.fillStyle = TERMINAL_RING_FILL;
+  ctx.fillStyle = theme.snapRingFill;
   ctx.fill();
   ctx.lineWidth = 2;
-  ctx.strokeStyle = TERMINAL_RING_COLOR;
+  ctx.strokeStyle = theme.snapTerminal;
   ctx.beginPath();
   ctx.arc(x, y, ringR, 0, Math.PI * 2);
   ctx.stroke();
@@ -100,7 +104,7 @@ export function drawTerminalHalo(
   ctx.lineTo(x + p, y);
   ctx.moveTo(x, y - p);
   ctx.lineTo(x, y + p);
-  ctx.strokeStyle = TERMINAL_RING_COLOR;
+  ctx.strokeStyle = theme.snapTerminal;
   ctx.lineWidth = 1.5;
   ctx.stroke();
 }

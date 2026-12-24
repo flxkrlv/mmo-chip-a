@@ -2,8 +2,8 @@ import { useEffect, useRef } from "react";
 import type { Point } from "../../lib/geometry";
 import type { LiveValue } from "../../lib/liveValue";
 import type { Viewport } from "../../renderer/types";
+import { getWorkspaceTheme, subscribeWorkspaceTheme } from "../../lib/workspaceTheme";
 
-const COLOR = "#82d6a6"; // via green (hex so it reads on dark imagery)
 const POINT_RADIUS_PX = 3.5;
 
 /**
@@ -50,10 +50,12 @@ export function PolyDraftOverlay({
         y: (p.y - vp.originY) * vp.zoom
       });
 
+      const theme = getWorkspaceTheme();
+      const COLOR = theme.canvasWire;
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
       ctx.strokeStyle = COLOR;
-      ctx.fillStyle = "rgba(130, 214, 166, 0.12)";
+      ctx.fillStyle = theme.selectionFill;
       ctx.lineWidth = 2;
       ctx.beginPath();
       const s0 = toS(points[0]);
@@ -113,12 +115,14 @@ export function PolyDraftOverlay({
     draw();
     const unsubVp = viewportStore.subscribe(schedule);
     const unsubPv = previewStore.subscribe(schedule);
+    const unsubTheme = subscribeWorkspaceTheme(schedule);
     const ro = new ResizeObserver(schedule);
     ro.observe(canvas);
     return () => {
       if (raf) cancelAnimationFrame(raf);
       unsubVp();
       unsubPv();
+      unsubTheme();
       ro.disconnect();
     };
   }, [points, previewStore, viewportStore]);

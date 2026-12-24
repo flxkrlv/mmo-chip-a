@@ -8,6 +8,7 @@
 import { useMemo } from "react";
 import { parse, type CircuitIR } from "@spice-ts/core";
 import { SchematicView } from "@spice-ts/ui/react";
+import { useWorkspaceTheme } from "../../lib/workspaceTheme";
 
 interface Props {
   /** SPICE netlist as a string */
@@ -17,6 +18,7 @@ interface Props {
 }
 
 export function SpiceSchematicPrototype({ netlist, height = 500 }: Props) {
+  const theme = useWorkspaceTheme().mode;
   const circuit = useMemo<CircuitIR | null>(() => {
     try {
       const ckt = parse(netlist);
@@ -48,7 +50,7 @@ export function SpiceSchematicPrototype({ netlist, height = 500 }: Props) {
     <div style={{ background: "var(--card)", borderRadius: 8, overflow: "hidden" }}>
       <SchematicView
         circuit={circuit}
-        theme="dark"
+        theme={theme}
         height={height}
         onNodeClick={(net) => console.log("net click:", net)}
       />

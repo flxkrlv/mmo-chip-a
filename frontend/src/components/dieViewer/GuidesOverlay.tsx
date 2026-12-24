@@ -6,14 +6,13 @@ import type { Viewport } from "../../renderer/types";
 import { useDieViewerStore } from "../../state/dieViewer";
 import { usePreferences } from "../../state/preferences";
 import { orthoSegEnd } from "./useGuideTool";
+import { getWorkspaceTheme, subscribeWorkspaceTheme } from "../../lib/workspaceTheme";
 
 /** Live geometry while dragging/duplicating selected guides. `hideIds` are
  *  committed guides to skip (the originals being moved; empty when duping). */
 export type GuideDragPreview = { previews: Guide[]; hideIds: string[] };
 
-const GUIDE = "#67e8f9"; // cyan — distinct from wires/cells/vias
-const SEL = "#f3b351"; // selection accent
-const PREVIEW = "rgba(103, 232, 249, 0.7)";
+
 
 /**
  * Renders cell-grid guides (infinite lines / finite segments) plus the live
@@ -83,6 +82,9 @@ export function GuidesOverlay({
         ctx.stroke();
       };
 
+      const theme = getWorkspaceTheme();
+      const GUIDE = theme.canvasGuide;
+      const SEL = theme.selectionOutline;
       const drag = dragStore.get();
       const hideIds = new Set(drag?.hideIds ?? []);
 
@@ -111,7 +113,8 @@ export function GuidesOverlay({
       // ── Live preview ──────────────────────────────────────────────
       const cur = cursorStore.get();
       if (!cur) return;
-      ctx.strokeStyle = PREVIEW;
+      ctx.strokeStyle = GUIDE;
+      ctx.globalAlpha = 0.7;
       ctx.lineWidth = 1.5;
       ctx.setLineDash([6, 4]);
       if (activeTool === "cellGuideLine") {
@@ -133,11 +136,12 @@ export function GuidesOverlay({
         ctx.lineTo(sx(end.x), sy(end.y));
         ctx.stroke();
         ctx.setLineDash([]);
-        ctx.fillStyle = PREVIEW;
+        ctx.fillStyle = GUIDE;
         ctx.beginPath();
         ctx.arc(sx(segStart.x), sy(segStart.y), 3.5, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.globalAlpha = 1;
       ctx.setLineDash([]);
     };
 
@@ -149,6 +153,7 @@ export function GuidesOverlay({
     const unsubVp = viewportStore.subscribe(schedule);
     const unsubCur = cursorStore.subscribe(schedule);
     const unsubDrag = dragStore.subscribe(schedule);
+    const unsubTheme = subscribeWorkspaceTheme(schedule);
     const ro = new ResizeObserver(schedule);
     ro.observe(canvas);
     return () => {
@@ -156,6 +161,7 @@ export function GuidesOverlay({
       unsubVp();
       unsubCur();
       unsubDrag();
+      unsubTheme();
       ro.disconnect();
     };
   }, [

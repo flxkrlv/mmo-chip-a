@@ -147,7 +147,7 @@ export function FloorplanOverlay({
           name: "",
           kind: draft.kind,
           geometry: pts,
-          color: "#aaa",
+          color: "var(--canvas-draft)",
           createdBy: null,
           createdByName: null,
           createdAt: null,
@@ -305,7 +305,7 @@ export function FloorplanOverlay({
                     : ""
                 }
                 fill="none"
-                stroke={isSelected ? "#fff" : color}
+                stroke={isSelected ? "var(--selection-outline)" : color}
                 strokeWidth={isDraft ? sw : sw * 1.3}
                 strokeDasharray={isDraft ? "5 4" : "7 4"}
                 opacity={isDraft ? 0.6 : 1}
@@ -321,7 +321,7 @@ export function FloorplanOverlay({
                   fill={color}
                   fontSize={Math.max(13, 14 * viewport.zoom / 1000)}
                   fontWeight="600"
-                  style={{ pointerEvents: "auto", cursor: "pointer", textShadow: "0 0 4px rgba(0,0,0,0.7)" }}
+                  style={{ pointerEvents: "auto", cursor: "pointer", textShadow: "0 0 4px var(--data-label-stroke)" }}
                   onClick={(e) => !isDraft && clickRegion(region, e)}
                   onDoubleClick={(e) => !isDraft && openPopover(region, e)}
                 >
@@ -340,8 +340,8 @@ export function FloorplanOverlay({
                     cx={(p.x - viewport.originX) * viewport.zoom}
                     cy={(p.y - viewport.originY) * viewport.zoom}
                     r={3}
-                    fill="#fff"
-                    stroke="#888"
+                    fill="var(--selection-handle)"
+                    stroke="var(--helper-text)"
                     strokeWidth={1.5}
                   />
                 ))
@@ -374,7 +374,7 @@ export function FloorplanOverlay({
               width={Math.max(0, cssW)}
               height={Math.max(0, cssH)}
               fill="none"
-              stroke={isSelected ? "#fff" : color}
+              stroke={isSelected ? "var(--selection-outline)" : color}
               strokeWidth={sw}
               strokeDasharray={isDraft ? "5 4" : "7 4"}
               rx={3}
@@ -392,7 +392,7 @@ export function FloorplanOverlay({
                 fill={color}
                 fontSize={Math.max(13, 14 * viewport!.zoom / 1000)}
                 fontWeight="600"
-                style={{ pointerEvents: "auto", cursor: "pointer", textShadow: "0 0 4px rgba(0,0,0,0.8)" }}
+                style={{ pointerEvents: "auto", cursor: "pointer", textShadow: "0 0 4px var(--data-label-stroke)" }}
                 onClick={(e) => clickRegion(region, e)}
                 onDoubleClick={(e) => openPopover(region, e)}
               >
@@ -404,10 +404,10 @@ export function FloorplanOverlay({
               <text
                 x={cssLeft + cssW - 4}
                 y={cssTop + cssH - 4}
-                fill="#aaa"
+                fill="var(--helper-text)"
                 fontSize={11}
                 textAnchor="end"
-                style={{ pointerEvents: "none", textShadow: "0 0 3px rgba(0,0,0,0.8)" }}
+                style={{ pointerEvents: "none", textShadow: "0 0 3px var(--data-label-stroke)" }}
               >
                 {Math.round(cssW)} × {Math.round(cssH)}
               </text>
@@ -466,7 +466,7 @@ export function FloorplanOverlay({
                 r={5}
                 fill={dot.color}
                 fillOpacity={0.8}
-                stroke="#fff"
+                stroke="var(--selection-outline)"
                 strokeWidth={1.5}
               />
               <text
@@ -475,7 +475,7 @@ export function FloorplanOverlay({
                 fill={dot.color}
                 fontSize={Math.max(10, 13 * viewport.zoom / 1000)}
                 fontWeight="600"
-                style={{ textShadow: "0 0 4px rgba(0,0,0,0.9)" }}
+                style={{ textShadow: "0 0 4px var(--data-label-stroke)" }}
               >
                 {dot.label}
               </text>

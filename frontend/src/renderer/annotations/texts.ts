@@ -2,6 +2,7 @@ import type { CellTexts, LayerText, LayerTextFont, LayerType } from "shared";
 import { hasPhysicalScale, isValidLayerText, resolveLayerText, textBounds, textHeightPx } from "../../lib/cellTexts";
 import { COLOR_LAYER } from "./style";
 import type { TileBounds } from "../types";
+import { getWorkspaceTheme } from "../../lib/workspaceTheme";
 
 /** Canvas font families for the four GDSII font numbers. This is a display
  *  approximation only: the stored record carries the font number, never the
@@ -58,7 +59,7 @@ export function drawText(
   if (options.outline !== false) {
     ctx.lineJoin = "round";
     ctx.lineWidth = Math.max(1 / bounds.zoom, h * 0.08);
-    ctx.strokeStyle = "rgba(0,0,0,0.72)";
+    ctx.strokeStyle = getWorkspaceTheme().dataLabelStroke;
     ctx.strokeText(r.text, 0, 0);
   }
   ctx.fillStyle = color;

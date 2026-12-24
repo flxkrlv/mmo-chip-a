@@ -262,7 +262,7 @@ export function SchematicCanvas({
         position: "relative",
         flex: "1 1 auto",
         minHeight: 0,
-        background: "var(--canvas-bg)",
+        background: "var(--schematic-background)",
         overflow: "hidden",
         overscrollBehavior: "none",
       }}
@@ -402,12 +402,12 @@ function CmosDumpButton({
 
 // ── Sub-elements ─────────────────────────────────────────────────
 
-const WIRE_COLOR = "#cfd6e0";
+const WIRE_COLOR = "var(--schematic-wire)";
 const WIRE_W = 1.4;
 /** Single accent colour for hover highlight (steel-blue — matches the
  *  image canvas's hover halo). Selection isn't a schematic concept any
  *  more, so one shade is enough. */
-const HL_COLOR = "#7fb2ff";
+const HL_COLOR = "var(--hover-indicator)";
 /** Width of the invisible hit overlay sitting under each wire — makes
  *  the thin wires easy to pick without changing visuals. */
 const WIRE_HIT_W = 12;
@@ -527,7 +527,7 @@ function Symbol({
             dy={4}
             fontFamily="var(--mono, ui-monospace)"
             fontSize={11}
-            fill={hlStroke(highlight, "var(--ink2)")}
+            fill={hlStroke(highlight, "var(--schematic-text)")}
             fontWeight={highlight ? 700 : "normal"}
             pointerEvents="none"
           >
@@ -642,7 +642,7 @@ function TransistorSymbol({
         strokeWidth={WIRE_W}
       />
       {type === "pmos" && (
-        <circle cx={7} cy={30} r={2.5} fill="var(--canvas-bg)" stroke={accent} strokeWidth={1.4} />
+        <circle cx={7} cy={30} r={2.5} fill="var(--schematic-background)" stroke={accent} strokeWidth={1.4} />
       )}
     </g>
   );
@@ -796,7 +796,7 @@ function GateStub({
         textAnchor="end"
         fontFamily="var(--mono, ui-monospace)"
         fontSize={10.5}
-        fill={hlStroke(highlight, "var(--ink2)")}
+        fill={hlStroke(highlight, "var(--schematic-text)")}
         fontWeight={highlight ? 700 : "normal"}
         pointerEvents="none"
       >
@@ -823,7 +823,7 @@ function Placeholder({
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
-        background: "var(--canvas-bg)",
+        background: "var(--schematic-background)",
         color: "var(--ink3)",
         fontSize: 12,
         textAlign: "center",

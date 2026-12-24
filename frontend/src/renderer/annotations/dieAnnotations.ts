@@ -12,6 +12,7 @@ import type {
 import { scaleRect } from "shared/cellLibrary";
 import { cellInstanceScale, cellWorldRect } from "../../lib/cellFootprint";
 import { withAlpha } from "../../lib/color";
+import { getWorkspaceTheme } from "../../lib/workspaceTheme";
 import {
   pointInPolygon,
   pointInRect,
@@ -41,11 +42,8 @@ import {
   NET_DEFAULT_WIDTH,
   OUTLINE_WIDTH_PX,
   PICK,
-  SELECT_COLOR,
-  SELECT_FILL,
   SELECT_NODE_MULT,
   SELECT_OUTLINE_PX,
-  SELECT_RING,
   VIA_DEFAULT_COLOR,
   viaColorOpaque,
   viaColorWithAlpha,
@@ -291,6 +289,7 @@ export function buildCellAnnotation(
       const selected = state.selected || isTypeSelected?.(cell.id) === true;
 
       const isMl = cell.mlDetected === true;
+      const theme = getWorkspaceTheme();
 
       ctx.save();
       if (showShapes) {
@@ -326,23 +325,30 @@ export function buildCellAnnotation(
         if (isMl && !selected) {
           ctx.fillStyle = "rgba(100, 180, 255, 0.18)";
         } else {
-          ctx.fillStyle = selected ? SELECT_FILL : withAlpha(color, CELL_FILL_ALPHA);
+          ctx.fillStyle = selected ? theme.selectionFill : withAlpha(color, CELL_FILL_ALPHA);
         }
         ctx.fillRect(bbox.x, bbox.y, bbox.width, bbox.height);
       }
 
       // Strong outline, always — this is what makes cell boundaries readable.
       if (selected) {
-        ctx.strokeStyle = SELECT_COLOR;
+        ctx.strokeStyle = theme.selectionOutline;
         ctx.lineWidth = (CELL_OUTLINE_PX + 1) / bounds.zoom;
+        ctx.strokeRect(bbox.x, bbox.y, bbox.width, bbox.height);
       } else if (isMl) {
+        // Keep the ML detection blue; a thin dark underlay keeps it legible
+        // on the light canvas without changing the semantic color.
+        ctx.strokeStyle = theme.dataLabelStroke;
+        ctx.lineWidth = (CELL_OUTLINE_PX + 1.4) / bounds.zoom;
+        ctx.strokeRect(bbox.x, bbox.y, bbox.width, bbox.height);
         ctx.strokeStyle = "rgba(100, 180, 255, 0.8)";
         ctx.lineWidth = CELL_OUTLINE_PX / bounds.zoom;
+        ctx.strokeRect(bbox.x, bbox.y, bbox.width, bbox.height);
       } else {
         ctx.strokeStyle = withAlpha(color, CELL_OUTLINE_ALPHA);
         ctx.lineWidth = CELL_OUTLINE_PX / bounds.zoom;
+        ctx.strokeRect(bbox.x, bbox.y, bbox.width, bbox.height);
       }
-      ctx.strokeRect(bbox.x, bbox.y, bbox.width, bbox.height);
 
       // CV label overlay — shown only when zoomed in enough to read text
       if (isMl && bounds.zoom >= 0.3 && cell.mlConfidence != null) {
@@ -351,12 +357,13 @@ export function buildCellAnnotation(
         ctx.font = `${fontSize}px var(--mono, monospace)`;
         ctx.textBaseline = "bottom";
         ctx.textAlign = "right";
+        const lx = bbox.x + bbox.width - 2 / bounds.zoom;
+        const ly = bbox.y + bbox.height - 2 / bounds.zoom;
+        const lw = ctx.measureText(label).width;
+        ctx.fillStyle = theme.dataLabelBg;
+        ctx.fillRect(lx - lw - 2 / bounds.zoom, ly - fontSize - 2 / bounds.zoom, lw + 4 / bounds.zoom, fontSize + 4 / bounds.zoom);
         ctx.fillStyle = "#90caf9";
-        ctx.fillText(
-          label,
-          bbox.x + bbox.width - 2 / bounds.zoom,
-          bbox.y + bbox.height - 2 / bounds.zoom
-        );
+        ctx.fillText(label, lx, ly);
       }
 
       ctx.restore();
@@ -397,9 +404,9 @@ export function buildAnnotation(
             ctx.textBaseline = "middle";
             const tw = ctx.measureText(a.layer).width;
             const pad = 2 / bounds.zoom;
-            ctx.fillStyle = "rgba(0,0,0,0.65)";
+            ctx.fillStyle = getWorkspaceTheme().dataLabelBg;
             ctx.fillRect(g.x - tw / 2 - pad, g.y - fontPx / 2 - pad, tw + pad * 2, fontPx + pad * 2);
-            ctx.fillStyle = "#ffffff";
+            ctx.fillStyle = getWorkspaceTheme().dataLabelText;
             ctx.fillText(a.layer, g.x, g.y);
           }
           return;
@@ -416,12 +423,13 @@ export function buildAnnotation(
             : VIA_RADIUS_PX / bounds.zoom;
         const r = state.selected ? baseR * SELECT_NODE_MULT : baseR;
         const viaColor = a.color ?? (a.layer && getViaLayerColor?.(a.layer)) ?? getPointViaColor();
-        ctx.fillStyle = state.selected ? SELECT_COLOR : viaColor;
+        const theme = getWorkspaceTheme();
+        ctx.fillStyle = state.selected ? theme.selectionOutline : viaColor;
         ctx.beginPath();
         ctx.arc(g.x, g.y, r, 0, Math.PI * 2);
         ctx.fill();
         if (state.selected) {
-          ctx.strokeStyle = SELECT_RING;
+          ctx.strokeStyle = theme.selectionHandle;
           ctx.lineWidth = SELECT_OUTLINE_PX / bounds.zoom;
           ctx.beginPath();
           ctx.arc(g.x, g.y, r, 0, Math.PI * 2);
@@ -448,17 +456,18 @@ export function buildAnnotation(
             ctx.textBaseline = "middle";
             const tw = ctx.measureText(a.layer).width;
             const pad = 2 / bounds.zoom;
-            ctx.fillStyle = "rgba(0,0,0,0.65)";
+            ctx.fillStyle = getWorkspaceTheme().dataLabelBg;
             ctx.fillRect(cx - tw / 2 - pad, cy - fontPx / 2 - pad, tw + pad * 2, fontPx + pad * 2);
-            ctx.fillStyle = "#ffffff";
+            ctx.fillStyle = getWorkspaceTheme().dataLabelText;
             ctx.fillText(a.layer, cx, cy);
           }
           return;
         }
         const viaColor = a.color ?? (a.layer && getViaLayerColor?.(a.layer)) ?? getPointViaColor();
         const viaFill = viaColorWithAlpha(viaColor, 0.25);
-        ctx.fillStyle = state.selected ? SELECT_FILL : viaFill;
-        ctx.strokeStyle = state.selected ? SELECT_COLOR : viaColor;
+        const theme = getWorkspaceTheme();
+        ctx.fillStyle = state.selected ? theme.selectionFill : viaFill;
+        ctx.strokeStyle = state.selected ? theme.selectionOutline : viaColor;
         ctx.lineWidth =
           (state.selected ? SELECT_OUTLINE_PX : OUTLINE_WIDTH_PX) / bounds.zoom;
         ctx.fillRect(g.x, g.y, g.width, g.height);
@@ -496,9 +505,9 @@ export function buildAnnotation(
             ctx.textBaseline = "middle";
             const tw = ctx.measureText(a.layer).width;
             const pad = 2 / bounds.zoom;
-            ctx.fillStyle = "rgba(0,0,0,0.65)";
+            ctx.fillStyle = getWorkspaceTheme().dataLabelBg;
             ctx.fillRect(cx - tw / 2 - pad, cy - fontPx / 2 - pad, tw + pad * 2, fontPx + pad * 2);
-            ctx.fillStyle = "#ffffff";
+            ctx.fillStyle = getWorkspaceTheme().dataLabelText;
             ctx.fillText(a.layer, cx, cy);
           }
           return;
@@ -506,8 +515,9 @@ export function buildAnnotation(
         if (pts.length < 2) return;
         const viaColor = a.color ?? (a.layer && getViaLayerColor?.(a.layer)) ?? getPointViaColor();
         const viaFill = viaColorWithAlpha(viaColor, 0.25);
-        ctx.fillStyle = state.selected ? SELECT_FILL : viaFill;
-        ctx.strokeStyle = state.selected ? SELECT_COLOR : viaColor;
+        const theme = getWorkspaceTheme();
+        ctx.fillStyle = state.selected ? theme.selectionFill : viaFill;
+        ctx.strokeStyle = state.selected ? theme.selectionOutline : viaColor;
         ctx.lineWidth =
           (state.selected ? SELECT_OUTLINE_PX : OUTLINE_WIDTH_PX) / bounds.zoom;
         ctx.beginPath();
@@ -537,8 +547,9 @@ export function buildIgnore(r: IgnoreRect): Annotation {
     pickPriority: PICK.ignore,
     bbox: { x: r.x, y: r.y, width: r.width, height: r.height },
     draw(ctx, bounds, state) {
-      ctx.fillStyle = state.selected ? SELECT_FILL : COLOR_IGNORE_FILL;
-      ctx.strokeStyle = state.selected ? SELECT_COLOR : COLOR_IGNORE;
+      const theme = getWorkspaceTheme();
+      ctx.fillStyle = state.selected ? theme.selectionFill : COLOR_IGNORE_FILL;
+      ctx.strokeStyle = state.selected ? theme.selectionOutline : COLOR_IGNORE;
       ctx.lineWidth = (state.selected ? SELECT_OUTLINE_PX : OUTLINE_WIDTH_PX) / bounds.zoom;
       const dash = 4 / bounds.zoom;
       ctx.setLineDash([dash, dash]);
@@ -574,8 +585,9 @@ export function buildTraceRegion(region: TraceRegion): Annotation {
     pickPriority: PICK.traceRegion,
     bbox,
     draw(ctx, bounds, state) {
-      const stroke = state.selected ? SELECT_COLOR : COLOR_TRACE_REGION;
-      const fill = state.selected ? SELECT_FILL : COLOR_TRACE_REGION_FILL;
+      const theme = getWorkspaceTheme();
+      const stroke = state.selected ? theme.selectionOutline : COLOR_TRACE_REGION;
+      const fill = state.selected ? theme.selectionFill : COLOR_TRACE_REGION_FILL;
       ctx.lineWidth =
         (state.selected ? SELECT_OUTLINE_PX : OUTLINE_WIDTH_PX + 0.5) / bounds.zoom;
       ctx.fillStyle = fill;
@@ -619,8 +631,9 @@ export function buildTraceBlockage(b: TraceBlockage): Annotation {
     pickPriority: PICK.traceBlockage,
     bbox: { x: b.x, y: b.y, width: b.width, height: b.height },
     draw(ctx, bounds, state) {
-      ctx.fillStyle = state.selected ? SELECT_FILL : COLOR_TRACE_BLOCKAGE_FILL;
-      ctx.strokeStyle = state.selected ? SELECT_COLOR : COLOR_TRACE_BLOCKAGE;
+      const theme = getWorkspaceTheme();
+      ctx.fillStyle = state.selected ? theme.selectionFill : COLOR_TRACE_BLOCKAGE_FILL;
+      ctx.strokeStyle = state.selected ? theme.selectionOutline : COLOR_TRACE_BLOCKAGE;
       ctx.lineWidth = (state.selected ? SELECT_OUTLINE_PX : OUTLINE_WIDTH_PX) / bounds.zoom;
       const dash = 4 / bounds.zoom;
       ctx.setLineDash([dash, dash]);
@@ -646,7 +659,7 @@ export function buildRoiRect(roi: ROIRectangle): Annotation {
     pickPriority: PICK.roi,
     bbox: { x: roi.x, y: roi.y, width: roi.width, height: roi.height },
     draw(ctx, bounds, state) {
-      ctx.strokeStyle = state.selected ? SELECT_COLOR : COLOR_ROI;
+      ctx.strokeStyle = state.selected ? getWorkspaceTheme().selectionOutline : COLOR_ROI;
       ctx.lineWidth =
         (state.selected ? SELECT_OUTLINE_PX + 0.5 : OUTLINE_WIDTH_PX + 0.5) / bounds.zoom;
       const dash = 6 / bounds.zoom;
@@ -666,8 +679,9 @@ export function buildPin(pin: IOPin, getNamesVisible: () => boolean): Annotation
     bbox: { x: pin.x - half, y: pin.y - half, width: half * 2, height: half * 2 },
     draw(ctx, bounds, state) {
       const r = 6 / bounds.zoom;
-      ctx.fillStyle = state.selected ? SELECT_FILL : COLOR_PIN_FILL;
-      ctx.strokeStyle = state.selected ? SELECT_COLOR : COLOR_PIN;
+      const theme = getWorkspaceTheme();
+      ctx.fillStyle = state.selected ? theme.selectionFill : COLOR_PIN_FILL;
+      ctx.strokeStyle = state.selected ? theme.selectionOutline : COLOR_PIN;
       ctx.lineWidth = (state.selected ? SELECT_OUTLINE_PX : OUTLINE_WIDTH_PX) / bounds.zoom;
       ctx.beginPath();
       ctx.rect(pin.x - r, pin.y - r, r * 2, r * 2);
@@ -685,9 +699,9 @@ export function buildPin(pin: IOPin, getNamesVisible: () => boolean): Annotation
       const tx = pin.x + r + 4 / bounds.zoom;
       // Dark halo so the text stays legible over busy die imagery.
       ctx.lineWidth = 3 / bounds.zoom;
-      ctx.strokeStyle = "rgba(0, 0, 0, 0.6)";
+      ctx.strokeStyle = theme.dataLabelStroke;
       ctx.strokeText(label, tx, pin.y);
-      ctx.fillStyle = state.selected ? SELECT_COLOR : COLOR_PIN;
+      ctx.fillStyle = state.selected ? theme.selectionOutline : COLOR_PIN;
       ctx.fillText(label, tx, pin.y);
     }
   };

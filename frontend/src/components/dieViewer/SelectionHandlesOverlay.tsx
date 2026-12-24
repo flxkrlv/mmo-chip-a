@@ -7,9 +7,9 @@ import { usePreferences } from "../../state/preferences";
 import { rectCorners, type Point, type Rect } from "../../lib/geometry";
 import { resolveEditable, type EditPreview } from "./shapeEdit";
 import { cellWorldRect, resolveSelectedCell } from "./cellResize";
+import { getWorkspaceTheme, subscribeWorkspaceTheme } from "../../lib/workspaceTheme";
 
 const HANDLE_PX = 10;
-const COLOR = "#f3b351"; // selection accent
 /** Side-bar handle size for cells: long axis capped, thickness fixed. */
 const BAR_LEN_PX = 24;
 const BAR_THICK_PX = 6;
@@ -84,8 +84,9 @@ export function SelectionHandlesOverlay({
       }
       if (!pts) return;
 
-      ctx.fillStyle = "#fff";
-      ctx.strokeStyle = COLOR;
+      const theme = getWorkspaceTheme();
+      ctx.fillStyle = theme.selectionHandle;
+      ctx.strokeStyle = theme.selectionOutline;
       ctx.lineWidth = 1.5;
       for (const p of pts) {
         const sx = (p.x - vp.originX) * vp.zoom;
@@ -104,12 +105,14 @@ export function SelectionHandlesOverlay({
     draw();
     const unsubVp = viewportStore.subscribe(schedule);
     const unsubPv = previewStore.subscribe(schedule);
+    const unsubTheme = subscribeWorkspaceTheme(schedule);
     const ro = new ResizeObserver(schedule);
     ro.observe(canvas);
     return () => {
       if (raf) cancelAnimationFrame(raf);
       unsubVp();
       unsubPv();
+      unsubTheme();
       ro.disconnect();
     };
   }, [annotations, selectedIds, cellsLocked, viewportStore, previewStore]);
@@ -137,8 +140,9 @@ function drawSideBars(ctx: CanvasRenderingContext2D, r: Rect, vp: Viewport) {
   const lx = Math.min(BAR_LEN_PX, w * 0.6);
   const ly = Math.min(BAR_LEN_PX, h * 0.6);
   const t = BAR_THICK_PX;
-  ctx.fillStyle = "#fff";
-  ctx.strokeStyle = COLOR;
+  const theme = getWorkspaceTheme();
+  ctx.fillStyle = theme.selectionHandle;
+  ctx.strokeStyle = theme.selectionOutline;
   ctx.lineWidth = 1.5;
   for (const [bx, by, bw, bh] of [
     [x0 + w / 2 - lx / 2, y0 - t / 2, lx, t], // top

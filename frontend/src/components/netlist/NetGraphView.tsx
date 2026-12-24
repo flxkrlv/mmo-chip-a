@@ -14,6 +14,7 @@ import { collectDieWideAnalogDevices, getRenameVersion } from "../../api/dieWide
 import { useAnalogNamesVersion } from "../../state/analogDeviceNames";
 import { useNavigate } from "react-router-dom";
 import { useSession } from "../../state/session";
+import { useWorkspaceTheme, type WorkspaceTheme } from "../../lib/workspaceTheme";
 
 // ── Palette ──────────────────────────────────────────────────────
 
@@ -292,20 +293,24 @@ function buildNetList(namedNets: Map<number, string>): Array<{ id: number | null
 // ═════════════════════════════════════════════════════════════════
 
 type ES = cytoscape.StylesheetCSS;
-const BASE: ES[] = [
+function buildBase(theme: WorkspaceTheme): ES[] {
+  const light = theme.mode === "light";
+  const edgeColor = light ? "rgba(28,28,26,0.45)" : "#667";
+  const hoverEdge = light ? theme.hoverIndicator : "#fff";
+  return [
   { selector: "node", css: {
-    "font-family": "monospace", color: "#e8e8e8",
+    "font-family": "monospace", color: theme.canvasText,
     "text-valign": "center", "text-halign": "center",
     "min-zoomed-font-size": 5, "border-width": 3,
-    "background-color": "#1a1a1a",
+    "background-color": theme.canvasSurface,
     label: "data(label)", width: 52, height: 52, shape: "ellipse",
     "font-size": 8.5,
   }},
   { selector: "edge", css: {
-    width: "2", "line-color": "#667", "curve-style": "bezier",
+    width: "2", "line-color": edgeColor, "curve-style": "bezier",
     "font-size": "8.5", "font-family": "monospace",
-    color: "#ccc",
-    "text-background-color": "#222",
+    color: theme.canvasMuted,
+    "text-background-color": theme.helperChipBg,
     "text-background-opacity": 0.7,
     "text-background-padding": "2",
     label: "data(label)",
@@ -325,9 +330,10 @@ const BASE: ES[] = [
   { selector: ".inst-dim-edge", css: { opacity: 0.08 }},
   { selector: ".inst-highlight", css: {
     "border-width": 5,
-    "border-color": "#44ddff",
+    "border-color": hoverEdge,
   }},
-];
+  ];
+}
 
 // ═════════════════════════════════════════════════════════════════
 // Component
@@ -357,6 +363,9 @@ export function NetGraphView({ annotations, onDeviceClick, vddNet, gndNet, highl
   cbRef.current = onDeviceClick;
   const canvasTapRef = useRef(onCanvasTap);
   canvasTapRef.current = onCanvasTap;
+  const workspaceTheme = useWorkspaceTheme();
+  const themeRef = useRef(workspaceTheme);
+  themeRef.current = workspaceTheme;
 
   // ── Toolbar state ──────────────────────────────────────────
   const [hideGlobalNets, setHideGlobalNets] = useState(true);
@@ -401,7 +410,7 @@ export function NetGraphView({ annotations, onDeviceClick, vddNet, gndNet, highl
     const cy = cytoscape({
       container: containerRef.current,
       elements,
-      style: BASE,
+      style: buildBase(themeRef.current),
       layout: {
         name: "cose",
         animate: false,
@@ -428,12 +437,22 @@ export function NetGraphView({ annotations, onDeviceClick, vddNet, gndNet, highl
     cy.on("mouseover", "node", (evt) => {
       const n = evt.target;
       n.style({ "border-width": 5 });
-      n.connectedEdges().style({ width: 3, "line-color": "#fff" });
+      n.connectedEdges().style({
+        width: 3,
+        "line-color": themeRef.current.mode === "light"
+          ? themeRef.current.hoverIndicator
+          : "#fff",
+      });
     });
     cy.on("mouseout", "node", (evt) => {
       const n = evt.target;
       n.style({ "border-width": 3 });
-      n.connectedEdges().style({ width: 1.5, "line-color": "#444" });
+      n.connectedEdges().style({
+        width: 1.5,
+        "line-color": themeRef.current.mode === "light"
+          ? "rgba(28,28,26,0.45)"
+          : "#444",
+      });
     });
 
     // Click on empty canvas area → clear instance selection
@@ -446,6 +465,13 @@ export function NetGraphView({ annotations, onDeviceClick, vddNet, gndNet, highl
     cyRef.current = cy;
     return () => { cy.destroy(); cyRef.current = null; };
   }, [elements, dieId, navigate]);
+
+  // Theme switch restyles the existing graph in place; layout and viewport stay.
+  useEffect(() => {
+    const cy = cyRef.current;
+    if (!cy) return;
+    cy.style().fromJson(buildBase(workspaceTheme)).update();
+  }, [workspaceTheme]);
 
   // ── Apply net filter highlight ─────────────────────────────
   useEffect(() => {

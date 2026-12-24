@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import { TiledRenderer } from "./TiledRenderer";
+import { getWorkspaceTheme, subscribeWorkspaceTheme } from "../lib/workspaceTheme";
 import { useCanvasGestures } from "./useCanvasGestures";
 import type { Rect } from "../lib/geometry";
 import type { Layer, Viewport } from "./types";
@@ -70,7 +71,7 @@ export function TiledCanvas({
   layers,
   initialViewport,
   tileSize,
-  background = "#0c0c08",
+  background,
   onViewportChange,
   onPointerDown,
   onCanvasClick,
@@ -146,25 +147,38 @@ export function TiledCanvas({
     [setViewport]
   );
 
-  // Mount the renderer.
+  // Mount the renderer. Default background follows the shared workspace theme.
   useEffect(() => {
     if (!canvasRef.current) return;
-    const r = new TiledRenderer(canvasRef.current, { tileSize, background });
+    const resolveBackground = () => background ?? getWorkspaceTheme().canvasBackground;
+    const r = new TiledRenderer(canvasRef.current, { tileSize, background: resolveBackground() });
     rendererRef.current = r;
     r.resize();
     r.setViewport(viewportRef.current);
+
+    const unsubTheme = subscribeWorkspaceTheme(() => {
+      r.setBackground(background ?? getWorkspaceTheme().canvasBackground);
+      // Layer-drawn chrome (grid, labels, selection) lives inside cached tiles;
+      // drop them so the next paint uses the new snapshot.
+      r.invalidate();
+    });
 
     const ro = new ResizeObserver(() => r.resize());
     ro.observe(canvasRef.current);
 
     return () => {
+      unsubTheme();
       ro.disconnect();
       r.destroy();
       rendererRef.current = null;
     };
-    // We don't include tileSize/background in deps — they're set-and-forget.
+    // tileSize is set-and-forget; background changes are synced below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    rendererRef.current?.setBackground(background ?? getWorkspaceTheme().canvasBackground);
+  }, [background]);
 
   // Push layer updates to the renderer.
   useEffect(() => {

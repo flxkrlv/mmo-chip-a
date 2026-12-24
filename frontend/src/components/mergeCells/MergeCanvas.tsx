@@ -34,6 +34,7 @@ import { withAlpha } from "../../lib/color";
 import { useOverlayLayers } from "../../state/overlayLayers";
 import { createProgressiveImageCache } from "../../lib/progressiveImage";
 import type { LiveValue } from "../../lib/liveValue";
+import { getWorkspaceTheme, subscribeWorkspaceTheme, type WorkspaceTheme } from "../../lib/workspaceTheme";
 import type {
   MergePhotoFrame, MergePhotoSource, MergePreviewSide, MergePreviewSnapshot
 } from "../preview/mergePreviewFrame";
@@ -133,7 +134,8 @@ const HANDLE_GRAB_PX = 10;
 const WARP_HIT_PX = 6;
 /** Screen px a stroke must travel before it becomes a stretch line. */
 const WARP_MIN_STROKE_PX = 4;
-const WARP_COLOR = "rgba(96,200,255,0.95)";
+// Stretch-line chrome is theme-dependent; colour comes from the workspace
+// snapshot inside drawWarpHandles.
 
 /** Modes where the candidate sits alone on the stacked canvas (editable). */
 const warpEditableMode = (m: MergeMode) => m === "overlay" || m === "diff" || m === "candidate";
@@ -482,12 +484,16 @@ export const MergeCanvas = forwardRef<MergeCanvasHandle, Props>(function MergeCa
     return useOverlayLayers.subscribe(redraw);
   }, [redraw]);
 
+  // Theme switch repaints all chrome from the cached snapshot.
+  useEffect(() => subscribeWorkspaceTheme(redraw), [redraw]);
+
   // ── Draw ───────────────────────────────────────────────────────────
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+    const theme = getWorkspaceTheme();
     const dpr = window.devicePixelRatio || 1;
     const { w: cw, h: ch } = sizeRef.current;
     canvas.width = Math.max(1, Math.round(cw * dpr));
@@ -596,14 +602,14 @@ export const MergeCanvas = forwardRef<MergeCanvasHandle, Props>(function MergeCa
         ctx.drawImage(region.canvas, r.x, r.y, r.width, r.height);
         ctx.restore();
       } else if (composite === "source-over") {
-        ctx.fillStyle = "rgba(255,255,255,0.04)";
+        ctx.fillStyle = theme.gridMinor;
         ctx.fillRect(0, 0, cw, ch);
       }
       ctx.globalCompositeOperation = "source-over";
       if (showAnno) drawCellLayers(ctx, a.cellType.layers, mkBounds(zoom), { outline: false });
       // Its own box, dashed (the specimen's gets the usual outline).
       ctx.globalAlpha = 1;
-      ctx.strokeStyle = "rgba(127,178,255,0.75)";
+      ctx.strokeStyle = theme.hoverIndicator;
       ctx.lineWidth = 1 / zoom;
       ctx.setLineDash([4 / zoom, 3 / zoom]);
       ctx.strokeRect(0, 0, cw, ch);
@@ -645,7 +651,7 @@ export const MergeCanvas = forwardRef<MergeCanvasHandle, Props>(function MergeCa
         ctx.imageSmoothingEnabled = zoom < 3;
         drawWarped(ctx, warp, box, () => drawCellCrop(ctx, img, view.cell, box));
       } else if (composite === "source-over") {
-        ctx.fillStyle = "rgba(255,255,255,0.04)";
+        ctx.fillStyle = theme.gridMinor;
         ctx.fillRect(0, 0, box.w, box.h);
       }
       // Annotations + outline always composite normally on top of the image.
@@ -672,7 +678,7 @@ export const MergeCanvas = forwardRef<MergeCanvasHandle, Props>(function MergeCa
       }
       // Box outline (in the type's own color when it has one).
       ctx.globalAlpha = 1;
-      ctx.strokeStyle = outlineColor(view.cellType);
+      ctx.strokeStyle = outlineColor(view.cellType, theme);
       ctx.lineWidth = 1 / zoom;
       ctx.strokeRect(0, 0, box.w, box.h);
       ctx.restore();
@@ -707,7 +713,7 @@ export const MergeCanvas = forwardRef<MergeCanvasHandle, Props>(function MergeCa
             outline: false
           });
         }
-        ctx.strokeStyle = outlineColor(specimen.cellType);
+        ctx.strokeStyle = outlineColor(specimen.cellType, theme);
         ctx.lineWidth = 1 / v.zoom;
         ctx.strokeRect(0, 0, sp.w, sp.h);
         ctx.restore();
@@ -785,8 +791,8 @@ export const MergeCanvas = forwardRef<MergeCanvasHandle, Props>(function MergeCa
         const f = drag?.kind === "scale" ? (drag.factor ?? 1) : 1;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.globalAlpha = 1;
-        ctx.fillStyle = "#fff";
-        ctx.strokeStyle = "rgba(127,178,255,0.95)";
+        ctx.fillStyle = theme.selectionHandle;
+        ctx.strokeStyle = theme.selectionOutline;
         ctx.lineWidth = 1.5;
         for (const c of handles.corners) {
           const x = handles.centre.x + (c.x - handles.centre.x) * f;
@@ -845,7 +851,7 @@ export const MergeCanvas = forwardRef<MergeCanvasHandle, Props>(function MergeCa
       setWorld(v, 0);
       ctx.save();
       ctx.translate(frame.ox, frame.oy);
-      drawWarpHandles(ctx, warpOf(candidate.cell), frame.box, v.zoom, warpRef.current);
+      drawWarpHandles(ctx, warpOf(candidate.cell), frame.box, v.zoom, warpRef.current, theme);
       ctx.restore();
     }
   });
@@ -1253,7 +1259,8 @@ function drawWarpHandles(
   warp: CellWarp | undefined,
   box: { w: number; h: number },
   zoom: number,
-  gesture: WarpGesture | null
+  gesture: WarpGesture | null,
+  theme: WorkspaceTheme
 ): void {
   const px = 1 / zoom;
   const out = WARP_HANDLE_OUT_PX * px;
@@ -1271,7 +1278,7 @@ function drawWarpHandles(
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const line = (x0: number, y0: number, x1: number, y1: number, edge: boolean, on: boolean) => {
-    ctx.strokeStyle = WARP_COLOR;
+    ctx.strokeStyle = theme.canvasGuide;
     ctx.globalAlpha = on ? 1 : edge ? 0.5 : 0.85;
     ctx.setLineDash(edge ? [] : [4 * px, 3 * px]);
     ctx.beginPath();
@@ -1279,7 +1286,7 @@ function drawWarpHandles(
     ctx.lineTo(x1, y1);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle = on ? "#fff" : WARP_COLOR;
+    ctx.fillStyle = on ? theme.selectionHandle : theme.canvasGuide;
     for (const [hx, hy] of [[x0, y0], [x1, y1]]) ctx.fillRect(hx - hs, hy - hs, hs * 2, hs * 2);
   };
   xs.forEach((k, i) =>
@@ -1292,9 +1299,9 @@ function drawWarpHandles(
   ctx.globalAlpha = 1;
   const label = (text: string, x: number, y: number) => {
     const w = ctx.measureText(text).width + 6 * px;
-    ctx.fillStyle = "rgba(20,20,18,0.8)";
+    ctx.fillStyle = theme.dataLabelBg;
     ctx.fillRect(x - w / 2, y - 7 * px, w, 14 * px);
-    ctx.fillStyle = WARP_COLOR;
+    ctx.fillStyle = theme.dataLabelText;
     ctx.fillText(text, x, y);
   };
   const fmt = (k: number) => `×${k.toFixed(3)}`;
@@ -1315,7 +1322,7 @@ function drawWarpHandles(
   // Line being drawn: full span, where it will land.
   if (gesture?.kind === "line" && gesture.axis) {
     ctx.globalAlpha = 0.9;
-    ctx.strokeStyle = "#fff";
+    ctx.strokeStyle = theme.selectionOutline;
     ctx.setLineDash([2 * px, 2 * px]);
     ctx.beginPath();
     if (gesture.axis === "x") {
@@ -1330,8 +1337,8 @@ function drawWarpHandles(
   ctx.restore();
 }
 
-function outlineColor(ct: CellType | null): string {
-  return ct?.color ? withAlpha(ct.color, 0.8) : "rgba(245,214,138,0.5)";
+function outlineColor(ct: CellType | null, theme: WorkspaceTheme): string {
+  return ct?.color ? withAlpha(ct.color, 0.8) : theme.selectionOutline;
 }
 
 /** Screen-px sizes for the ML-via markers — kept constant on screen by

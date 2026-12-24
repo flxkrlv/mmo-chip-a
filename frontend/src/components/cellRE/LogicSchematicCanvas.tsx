@@ -63,7 +63,7 @@ const WHEEL_FACTOR = 0.01;
  *  so the user can hover thin wires without pixel-perfect aiming. */
 const WIRE_STROKE = 1.4;
 const WIRE_HIT_WIDTH = 12;
-const HL_COLOR = "#7fb2ff";
+const HL_COLOR = "var(--hover-indicator)";
 
 export function LogicSchematicCanvas({
   extraction,
@@ -280,7 +280,7 @@ export function LogicSchematicCanvas({
         position: "relative",
         flex: "1 1 auto",
         minHeight: 0,
-        background: "var(--canvas-bg)",
+        background: "var(--schematic-background)",
         overflow: "hidden",
         overscrollBehavior: "none",
       }}
@@ -330,7 +330,7 @@ export function LogicSchematicCanvas({
                       <polyline
                         points={pts}
                         fill="none"
-                        stroke={on ? HL_COLOR : "var(--ink2)"}
+                        stroke={on ? HL_COLOR : "var(--schematic-wire)"}
                         strokeWidth={on ? WIRE_STROKE + 1.2 : WIRE_STROKE}
                         strokeLinejoin="round"
                         strokeLinecap="round"
@@ -353,7 +353,7 @@ export function LogicSchematicCanvas({
                 cx={j.x}
                 cy={j.y}
                 r={2.6}
-                fill={on ? HL_COLOR : "var(--ink2)"}
+                fill={on ? HL_COLOR : "var(--schematic-junction)"}
                 pointerEvents="none"
               />
             );
@@ -505,7 +505,7 @@ function Placeholder({
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
-        background: "var(--canvas-bg)",
+        background: "var(--schematic-background)",
         color: "var(--ink3)",
         fontSize: 12,
         textAlign: "center",

@@ -1,6 +1,7 @@
 import type { PackagePin } from "shared";
 import type { Layer, TileBounds } from "../types";
 import type { PackageGeom } from "../../lib/ic-package/footprinter";
+import { getWorkspaceTheme } from "../../lib/workspaceTheme";
 
 /** Live inputs read fresh each draw so store changes show without rebuild. */
 export interface PackageLayerInputs {
@@ -45,19 +46,20 @@ export class PackageOutlineLayer implements Layer {
     // Body outline — light grey rectangle around the pin extents.
     const { minX, minY, maxX, maxY } = geom.body;
     const bodyScale = ctx.getTransform().a || 1;
+    const rectX = origin.x + minX * px;
+    const rectY = origin.y + minY * px;
+    const rectW = (maxX - minX) * px;
+    const rectH = (maxY - minY) * px;
     ctx.save();
     ctx.fillStyle = "rgba(200, 200, 200, 0.06)";
+    // Thin dark underlay keeps the pale body outline legible on the light canvas.
+    ctx.strokeStyle = getWorkspaceTheme().dataLabelStroke;
+    ctx.lineWidth = 4 / bodyScale;
+    ctx.strokeRect(rectX, rectY, rectW, rectH);
     ctx.strokeStyle = "rgba(160, 160, 160, 0.7)";
     ctx.lineWidth = 2 / bodyScale;
-    ctx.beginPath();
-    ctx.rect(
-      origin.x + minX * px,
-      origin.y + minY * px,
-      (maxX - minX) * px,
-      (maxY - minY) * px
-    );
-    ctx.fill();
-    ctx.stroke();
+    ctx.fillRect(rectX, rectY, rectW, rectH);
+    ctx.strokeRect(rectX, rectY, rectW, rectH);
     ctx.restore();
 
     // Pin pads + labels.

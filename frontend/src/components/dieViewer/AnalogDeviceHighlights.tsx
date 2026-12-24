@@ -18,6 +18,7 @@ import type { LiveValue } from "../../lib/liveValue";
 import { useLiveValue } from "../../lib/liveValue";
 import type { Viewport } from "../../renderer/types";
 import { usePreferences } from "../../state/preferences";
+import { getWorkspaceTheme, subscribeWorkspaceTheme } from "../../lib/workspaceTheme";
 import { effectiveCapacitance } from "../../lib/export/capacitorDefaults";
 
 // ── Colour palette per device kind ───────────────────────────────
@@ -196,7 +197,7 @@ export function AnalogDeviceHighlights({
           const labelBX = sx + 2;
           const labelBY = sy + 2;
 
-          ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
+          ctx.fillStyle = getWorkspaceTheme().dataLabelBg;
           ctx.fillRect(labelBX, labelBY, labelW, labelH);
           ctx.fillStyle = color;
           ctx.textBaseline = "middle";
@@ -241,7 +242,9 @@ export function AnalogDeviceHighlights({
     const ro = new ResizeObserver(schedule);
     ro.observe(canvas);
     const unsubVp = viewportStore.subscribe(schedule);
+    const unsubTheme = subscribeWorkspaceTheme(schedule);
     return () => {
+      unsubTheme();
       if (raf) cancelAnimationFrame(raf);
       ro.disconnect();
       unsubVp();
@@ -464,7 +467,7 @@ if (netId !== undefined && netId >= 2000) {
     const tw = tm.width + 4;
     const th = fontSize + 4;
 
-    ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
+    ctx.fillStyle = getWorkspaceTheme().dataLabelBg;
     ctx.fillRect(sx + 4, sy - th / 2, tw, th);
     ctx.fillStyle = color;
     ctx.fillText(label, sx + 6, sy);

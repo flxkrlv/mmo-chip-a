@@ -1,4 +1,5 @@
 import type { DieMetadata, MLTracePolyline, MLPrediction, MLViasTilesResponse } from "shared";
+import { getWorkspaceTheme } from "../../lib/workspaceTheme";
 import {
   pointInRect,
   rectsIntersect,
@@ -8,11 +9,8 @@ import {
 import {
   COLOR_VIA,
   COLOR_VIA_FILL,
-  SELECT_COLOR,
-  SELECT_FILL,
   SELECT_NODE_MULT,
   SELECT_OUTLINE_PX,
-  SELECT_RING,
   VIA_DEFAULT_COLOR,
   VIA_DEFAULT_SIZE,
   viaColorWithAlpha,
@@ -596,13 +594,14 @@ export class MLViasLayer implements Layer {
         const selected = hasSel && sel.has(mlViaId(v.x, v.y));
         // Determine colour: via layer override > default via color
         const layerColor = v.viaLayer && this.display.getViaLayerColor?.(v.viaLayer);
-        ctx.fillStyle = selected ? SELECT_COLOR : (layerColor ?? viaColor);
+        const theme = getWorkspaceTheme();
+        ctx.fillStyle = selected ? theme.selectionOutline : (layerColor ?? viaColor);
         const r = selected ? selectR : pointR;
         ctx.beginPath();
         ctx.arc(v.x, v.y, r, 0, Math.PI * 2);
         ctx.fill();
         if (selected) {
-          ctx.strokeStyle = SELECT_RING;
+          ctx.strokeStyle = theme.selectionHandle;
           ctx.lineWidth = selectStroke;
           ctx.beginPath();
           ctx.arc(v.x, v.y, r, 0, Math.PI * 2);
@@ -610,10 +609,14 @@ export class MLViasLayer implements Layer {
         }
         // ML label
         if (showLabel && !selected) {
-          ctx.fillStyle = "rgba(255,255,255,0.6)";
           ctx.font = `${Math.max(8, Math.round(8 / zoom))}px sans-serif`;
           ctx.textAlign = "center";
-          ctx.fillText("ML", v.x, v.y - r - 2 / zoom);
+          const ly = v.y - r - 2 / zoom;
+          const lw = ctx.measureText("ML").width;
+          ctx.fillStyle = theme.dataLabelBg;
+          ctx.fillRect(v.x - lw / 2 - 2 / zoom, ly - 8 / zoom, lw + 4 / zoom, 10 / zoom);
+          ctx.fillStyle = theme.dataLabelText;
+          ctx.fillText("ML", v.x, ly);
         }
       }
       // Irregular vias: bbox outline + translucent fill (selected: orange).
@@ -624,8 +627,9 @@ export class MLViasLayer implements Layer {
         const cy = reg.centroid[1];
         const selected = hasSel && sel.has(mlViaId(cx, cy));
         const viaFill = viaColorWithAlpha(viaColor, 0.25);
-        ctx.fillStyle = selected ? SELECT_FILL : viaFill;
-        ctx.strokeStyle = selected ? SELECT_COLOR : viaColor;
+        const theme = getWorkspaceTheme();
+        ctx.fillStyle = selected ? theme.selectionFill : viaFill;
+        ctx.strokeStyle = selected ? theme.selectionOutline : viaColor;
         ctx.lineWidth = selected ? selectStroke : stroke;
         ctx.fillRect(x, y, w, h);
         ctx.strokeRect(x, y, w, h);

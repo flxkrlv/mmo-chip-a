@@ -22,6 +22,7 @@ import {
 import { userColor } from "../../lib/userColor";
 import type { LiveValue } from "../../lib/liveValue";
 import type { Viewport } from "../../renderer/types";
+import { getWorkspaceTheme, subscribeWorkspaceTheme } from "../../lib/workspaceTheme";
 
 interface RemoteCursorsOverlayProps {
   dieId: string;
@@ -78,6 +79,7 @@ export function RemoteCursorsOverlay({
       useRemoteCursors.getState().pruneExpired(Date.now());
       const cursors = useRemoteCursors.getState().byDie[dieId];
       if (!cursors) return;
+      const theme = getWorkspaceTheme();
       ctx.font = FONT;
       ctx.textBaseline = "alphabetic";
       for (const cursor of Object.values(cursors)) {
@@ -98,7 +100,7 @@ export function RemoteCursorsOverlay({
         ctx.lineTo(12, 9.4);
         ctx.closePath();
         ctx.fillStyle = color;
-        ctx.strokeStyle = "rgba(8, 8, 6, 0.85)";
+        ctx.strokeStyle = theme.dataLabelStroke;
         ctx.lineWidth = 1;
         ctx.fill();
         ctx.stroke();
@@ -110,7 +112,7 @@ export function RemoteCursorsOverlay({
         const textWidth = ctx.measureText(label).width;
         const labelX = 14;
         const labelY = -3;
-        ctx.fillStyle = "rgba(12, 12, 8, 0.85)";
+        ctx.fillStyle = theme.dataLabelBg;
         ctx.fillRect(labelX, labelY, textWidth + 8, 15);
         ctx.fillStyle = color;
         ctx.fillText(label, labelX + 4, labelY + 11);
@@ -120,6 +122,7 @@ export function RemoteCursorsOverlay({
 
     const unsubscribeViewport = viewportStore.subscribe(draw);
     const unsubscribeStore = useRemoteCursors.subscribe(draw);
+    const unsubscribeTheme = subscribeWorkspaceTheme(draw);
     const pruneTimer = window.setInterval(() => {
       useRemoteCursors.getState().pruneExpired(Date.now());
     }, REMOTE_CURSOR_PRUNE_MS);
@@ -133,6 +136,7 @@ export function RemoteCursorsOverlay({
     return () => {
       unsubscribeViewport();
       unsubscribeStore();
+      unsubscribeTheme();
       observer?.disconnect();
       window.clearInterval(pruneTimer);
     };

@@ -106,6 +106,7 @@ import {
 import { createProgressiveImageCache } from "../../lib/progressiveImage";
 import { drawCellCrop } from "../../lib/cellCrop";
 import { clampLabelScale, labelPlate } from "../../lib/labelScale";
+import { getWorkspaceTheme, subscribeWorkspaceTheme } from "../../lib/workspaceTheme";
 
 export interface CellRECanvasHandle {
   /** Re-fit the cell into the viewport. */
@@ -238,8 +239,6 @@ const HANDLE_HIT_TOL_PX = 8;
 /** CSS-px gap between a multi-selection's shapes and its group box, so the
  *  box and its corner handles don't sit on top of the selection halos. */
 const GROUP_PAD_PX = 6;
-/** Selection accent — same amber the die viewer uses on selected shapes. */
-const SELECT_COLOR = "#f3b351";
 
 function fitBox(w: number, h: number, pw: number, ph: number): View {
   const bw = Math.max(w, 1);
@@ -509,6 +508,10 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     // `force` is stable; React's setState bail-out is skipped because we
     // always pass a fresh number.
   }, [overlayKey]);
+
+  // Theme switches repaint the imperative canvas with the new snapshot; all
+  // code below reads `getWorkspaceTheme()` and nothing calls getComputedStyle.
+  useEffect(() => subscribeWorkspaceTheme(redraw), [redraw]);
 
   // ── Image cache ────────────────────────────────────────────────────
   // Preview first, full resolution once it arrives (see lib/progressiveImage).
@@ -1597,6 +1600,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+    const theme = getWorkspaceTheme();
     const dpr = window.devicePixelRatio || 1;
     const { w: cw, h: ch } = sizeRef.current;
     canvas.width = Math.max(1, Math.round(cw * dpr));
@@ -1605,7 +1609,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     canvas.style.height = `${ch}px`;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = "#1a1a18";
+    ctx.fillStyle = theme.canvasBackground;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     const v = viewRef.current;
@@ -1687,7 +1691,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
       }
       // else: base image hidden via Space+B — show only overlays below.
     } else {
-      ctx.fillStyle = "rgba(255,255,255,0.04)";
+      ctx.fillStyle = theme.gridMinor;
       ctx.fillRect(0, 0, box.w, box.h);
     }
     // Die-viewer overlay (wires, vias) is drawn in die coordinates through
@@ -1725,7 +1729,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     }
 
     // Cell-type bounding rect (constant-screen-px stroke).
-    ctx.strokeStyle = "rgba(245,214,138,0.5)";
+    ctx.strokeStyle = theme.selectionOutline;
     ctx.lineWidth = 1 / v.zoom;
     ctx.strokeRect(0, 0, box.w, box.h);
 
@@ -1747,7 +1751,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
           const startX = Math.ceil(x0 / gap) * gap;
           const startY = Math.ceil(y0 / gap) * gap;
           ctx.save();
-          ctx.strokeStyle = "rgba(255,255,255,0.08)";
+          ctx.strokeStyle = theme.gridMajor;
           ctx.lineWidth = 1 / v.zoom;
           ctx.beginPath();
           for (let x = startX; x <= x1; x += gap) {
@@ -2015,7 +2019,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     // when both fire on the same shape. Steel-blue + thinner stroke so it
     // reads as "look here" without competing with the amber selection.
     if (hoveredShapeIds && hoveredShapeIds.size > 0) {
-      ctx.strokeStyle = "#7fb2ff";
+      ctx.strokeStyle = theme.hoverIndicator;
       ctx.lineWidth = 1.5 / v.zoom;
       for (const key of hoveredShapeIds) {
         const r = resolveKey(key);
@@ -2025,7 +2029,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     }
 
     // ── Selection halos (amber outline) ───────────────────────────────
-    ctx.strokeStyle = SELECT_COLOR;
+    ctx.strokeStyle = theme.selectionOutline;
     ctx.lineWidth = 2 / v.zoom;
     for (const key of selectedShapeIds) {
       const r = resolveKey(key);
@@ -2033,7 +2037,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
       strokeShape(ctx, preview(key, r.shape), v.zoom);
     }
     // Selected texts: amber rectangle over the deterministic text box.
-    ctx.strokeStyle = SELECT_COLOR;
+    ctx.strokeStyle = theme.selectionOutline;
     ctx.lineWidth = 2 / v.zoom;
     for (const key of selectedTextIds) {
       const r = resolveTextKey(key);
@@ -2061,13 +2065,13 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
       const groupBox = shapes.length >= 2 ? shapesBounds(shapes) : null;
       if (groupBox) {
         const outer = inflate(groupBox, GROUP_PAD_PX / v.zoom);
-        ctx.strokeStyle = SELECT_COLOR;
+        ctx.strokeStyle = theme.selectionOutline;
         ctx.lineWidth = 1 / v.zoom;
         ctx.setLineDash([4 / v.zoom, 3 / v.zoom]);
         ctx.strokeRect(outer.x, outer.y, outer.width, outer.height);
         ctx.setLineDash([]);
         const r = HANDLE_PX / v.zoom / 2;
-        ctx.fillStyle = "#fff";
+        ctx.fillStyle = theme.selectionHandle;
         ctx.lineWidth = 1.5 / v.zoom;
         for (const c of rectCorners(outer)) {
           ctx.beginPath();
@@ -2085,8 +2089,8 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
       if (cur) {
         const handles = shapeHandles(preview(only, cur.shape));
         const r = HANDLE_PX / v.zoom / 2;
-        ctx.fillStyle = "#fff";
-        ctx.strokeStyle = SELECT_COLOR;
+        ctx.fillStyle = theme.selectionHandle;
+        ctx.strokeStyle = theme.selectionOutline;
         ctx.lineWidth = 1.5 / v.zoom;
         for (const h of handles) {
           ctx.beginPath();
@@ -2101,8 +2105,8 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     const liveR = liveRectRef.current;
     if (liveR && (Math.abs(liveR.width) > 0 || Math.abs(liveR.height) > 0)) {
       const n = normalizeRect(liveR);
-      ctx.strokeStyle = COLOR_LAYER[activeLayer] ?? "#fff";
-      ctx.fillStyle = COLOR_LAYER[activeLayer] ?? "rgba(255,255,255,0.1)";
+      ctx.strokeStyle = COLOR_LAYER[activeLayer] ?? theme.canvasDraft;
+      ctx.fillStyle = COLOR_LAYER[activeLayer] ?? theme.selectionFill;
       ctx.globalAlpha = 0.4;
       ctx.fillRect(n.x, n.y, n.width, n.height);
       ctx.globalAlpha = 1;
@@ -2112,7 +2116,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
 
     // ── In-progress polygon ───────────────────────────────────────────
     if (activeTool === "polygon" && polyDraft.length > 0) {
-      ctx.strokeStyle = COLOR_LAYER[activeLayer] ?? "#fff";
+      ctx.strokeStyle = COLOR_LAYER[activeLayer] ?? theme.canvasDraft;
       ctx.lineWidth = 1.5 / v.zoom;
       ctx.beginPath();
       ctx.moveTo(polyDraft[0].x, polyDraft[0].y);
@@ -2121,7 +2125,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
       }
       if (polyDraft.length >= 3) {
         ctx.closePath();
-        ctx.fillStyle = COLOR_LAYER[activeLayer] ?? "rgba(255,255,255,0.1)";
+        ctx.fillStyle = COLOR_LAYER[activeLayer] ?? theme.selectionFill;
         ctx.globalAlpha = 0.25;
         ctx.fill();
         ctx.globalAlpha = 1;
@@ -2139,7 +2143,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
         ctx.setLineDash([]);
       }
       // Vertex dots.
-      ctx.fillStyle = COLOR_LAYER[activeLayer] ?? "#fff";
+      ctx.fillStyle = COLOR_LAYER[activeLayer] ?? theme.canvasDraft;
       const dotR = 3 / v.zoom;
       for (const p of polyDraft) {
         ctx.beginPath();
@@ -2161,7 +2165,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
             ? snappedCursorRef.current ?? cursorRef.current
             : null;
         const r = cur ? Math.hypot(cur.x - snapCenter.x, cur.y - snapCenter.y) : 0;
-        const color = COLOR_LAYER[activeLayer] ?? "#fff";
+        const color = COLOR_LAYER[activeLayer] ?? theme.canvasDraft;
         ctx.strokeStyle = color;
         ctx.lineWidth = 1.5 / v.zoom;
         ctx.beginPath();
@@ -2197,9 +2201,9 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
           const w = ctx.measureText(label).width + 10;
           const lx = Math.min(cw - w - 4, Math.max(4, sx + 12));
           const ly = Math.min(ch - 14, Math.max(10, sy - 12));
-          ctx.fillStyle = "rgba(0,0,0,0.72)";
+          ctx.fillStyle = theme.dataLabelBg;
           ctx.fillRect(lx, ly - 8, w, 16);
-          ctx.fillStyle = "#f5e7c8";
+          ctx.fillStyle = theme.dataLabelText;
           ctx.fillText(label, lx + 5, ly);
           ctx.restore();
         }
@@ -2212,7 +2216,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
       const umPerPxLocal = propsRef.current.umPerPx ?? 1;
       const lwPx = polylineWidth / umPerPxLocal;
       const finalLineWidth = Math.max(lwPx, 0.5);
-      ctx.strokeStyle = COLOR_LAYER[activeLayer] ?? "#fff";
+      ctx.strokeStyle = COLOR_LAYER[activeLayer] ?? theme.canvasDraft;
       ctx.lineWidth = finalLineWidth;
       ctx.lineCap = "butt"; ctx.lineJoin = "round";
       // Draw committed segments (solid)
@@ -2237,7 +2241,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
         ctx.setLineDash([]);
       }
       ctx.lineCap = "butt"; ctx.lineJoin = "miter";
-      ctx.fillStyle = COLOR_LAYER[activeLayer] ?? "#fff";
+      ctx.fillStyle = COLOR_LAYER[activeLayer] ?? theme.canvasDraft;
       const dotR = 3 / v.zoom;
       for (const p of polylineDraft) { ctx.beginPath(); ctx.arc(p.x, p.y, dotR, 0, Math.PI * 2); ctx.fill(); }
     }
@@ -2365,12 +2369,12 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
             const h = INST_FONT_SIZE + TYPE_FONT_SIZE + gap + plate.instanceExtra;
             const bx = a.x + plate.instanceOffsetX / v.zoom;
             const by = a.y - plate.instanceOffsetY / v.zoom - h;
-            ctx.fillStyle = "rgba(0,0,0,0.75)";
+            ctx.fillStyle = theme.dataLabelBg;
             ctx.fillRect(bx, by, w, h);
             ctx.fillStyle = color;
             ctx.font = `700 ${INST_FONT_SIZE}px monospace`;
             ctx.fillText(name, bx + padX, by + INST_FONT_SIZE);
-            ctx.fillStyle = "rgba(255,255,255,0.75)";
+            ctx.fillStyle = theme.dataLabelText;
             ctx.font = `400 ${TYPE_FONT_SIZE}px monospace`;
             ctx.fillText(typeStr, bx + padX, by + INST_FONT_SIZE + TYPE_FONT_SIZE + gap);
           }
@@ -2395,11 +2399,11 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
           ctx.arc(sx, sy, TERM_RADIUS / v.zoom, 0, Math.PI * 2);
           ctx.fillStyle = TERM_COLORS[pt.name] ?? color;
           ctx.fill();
-          ctx.strokeStyle = "rgba(0,0,0,0.6)";
+          ctx.strokeStyle = theme.dataLabelStroke;
           ctx.lineWidth = 0.5 / v.zoom;
           ctx.stroke();
           // Background rect
-          ctx.fillStyle = "rgba(0,0,0,0.7)";
+          ctx.fillStyle = theme.dataLabelBg;
           ctx.fillRect(sx + plate.terminalPad * 0.75, sy - th / 2, tw, th);
           // Label text
           ctx.fillStyle = color;
@@ -2412,8 +2416,8 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     const liveM = liveMarqueeRef.current;
     if (liveM && (Math.abs(liveM.width) > 0 || Math.abs(liveM.height) > 0)) {
       const n = normalizeRect(liveM);
-      ctx.fillStyle = "rgba(58, 169, 255, 0.10)";
-      ctx.strokeStyle = "rgba(58, 169, 255, 0.95)";
+      ctx.fillStyle = theme.selectionFill;
+      ctx.strokeStyle = theme.selectionOutline;
       ctx.lineWidth = 1 / v.zoom;
       ctx.fillRect(n.x, n.y, n.width, n.height);
       ctx.strokeRect(n.x, n.y, n.width, n.height);

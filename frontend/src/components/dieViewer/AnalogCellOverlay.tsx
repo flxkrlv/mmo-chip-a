@@ -4,10 +4,12 @@ import { analogFootprint } from "../../lib/analogPlacement";
 import { rectCornerPoints } from "../../lib/libraryPlacement";
 import { drawCellLayers } from "../../renderer/annotations/shapes";
 import type { TileBounds, Viewport } from "../../renderer/types";
+import { getWorkspaceTheme, subscribeWorkspaceTheme } from "../../lib/workspaceTheme";
 import type { AnalogCellTool } from "./useAnalogCellTool";
 
 /** Visual handle size in CSS px — matches the other editable overlays. */
 const HANDLE_PX = 10;
+/** Device-family identity color used for the orientation mark and tag text. */
 const COLOR = "#8fe3b0";
 
 /**
@@ -67,7 +69,8 @@ export function AnalogCellOverlay({
       // The stretch: the device is drawn bigger, exactly as it will be
       // placed (the placed cell is laid out at the stretched scale).
       ctx.scale(d.k, d.k);
-      ctx.fillStyle = "rgba(143,227,176,0.10)";
+      const theme = getWorkspaceTheme();
+      ctx.fillStyle = theme.selectionFill;
       ctx.fillRect(0, 0, w, h);
       const bounds: TileBounds = {
         size: 0,
@@ -96,12 +99,12 @@ export function AnalogCellOverlay({
       const sy = (fp.y - vp.originY) * vp.zoom;
       const sw = fp.width * vp.zoom;
       const sh = fp.height * vp.zoom;
-      ctx.strokeStyle = COLOR;
+      ctx.strokeStyle = theme.selectionOutline;
       ctx.lineWidth = 1.5;
       ctx.setLineDash([6, 4]);
       ctx.strokeRect(sx, sy, sw, sh);
       ctx.setLineDash([]);
-      ctx.fillStyle = "#fff";
+      ctx.fillStyle = theme.selectionHandle;
       for (const c of rectCornerPoints({ x: sx, y: sy, width: sw, height: sh })) {
         ctx.beginPath();
         ctx.rect(c.x - HANDLE_PX / 2, c.y - HANDLE_PX / 2, HANDLE_PX, HANDLE_PX);
@@ -112,7 +115,7 @@ export function AnalogCellOverlay({
       ctx.font = "500 11px ui-monospace, SFMono-Regular, Menlo, monospace";
       const tw = ctx.measureText(tag).width + 10;
       const ty = sy - 24 < 0 ? sy + sh + 6 : sy - 24;
-      ctx.fillStyle = "rgba(20,24,32,0.85)";
+      ctx.fillStyle = theme.dataLabelBg;
       ctx.fillRect(sx, ty, tw, 18);
       ctx.fillStyle = COLOR;
       ctx.fillText(tag, sx + 5, ty + 13);
@@ -121,12 +124,14 @@ export function AnalogCellOverlay({
     draw();
     const unsubDraft = draftLive.subscribe(schedule);
     const unsubVp = viewportStore.subscribe(schedule);
+    const unsubTheme = subscribeWorkspaceTheme(schedule);
     const ro = new ResizeObserver(schedule);
     ro.observe(canvas);
     return () => {
       if (raf) cancelAnimationFrame(raf);
       unsubDraft();
       unsubVp();
+      unsubTheme();
       ro.disconnect();
     };
   }, [draftLive, viewportStore, layout, scale]);

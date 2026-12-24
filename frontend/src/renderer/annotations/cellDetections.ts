@@ -5,12 +5,8 @@ import {
   mlCellId,
   type Proposal
 } from "../../lib/cellDetection";
-import {
-  CELL_OUTLINE_PX,
-  PICK,
-  SELECT_COLOR,
-  SELECT_FILL
-} from "./style";
+import { CELL_OUTLINE_PX, PICK } from "./style";
+import { getWorkspaceTheme } from "../../lib/workspaceTheme";
 
 /** Kind tag for visibility filtering. */
 export const ML_CELL_KIND = "ml-cell";
@@ -49,9 +45,10 @@ export function buildCellDetectionAnnotation(p: Proposal): Annotation {
       ctx.scale(cell.flippedH ? -1 : 1, cell.flippedV ? -1 : 1);
       ctx.translate(-w / 2, -h / 2);
 
-      ctx.fillStyle = state.selected ? SELECT_FILL : FILL;
+      const theme = getWorkspaceTheme();
+      ctx.fillStyle = state.selected ? theme.selectionFill : FILL;
       ctx.fillRect(0, 0, w, h);
-      ctx.strokeStyle = state.selected ? SELECT_COLOR : STROKE;
+      ctx.strokeStyle = state.selected ? theme.selectionOutline : STROKE;
       ctx.lineWidth = (state.selected ? CELL_OUTLINE_PX + 1 : CELL_OUTLINE_PX) / z;
       ctx.setLineDash(state.selected ? [] : [6 / z, 4 / z]);
       ctx.strokeRect(0, 0, w, h);
@@ -68,7 +65,7 @@ export function buildCellDetectionAnnotation(p: Proposal): Annotation {
         const padX = 3 / z;
         const padY = 1.5 / z;
         const tw = ctx.measureText(label).width;
-        ctx.fillStyle = state.selected ? SELECT_COLOR : STROKE;
+        ctx.fillStyle = state.selected ? theme.selectionOutline : STROKE;
         ctx.fillRect(bbox.x, bbox.y, tw + padX * 2, px + padY * 2);
         ctx.fillStyle = "#1a1020";
         ctx.fillText(label, bbox.x + padX, bbox.y + padY);

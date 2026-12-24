@@ -198,8 +198,8 @@ export function FloorplanEditHandles({ region, viewport, live, setLive, onCommit
         y={c.y - HANDLE_PX / 2}
         width={HANDLE_PX}
         height={HANDLE_PX}
-        fill="#fff"
-        stroke="#222"
+        fill="var(--selection-handle)"
+        stroke="var(--selection-outline)"
         strokeWidth={1.2}
         style={{ pointerEvents: "auto", cursor }}
         onPointerDown={onPointerDown}
@@ -217,8 +217,8 @@ export function FloorplanEditHandles({ region, viewport, live, setLive, onCommit
         {live && (
           <polygon
             points={pts.map((p) => `${p.x},${p.y}`).join(" ")}
-            fill="rgba(255,255,255,0.06)"
-            stroke="#fff"
+            fill="var(--selection-fill)"
+            stroke="var(--selection-outline)"
             strokeWidth={1}
             strokeDasharray="4 3"
             style={{ pointerEvents: "none" }}
@@ -235,8 +235,8 @@ export function FloorplanEditHandles({ region, viewport, live, setLive, onCommit
                 cx={c.x}
                 cy={c.y}
                 r={MID_R_PX}
-                fill="rgba(0,0,0,0.5)"
-                stroke="#fff"
+                fill="var(--helper-chip-bg)"
+                stroke="var(--selection-outline)"
                 strokeWidth={1.2}
                 style={{ pointerEvents: "auto", cursor: "copy" }}
                 onPointerDown={(e) =>
@@ -278,8 +278,8 @@ export function FloorplanEditHandles({ region, viewport, live, setLive, onCommit
             y={a.y}
             width={Math.max(0, b.x - a.x)}
             height={Math.max(0, b.y - a.y)}
-            fill="rgba(255,255,255,0.06)"
-            stroke="#fff"
+            fill="var(--selection-fill)"
+            stroke="var(--selection-outline)"
             strokeWidth={1}
             strokeDasharray="4 3"
             style={{ pointerEvents: "none" }}
@@ -294,10 +294,10 @@ export function FloorplanEditHandles({ region, viewport, live, setLive, onCommit
           <text
             x={b.x - 4}
             y={b.y - 4}
-            fill="#ddd"
+            fill="var(--helper-text)"
             fontSize={11}
             textAnchor="end"
-            style={{ pointerEvents: "none", textShadow: "0 0 3px rgba(0,0,0,0.8)" }}
+            style={{ pointerEvents: "none", textShadow: "0 0 3px var(--data-label-stroke)" }}
           >
             {Math.round(x1 - x0)} × {Math.round(y1 - y0)} px
           </text>

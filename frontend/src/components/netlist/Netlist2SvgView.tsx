@@ -9,7 +9,18 @@
 import { useEffect, useRef, useState, useCallback, forwardRef, useImperativeHandle } from "react";
 import Panzoom from "@panzoom/panzoom";
 import type { PanzoomObject } from "@panzoom/panzoom";
-import { buildSkin, type LayoutStrategy, type LayoutDirection, type CompactionLevel } from "../../lib/schematic/netlist2svgSkin";
+import {
+  NETLIST2SVG_DISPLAY_CLASSES,
+  NETLIST2SVG_EXPORT_BACKGROUND,
+  NETLIST2SVG_EXPORT_CLASS,
+  NETLIST2SVG_EXPORT_STYLE,
+  buildDisplaySkin,
+  displaySvgClass,
+  type LayoutStrategy,
+  type LayoutDirection,
+  type CompactionLevel,
+} from "../../lib/schematic/netlist2svgSkin";
+import { useWorkspaceTheme } from "../../lib/workspaceTheme";
 
 interface Netlist2SvgModule {
   render(skin: string, netlist: unknown, cb?: (err: Error | null, result?: string) => void): Promise<string>;
@@ -70,6 +81,9 @@ export const Netlist2SvgView = forwardRef<Netlist2SvgHandle, Props>(function Net
   const svgRef = useRef<SVGSVGElement | null>(null);
   const panzoomRef = useRef<PanzoomObject | null>(null);
   const [tooltip, setTooltip] = useState<TooltipData | null>(null);
+  const themeMode = useWorkspaceTheme().mode;
+  const themeModeRef = useRef(themeMode);
+  themeModeRef.current = themeMode;
 
   // ── Panzoom ──────────────────────────────────────────────────
   const initPanzoom = useCallback(() => {
@@ -88,10 +102,11 @@ export const Netlist2SvgView = forwardRef<Netlist2SvgHandle, Props>(function Net
     getSvgString() {
       const svg = svgRef.current; if (!svg) return null;
       const clone = svg.cloneNode(true) as SVGSVGElement;
-      if (clone.classList.contains("n2s-svg")) { clone.classList.remove("n2s-svg"); clone.classList.add("n2s-light"); }
+      clone.classList.remove(NETLIST2SVG_DISPLAY_CLASSES.dark, NETLIST2SVG_DISPLAY_CLASSES.light);
+      clone.classList.add(NETLIST2SVG_EXPORT_CLASS);
       const ss = document.createElementNS("http://www.w3.org/2000/svg", "style");
-      ss.textContent = ".n2s-light{fill:none!important}.n2s-light .symbol{stroke-width:2}.n2s-light .detail,.n2s-light .symbol{stroke-linejoin:round;stroke-linecap:round}";
-      clone.prepend(ss); clone.style.background = "#ffffff";
+      ss.textContent = NETLIST2SVG_EXPORT_STYLE;
+      clone.prepend(ss); clone.style.background = NETLIST2SVG_EXPORT_BACKGROUND;
       return new XMLSerializer().serializeToString(clone);
     },
     getJson() { return netlistJson; },
@@ -135,10 +150,11 @@ export const Netlist2SvgView = forwardRef<Netlist2SvgHandle, Props>(function Net
     if (!container) return;
     const seq = ++renderSeq.current;
     try {
-      const skin = buildSkin(layoutStrategy, layoutDirection, compactionLevel);
+      const skin = buildDisplaySkin(layoutStrategy, layoutDirection, compactionLevel);
       let svg = await window.netlist2svg.render(skin, netlistJson);
       if (seq !== renderSeq.current) return;
-      svg = svg.replace("<svg ", `<svg class="n2s-svg" `);
+      const svgClass = displaySvgClass(themeModeRef.current);
+      svg = svg.replace("<svg ", `<svg class="${svgClass}" `);
       container.innerHTML = svg;
       svgRef.current = container.querySelector("svg");
       if (svgRef.current) {
@@ -192,6 +208,15 @@ export const Netlist2SvgView = forwardRef<Netlist2SvgHandle, Props>(function Net
   useEffect(() => { if (status === "ready" && netlistJson) renderSchematic(); }, [status, netlistJson, layoutStrategy, renderSchematic]);
   useEffect(() => { svgRef.current = null; }, [netlistJson]);
 
+  // Theme switch only swaps the display CSS class on the rendered SVG;
+  // geometry, pan/zoom, and export output are untouched.
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    svg.classList.remove(NETLIST2SVG_DISPLAY_CLASSES.dark, NETLIST2SVG_DISPLAY_CLASSES.light);
+    svg.classList.add(displaySvgClass(themeMode));
+  }, [themeMode]);
+
   // ── Render branches ──────────────────────────────────────────
   if (status === "loading") return <LoadingIndicator message="Loading schematic engine (ELK.js)…" />;
   if (status === "error") return <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: height ?? "100%", color: "var(--warn)", fontStyle: "italic", fontSize: 11, padding: 16 }}>⚠ {errorMsg}</div>;
@@ -199,7 +224,7 @@ export const Netlist2SvgView = forwardRef<Netlist2SvgHandle, Props>(function Net
 
   return (
     <div style={{ position: "relative", width: "100%", height: height ?? "100%", overflow: "hidden" }}>
-      <div ref={containerRef} style={{ width: "100%", height: "100%", cursor: "grab", background: "var(--card)" }} />
+      <div ref={containerRef} style={{ width: "100%", height: "100%", cursor: "grab", background: "var(--canvas-bg)" }} />
       {tooltip && (
         <div style={{
           position: "fixed", left: tooltip.x, top: tooltip.y, zIndex: 9999,

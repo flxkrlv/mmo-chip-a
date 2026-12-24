@@ -5048,7 +5048,6 @@ function DieViewer({ dieId }: { dieId: string }) {
             <TiledCanvas
               layers={allLayers}
               initialViewport={initialViewport}
-              background="#0c0c08"
               minZoom={minZoom}
               maxZoom={32}
               cursor={
