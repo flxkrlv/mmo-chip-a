@@ -1,0 +1,497 @@
+import {
+  WORKSPACE_MAX_OUTPUT_EDGE,
+  WORKSPACE_MAX_OUTPUT_PIXELS,
+  WORKSPACE_MAX_SCALE,
+  WORKSPACE_MIN_SCALE,
+  applyTransform,
+  computeStitchLayout,
+  normalizeTransform,
+  transformBounds,
+  transformMatrix,
+  type WorkspaceAutoResult,
+  type WorkspacePoint,
+  type WorkspaceSession,
+  type WorkspaceStitchConfig,
+  type WorkspaceStitchItem,
+  type WorkspaceTransform
+} from "shared/imageWorkspace";
+
+export interface WorkspaceViewport {
+  scale: number;
+  offsetX: number;
+  offsetY: number;
+}
+
+/**
+ * Fit a native-pixel rectangle into the canvas CSS-pixel viewport with a
+ * uniform scale and a uniform margin. Never returns a zero scale.
+ */
+export function fitWorkspaceViewport(
+  contentWidth: number,
+  contentHeight: number,
+  canvasWidth: number,
+  canvasHeight: number,
+  padding = 24
+): WorkspaceViewport {
+  const w = Math.max(1, Number.isFinite(contentWidth) ? contentWidth : 1);
+  const h = Math.max(1, Number.isFinite(contentHeight) ? contentHeight : 1);
+  const cw = Math.max(1, canvasWidth);
+  const ch = Math.max(1, canvasHeight);
+  const availW = Math.max(1, cw - Math.min(padding, cw / 3) * 2);
+  const availH = Math.max(1, ch - Math.min(padding, ch / 3) * 2);
+  const scale = Math.max(0.0001, Math.min(availW / w, availH / h));
+  return {
+    scale,
+    offsetX: (cw - w * scale) / 2,
+    offsetY: (ch - h * scale) / 2
+  };
+}
+
+export function nativeToViewport(point: WorkspacePoint, viewport: WorkspaceViewport): WorkspacePoint {
+  return {
+    x: viewport.offsetX + point.x * viewport.scale,
+    y: viewport.offsetY + point.y * viewport.scale
+  };
+}
+
+export function viewportToNative(point: WorkspacePoint, viewport: WorkspaceViewport): WorkspacePoint {
+  return {
+    x: (point.x - viewport.offsetX) / viewport.scale,
+    y: (point.y - viewport.offsetY) / viewport.scale
+  };
+}
+
+export function panWorkspaceViewport(
+  viewport: WorkspaceViewport,
+  dx: number,
+  dy: number
+): WorkspaceViewport {
+  return {
+    scale: viewport.scale,
+    offsetX: viewport.offsetX + dx,
+    offsetY: viewport.offsetY + dy
+  };
+}
+
+/** Zoom around a canvas-space anchor so the pixel under the cursor stays put. */
+export function zoomWorkspaceViewportAt(
+  viewport: WorkspaceViewport,
+  anchor: WorkspacePoint,
+  factor: number,
+  minScale = 0.0005,
+  maxScale = 64
+): WorkspaceViewport {
+  const nextScale = Math.min(maxScale, Math.max(minScale, viewport.scale * factor));
+  const ratio = nextScale / viewport.scale;
+  return {
+    scale: nextScale,
+    offsetX: anchor.x - (anchor.x - viewport.offsetX) * ratio,
+    offsetY: anchor.y - (anchor.y - viewport.offsetY) * ratio
+  };
+}
+
+/** Entire viewport in native reference coordinates (for overlays/grids). */
+export function viewportNativeRect(viewport: WorkspaceViewport, canvasWidth: number, canvasHeight: number) {
+  const topLeft = viewportToNative({ x: 0, y: 0 }, viewport);
+  const bottomRight = viewportToNative({ x: canvasWidth, y: canvasHeight }, viewport);
+  return {
+    x: topLeft.x,
+    y: topLeft.y,
+    width: bottomRight.x - topLeft.x,
+    height: bottomRight.y - topLeft.y
+  };
+}
+
+/** Centered contain transform: moving image scaled to fit the reference. */
+export function fitTransformToReference(
+  moveWidth: number,
+  moveHeight: number,
+  refWidth: number,
+  refHeight: number
+): WorkspaceTransform {
+  const mw = Math.max(1, moveWidth);
+  const mh = Math.max(1, moveHeight);
+  const rw = Math.max(1, refWidth);
+  const rh = Math.max(1, refHeight);
+  const rawScale = Math.min(rw / mw, rh / mh);
+  const scale = Math.min(WORKSPACE_MAX_SCALE, Math.max(WORKSPACE_MIN_SCALE, rawScale));
+  const pivotX = mw / 2;
+  const pivotY = mh / 2;
+  return normalizeTransform({
+    dx: rw / 2 - pivotX,
+    dy: rh / 2 - pivotY,
+    rotationDeg: 0,
+    scale,
+    pivotX,
+    pivotY,
+    flipX: false,
+    flipY: false
+  });
+}
+
+/** Build a manual-edit transform from an auto-registration result. */
+export function transformFromAutoResult(result: WorkspaceAutoResult): WorkspaceTransform {
+  const pivotRaw = (result.params as { pivot?: unknown } | undefined)?.pivot;
+  let pivotX = 0;
+  let pivotY = 0;
+  if (pivotRaw && typeof pivotRaw === "object") {
+    const p = pivotRaw as { x?: unknown; y?: unknown };
+    if (typeof p.x === "number" && Number.isFinite(p.x)) pivotX = p.x;
+    if (typeof p.y === "number" && Number.isFinite(p.y)) pivotY = p.y;
+  }
+  return normalizeTransform({
+    dx: result.dx,
+    dy: result.dy,
+    rotationDeg: result.rotationDeg,
+    scale: result.scale,
+    pivotX,
+    pivotY,
+    flipX: false,
+    flipY: false
+  });
+}
+
+export interface StitchSize {
+  id: string;
+  width?: number;
+  height?: number;
+}
+
+export type StitchPreviewLayout =
+  | {
+      ok: true;
+      width: number;
+      height: number;
+      placements: Array<{ sourceId: string; transform: WorkspaceTransform; featherAxis: "x" | "y" | null; featherLength: number }>;
+    }
+  | { ok: false; error: string };
+
+/**
+ * Browser-side stitch geometry check using the same constraints as the
+ * server renderer. Missing dimensions are reported as `missing_dimensions`.
+ */
+export function stitchPreviewLayout(
+  sources: StitchSize[],
+  config: Partial<WorkspaceStitchConfig> | null | undefined
+): StitchPreviewLayout {
+  if (sources.length === 0) return { ok: false, error: "no_sources" };
+  const sizes: Array<{ id: string; width: number; height: number }> = [];
+  for (const source of sources) {
+    if (
+      typeof source.width !== "number" ||
+      typeof source.height !== "number" ||
+      !Number.isFinite(source.width) ||
+      !Number.isFinite(source.height) ||
+      source.width < 1 ||
+      source.height < 1
+    ) {
+      return { ok: false, error: "missing_dimensions" };
+    }
+    sizes.push({ id: source.id, width: source.width, height: source.height });
+  }
+  const result = computeStitchLayout(sizes, config);
+  if (!result.ok) return result;
+  if (
+    result.width > WORKSPACE_MAX_OUTPUT_EDGE ||
+    result.height > WORKSPACE_MAX_OUTPUT_EDGE ||
+    result.width * result.height > WORKSPACE_MAX_OUTPUT_PIXELS
+  ) {
+    return { ok: false, error: "output_too_large" };
+  }
+  return result;
+}
+
+/** Merge one manual stitch item transform into the session's item list. */
+export function setManualStitchItem(
+  items: WorkspaceStitchItem[] | undefined,
+  sourceId: string,
+  transform: WorkspaceTransform
+): WorkspaceStitchItem[] {
+  const list = [...(items ?? [])];
+  const index = list.findIndex((item) => item.sourceId === sourceId);
+  const entry: WorkspaceStitchItem = { sourceId, transform: normalizeTransform(transform) };
+  if (index >= 0) list[index] = entry;
+  else list.push(entry);
+  return list;
+}
+
+export function manualStitchItemTransform(
+  items: WorkspaceStitchItem[] | undefined,
+  sourceId: string
+): WorkspaceTransform {
+  const item = (items ?? []).find((entry) => entry.sourceId === sourceId);
+  return normalizeTransform(item?.transform);
+}
+
+export function parsePreviewColor(hex: string): { r: number; g: number; b: number } {
+  const match = /^#?([0-9a-fA-F]{6})$/.exec(hex);
+  if (!match) return { r: 18, g: 18, b: 20 };
+  const n = Number.parseInt(match[1], 16);
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+}
+
+function toHex(value: number): string {
+  return Math.max(0, Math.min(255, Math.round(value))).toString(16).padStart(2, "0");
+}
+
+/** Add two RGB components for the difference-mode readout preview. */
+export function differenceColor(
+  a: { r: number; g: number; b: number },
+  b: { r: number; g: number; b: number }
+): { r: number; g: number; b: number } {
+  return {
+    r: Math.abs(a.r - b.r),
+    g: Math.abs(a.g - b.g),
+    b: Math.abs(a.b - b.b)
+  };
+}
+
+export function colorToHex(color: { r: number; g: number; b: number }): string {
+  return `#${toHex(color.r)}${toHex(color.g)}${toHex(color.b)}`;
+}
+
+export interface DrawablePreviewImage {
+  image: CanvasImageSource;
+  width: number;
+  height: number;
+}
+
+export interface RegistrationDrawOptions {
+  cssWidth: number;
+  cssHeight: number;
+  dpr: number;
+  viewport: WorkspaceViewport;
+  mode: "overlay" | "sxs" | "diff";
+  blend: number;
+  background: string;
+  reference: DrawablePreviewImage | null;
+  moving: DrawablePreviewImage | null;
+  transform: WorkspaceTransform;
+}
+
+function applyViewportToContext(
+  ctx: CanvasRenderingContext2D,
+  viewport: WorkspaceViewport,
+  dpr: number
+): void {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function drawImageNative(
+  ctx: CanvasRenderingContext2D,
+  image: DrawablePreviewImage,
+  viewport: WorkspaceViewport,
+  dpr: number,
+  alpha: number,
+  transform?: WorkspaceTransform
+): void {
+  ctx.save();
+  applyViewportToContext(ctx, viewport, dpr);
+  if (transform) {
+    const m = transformMatrix(transform);
+    // Screen = viewport scale * M + offset; canvas transform(a, c, b, d, e, f)
+    // takes x' = a*x + c*y + e, y' = b*x + d*y + f.
+    ctx.transform(
+      viewport.scale * m.a,
+      viewport.scale * m.c,
+      viewport.scale * m.b,
+      viewport.scale * m.d,
+      viewport.scale * m.e + viewport.offsetX,
+      viewport.scale * m.f + viewport.offsetY
+    );
+  } else {
+    ctx.translate(viewport.offsetX, viewport.offsetY);
+    ctx.scale(viewport.scale, viewport.scale);
+  }
+  ctx.globalAlpha = alpha;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(image.image, 0, 0, image.width, image.height);
+  ctx.restore();
+}
+
+export interface SideBySideLayout {
+  left: WorkspaceViewport;
+  right: WorkspaceViewport;
+  splitX: number;
+  rightOriginX: number;
+  rightWidth: number;
+}
+
+/** Two equal panels: reference on the left, transformed moving on the right. */
+export function sideBySideLayout(
+  canvasWidth: number,
+  canvasHeight: number,
+  refWidth: number,
+  refHeight: number,
+  moveWidth: number,
+  moveHeight: number,
+  transform: WorkspaceTransform,
+  gap = 8,
+  padding = 16
+): SideBySideLayout {
+  const total = Math.max(2, canvasWidth);
+  const panelWidth = Math.max(1, (total - gap) / 2);
+  const splitX = panelWidth + gap / 2;
+  const left = fitWorkspaceViewport(refWidth, refHeight, panelWidth, Math.max(1, canvasHeight), padding);
+  const bounds = transformBounds(Math.max(1, moveWidth), Math.max(1, moveHeight), transform);
+  const rightWidthRaw = Math.max(1, bounds.width);
+  const rightHeightRaw = Math.max(1, bounds.height);
+  const rightFit = fitWorkspaceViewport(rightWidthRaw, rightHeightRaw, panelWidth, Math.max(1, canvasHeight), padding);
+  // Fit right side by placing its bounds inside the panel-local fit.
+  const right: WorkspaceViewport = {
+    scale: rightFit.scale,
+    offsetX: splitX + gap / 2 + rightFit.offsetX - bounds.x * rightFit.scale,
+    offsetY: rightFit.offsetY - bounds.y * rightFit.scale
+  };
+  return { left, right, splitX, rightOriginX: splitX + gap / 2, rightWidth: panelWidth };
+}
+
+/** Draw the Registration preview for the current mode/viewport. */
+export function drawRegistrationPreview(
+  ctx: CanvasRenderingContext2D,
+  options: RegistrationDrawOptions
+): void {
+  const { cssWidth, cssHeight, dpr, viewport, mode, background, reference, moving, transform } = options;
+  const blend = Math.max(0, Math.min(1, options.blend));
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cssWidth, cssHeight);
+  const bg = parsePreviewColor(background);
+  ctx.fillStyle = `rgb(${bg.r}, ${bg.g}, ${bg.b})`;
+  ctx.fillRect(0, 0, cssWidth, cssHeight);
+
+  if (mode === "sxs") {
+    const layout = sideBySideLayout(
+      cssWidth,
+      cssHeight,
+      reference?.width ?? 1,
+      reference?.height ?? 1,
+      moving?.width ?? 1,
+      moving?.height ?? 1,
+      transform
+    );
+    if (reference) drawImageNative(ctx, reference, layout.left, dpr, 1);
+    if (moving) drawImageNative(ctx, moving, layout.right, dpr, 1, transform);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.strokeStyle = "rgba(255,255,255,0.18)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(layout.splitX, 0);
+    ctx.lineTo(layout.splitX, cssHeight);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  if (mode === "diff") {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, cssWidth, cssHeight);
+    if (reference) drawImageNative(ctx, reference, viewport, dpr, 1);
+    if (moving) {
+      ctx.save();
+      applyViewportToContext(ctx, viewport, dpr);
+      const m = transformMatrix(transform);
+      // Difference composite against the reference already painted.
+      ctx.globalCompositeOperation = "difference";
+      ctx.transform(
+        viewport.scale * m.a,
+        viewport.scale * m.c,
+        viewport.scale * m.b,
+        viewport.scale * m.d,
+        viewport.scale * m.e + viewport.offsetX,
+        viewport.scale * m.f + viewport.offsetY
+      );
+      ctx.globalAlpha = blend;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(moving.image, 0, 0, moving.width, moving.height);
+      ctx.restore();
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (reference) drawImageNative(ctx, reference, viewport, dpr, 1);
+  if (moving) drawImageNative(ctx, moving, viewport, dpr, blend, transform);
+  ctx.restore();
+}
+
+export interface StitchDrawOptions {
+  cssWidth: number;
+  cssHeight: number;
+  dpr: number;
+  viewport: WorkspaceViewport;
+  layout: Extract<StitchPreviewLayout, { ok: true }>;
+  images: Map<string, DrawablePreviewImage>;
+  background: string;
+}
+
+/** Draw the deterministic stitch layout client-side (no feather filter). */
+export function drawStitchPreview(
+  ctx: CanvasRenderingContext2D,
+  options: StitchDrawOptions
+): void {
+  const { cssWidth, cssHeight, dpr, viewport, layout, images, background } = options;
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cssWidth, cssHeight);
+  const bg = parsePreviewColor(background);
+  ctx.fillStyle = `rgb(${bg.r}, ${bg.g}, ${bg.b})`;
+  ctx.fillRect(0, 0, cssWidth, cssHeight);
+  for (const placement of layout.placements) {
+    const image = images.get(placement.sourceId);
+    if (!image) continue;
+    drawImageNative(ctx, image, viewport, dpr, 1, placement.transform);
+  }
+  ctx.restore();
+}
+
+/** Convenience: transform of a source under the session's moving transform. */
+export function previewMovingCorners(
+  width: number,
+  height: number,
+  transform: WorkspaceTransform
+): WorkspacePoint[] {
+  return [
+    { x: 0, y: 0 },
+    { x: width, y: 0 },
+    { x: width, y: height },
+    { x: 0, y: height }
+  ].map((point) => applyTransform(point, transform));
+}
+
+/** Build a workspace session snapshot for save/render/stitch requests. */
+export function buildWorkspaceSessionSnapshot(input: {
+  sessionId: string | null;
+  name: string;
+  mode: WorkspaceSession["mode"];
+  createdAt: string | null;
+  sources: WorkspaceSession["sources"];
+  referenceId: string | null;
+  moveId: string | null;
+  transform: WorkspaceTransform;
+  controlPoints: WorkspaceSession["controlPoints"];
+  method: WorkspaceSession["method"];
+  auto: WorkspaceAutoResult | null;
+  stitch: WorkspaceStitchConfig;
+}): WorkspaceSession {
+  const now = new Date().toISOString();
+  return {
+    id: input.sessionId ?? "",
+    name: input.name.trim() || "Untitled session",
+    mode: input.mode,
+    createdAt: input.createdAt ?? now,
+    updatedAt: now,
+    sources: input.sources,
+    referenceId: input.referenceId,
+    moveId: input.moveId,
+    transform: normalizeTransform(input.transform),
+    controlPoints: input.controlPoints,
+    method: input.method,
+    auto: input.auto,
+    stitch: input.stitch,
+    history: []
+  };
+}

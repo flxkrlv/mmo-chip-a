@@ -12,6 +12,7 @@ import { createJobsRouter } from "./api/jobs.js";
 import { createMLRouter } from "./api/ml.js";
 import { createOverlayImagesRouter } from "./api/overlayImages.js";
 import { createImageLibraryRouter } from "./imageLibrary.js";
+import { createImageWorkspaceRouter } from "./imageWorkspace.js";
 import { createMLExportRouter } from "./api/mlExport.js";
 import { createAnalogExportRouter } from "./api/analogExport.js";
 import { createLvsRouter } from "./api/lvs.js";
@@ -122,6 +123,7 @@ export function createApp(config: {
   app.use(createLvsRouter({ dataRoot: config.dataRoot }));
   app.use(createOverlayImagesRouter({ dataRoot: config.dataRoot }));
   app.use(createImageLibraryRouter({ dataRoot: config.dataRoot }));
+  app.use(createImageWorkspaceRouter({ dataRoot: config.dataRoot }));
   const predictor = createMLPredictor({
     mlSidecarUrl: config.mlSidecarUrl,
     dataRoot: config.dataRoot,

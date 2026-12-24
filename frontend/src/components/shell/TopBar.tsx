@@ -21,7 +21,8 @@ const PHASE_TABS = [
   { path: "/analog-netlist", label: "Netlist (Analog)", die: "query" as const, hotkey: "Shift+5" },
   { path: "/spice-sim", label: "Spice Sim", die: "query" as const },
   { path: "/ic-package", label: "Pin planner", die: "query" as const },
-  { path: "/images", label: "Images", die: "query" as const, hotkey: "Shift+6" }
+  { path: "/images", label: "Images", die: "query" as const, hotkey: "Shift+6" },
+  { path: "/workspace", label: "Workspace", die: "query" as const, hotkey: "Shift+7" }
 ];
 
 function tabTarget(

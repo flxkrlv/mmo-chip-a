@@ -155,6 +155,46 @@ async function appendCompactOverlayImages(
 
 const LIBRARY_ORIGINAL_NAME = /^[a-f0-9]{64}\.(?:png|jpg|webp|tif|qoi)$/;
 
+const WORKSPACE_SESSIONS_ENTRY = "image-workspace/sessions.json";
+
+function validateWorkspaceSessionsFile(text: string): string {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new ProjectIOError(400, "Invalid image-workspace/sessions.json");
+  }
+  if (
+    typeof parsed !== "object" ||
+    parsed === null ||
+    Array.isArray(parsed) ||
+    !Array.isArray((parsed as { sessions?: unknown }).sessions)
+  ) {
+    throw new ProjectIOError(400, "Invalid image-workspace/sessions.json");
+  }
+  const sessions = (parsed as { sessions: unknown[] }).sessions.filter(
+    (session): session is { id: string } =>
+      typeof session === "object" &&
+      session !== null &&
+      typeof (session as { id?: unknown }).id === "string" &&
+      /^ws-[a-f0-9]{12}$/.test((session as { id: string }).id)
+  );
+  return `${JSON.stringify({ version: 1, sessions }, null, 2)}\n`;
+}
+
+async function appendWorkspaceSessions(archive: Archiver, dieDir: string): Promise<void> {
+  const p = path.join(dieDir, "image-workspace", "sessions.json");
+  if (!(await fileExists(p))) return;
+  try {
+    const text = await fs.readFile(p, "utf8");
+    if (text.length > MAX_TEXT_ENTRY_BYTES) return;
+    const valid = validateWorkspaceSessionsFile(text);
+    archive.append(valid, { name: WORKSPACE_SESSIONS_ENTRY });
+  } catch {
+    // Malformed local sessions are skipped on export rather than leaking.
+  }
+}
+
 async function appendProjectImageLibrary(archive: Archiver, dieDir: string): Promise<void> {
   const root = path.join(dieDir, "image-library");
   if (!(await fileExists(path.join(root, "index.json")))) return;
@@ -281,6 +321,11 @@ async function queueExport(
   // thumbnails/previews are regenerated lazily on the target machine.
   await measure("image-library/", async () => {
     await appendProjectImageLibrary(archive, dieDir);
+  });
+
+  // 7d. Image Workspace saved sessions (Gate 7) — portable with the project.
+  await measure(WORKSPACE_SESSIONS_ENTRY, async () => {
+    await appendWorkspaceSessions(archive, dieDir);
   });
 
   // 8. Full mode extras — iterate manually for size logging
@@ -413,6 +458,7 @@ async function handleImport(
     await ensureDir(path.join(stagedDieDir, "tiles"));
     await ensureDir(stagedOverlayDir);
     await ensureDir(stagedExtrasDir);
+    await ensureDir(path.join(stagedDieDir, "image-workspace"));
 
     const seenSingleEntries = new Set<string>(["metadata.json"]);
     const importedOverlays = new Map<string, { manifest?: string; original?: { name: string; path: string } }>();
@@ -429,6 +475,7 @@ async function handleImport(
         entry.entryName === "spice_config.json" ||
         entry.entryName === "analog-devices.json" ||
         entry.entryName === "settings.json" ||
+        entry.entryName === WORKSPACE_SESSIONS_ENTRY ||
         entry.entryName === "preferences.json" ||
         entry.entryName === "device-registry.json" ||
         entry.entryName === "analog-names.json"
@@ -441,7 +488,8 @@ async function handleImport(
           entry.entryName === "annotations.json" ||
           entry.entryName === "spice_config.json" ||
           entry.entryName === "analog-devices.json" ||
-          entry.entryName === "settings.json"
+          entry.entryName === "settings.json" ||
+          entry.entryName === WORKSPACE_SESSIONS_ENTRY
             ? path.join(stagedDieDir, entry.entryName)
             : path.join(stagedExtrasDir, entry.entryName);
         await archive.extractEntry(entry, target);
@@ -520,6 +568,16 @@ async function handleImport(
       }
       // Unknown top-level files are intentionally ignored to preserve compatibility
       // with project bundles created by newer versions of the application.
+    }
+
+    // Validate and rewrite imported workspace sessions so a malformed bundle
+    // fails closed instead of landing in the project.
+    const stagedSessions = path.join(stagedDieDir, "image-workspace", "sessions.json");
+    if (await fileExists(stagedSessions)) {
+      const raw = await readStagedText(stagedSessions);
+      if (raw === null) throw new ProjectIOError(400, "Invalid image-workspace/sessions.json");
+      const validated = validateWorkspaceSessionsFile(raw);
+      await fs.writeFile(stagedSessions, validated, "utf8");
     }
 
     let resolvedOriginalPath: string | null = restoredOriginalRelative
@@ -798,7 +856,7 @@ async function pruneProjectArtefacts(dieDir: string): Promise<void> {
   for (const artefact of ["metadata.json", "annotations.json", "spice_config.json", "analog-devices.json", "settings.json"]) {
     await fs.rm(path.join(dieDir, artefact), { force: true }).catch(() => {});
   }
-  for (const dir of ["original", "tiles", "export", "comment-images", "overlay-images", "image-library"]) {
+  for (const dir of ["original", "tiles", "export", "comment-images", "overlay-images", "image-library", "image-workspace"]) {
     await fs.rm(path.join(dieDir, dir), { recursive: true, force: true }).catch(() => {});
   }
   // Leave project.json in place? No — the project was never created successfully.

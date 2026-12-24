@@ -1,6 +1,6 @@
-# Image Library & Image Workspace — Design (Gate 6 + Gate 7)
+# Image Library & Image Workspace — Design and Implementation (Gates 6–7)
 
-Status: implementation baseline for Gate 6 (Image Library) and Gate 7 (Image Workspace).
+Status: implemented baseline for Gate 6 (Image Library) and Gate 7 (Image Workspace).
 Scope keeps the existing DIE base-image model: an image is never a DIE by itself.
 
 ## 1. Goals
@@ -32,6 +32,9 @@ Two isolated scopes. The same bytes may exist in both scopes; dedup never crosse
   <sha256>.<ext>
   <sha256>.thumb.jpg
   <sha256>.preview.jpg
+
+<projectDir>/image-workspace/
+  sessions.json                     # saved Registration / Stitch sessions
 ```
 
 - `projectDir` is resolved through `resolveProjectDir()` so managed and folder projects behave
@@ -40,128 +43,113 @@ Two isolated scopes. The same bytes may exist in both scopes; dedup never crosse
   Format is detected from decoded content (PNG/JPEG/WebP/TIFF/QOI; BMP normalized to PNG),
   never trusted from the extension. The stored file extension follows the detected format.
 - Supported formats: PNG, JPEG, WebP, TIFF, QOI. BMP is accepted at upload and archived as PNG.
-- `index.json`:
+- `index.json`: `{ version: 1, collections: [...], assets: [...] }`. The built-in `all`
+  collection always exists; every asset belongs to it. Missing original files are dropped from
+  listings instead of returning broken records.
+- Deletion removes only the scope's original + derivatives + index entry; it never touches DIE
+  tiles or the other scope. Safe delete blocks project-scope assets referenced by a project
+  overlay source or the project base original (`409 dependency_in_use` with references), and
+  blocks global-scope assets referenced by a saved workspace session.
 
-```json
-{
-  "version": 1,
-  "collections": [{ "id": "all", "name": "All", "createdAt": "..." }],
-  "assets": [{
-    "id": "<sha256>",
-    "name": "photo",
-    "originalFilename": "photo.png",
-    "format": "png",
-    "width": 4096,
-    "height": 3072,
-    "size": 123456,
-    "createdAt": "...",
-    "updatedAt": "...",
-    "collections": ["all"]
-  }]
-}
-```
+## 3. Image Library API
 
-- Missing files are dropped from listings instead of returning broken records.
-- Deletion removes only the scope's original + derivatives + index entry. It never touches
-  DIE tiles or the other scope.
-- Safe delete: project-scope assets referenced by a project overlay source or the project
-  base original (hash match) return `409 dependency_in_use` with the references.
-  Global-scope assets referenced by a saved workspace session return `409` unless the
-  session is changed first.
-
-## 3. API
-
-Global (auth required except public GET image bytes):
+Global router mounted at `/api/image-library`; project mirror at
+`/api/dies/:dieId/image-library` (same handler factory).
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/image-library` | list; `q`, `format`, `collection`, `sort=name\|createdAt\|size\|width`, `order`, `limit`, `offset` |
-| POST | `/api/image-library/upload` | multipart `file`; optional `name`, `collection`; returns 201 asset or 200 duplicate |
-| GET | `/api/image-library/:id/thumbnail` | cached JPEG, max edge 320 (public GET) |
-| GET | `/api/image-library/:id/preview` | cached JPEG, max edge 1024 (public GET) |
-| GET | `/api/image-library/:id/original` | untouched original bytes (public GET) |
-| GET | `/api/image-library/:id/usage` | references from workspace sessions |
-| PATCH | `/api/image-library/:id` | rename / collection membership |
-| DELETE | `/api/image-library/:id` | safe delete with dependency check |
-| GET/POST/DELETE | `/api/image-library/collections` | list / create / delete (delete removes membership only) |
+| GET | `/` | list; `q`, `format`, `collection`, `sort=name\|createdAt\|size\|width\|height`, `order=asc\|desc`, `limit`, `offset`; returns `{ images, total, limit, offset, collections }` |
+| POST | `/upload` | multipart `file`, optional `name`, repeated `collections`; 201 new or 200 duplicate |
+| GET | `/collections` | list collections |
+| POST | `/collections` | create `{ name }` |
+| DELETE | `/collections/:collectionId` | delete custom collection (removes membership only) |
+| GET | `/:assetId` | asset detail |
+| PATCH | `/:assetId` | rename and/or set collection membership |
+| DELETE | `/:assetId` | safe delete; `409 { error: "dependency_in_use", usage }` when referenced |
+| GET | `/:assetId/usage` | reference list |
+| GET | `/:assetId/thumbnail` | public GET cached JPEG max edge 320 |
+| GET | `/:assetId/preview` | public GET cached JPEG max edge 1024 |
+| GET | `/:assetId/original` | public GET untouched original bytes |
 
-Project scope mirrors the same under `/api/dies/:dieId/image-library...`. Project list adds
-`usage` entries with `{ kind: "base" | "overlay", sourceId }` plus overlay count, and shows the
-project's own asset list only. Both scopes return `{ images, total }` for the list call.
-
-No new WebSocket event is introduced in Gate 6: image-library mutations are ordinary HTTP
-calls and the UI invalidates its query cache locally after each mutation. No new auth or role
-model is introduced either (RBAC for library mutations is deferred to Gate 9).
+- Auth: list, uploads and all mutations require authentication; only the three public GET
+  routes are allowlisted in `backend/src/app.ts` (`path.startsWith("/image-library/")` plus a
+  strict suffix check so the list route stays auth-protected).
+- Project list responses add `usage` per asset; usage refs are
+  `{ kind: "base" | "overlay" | "workspace", dieId?, dieName?, sessionId?, label?, sourceId? }`.
+- Global-scope workspace session references block delete; a global asset used by a project
+  overlay does not block delete (the project library holds its own archived copy).
+- No new WebSocket event is introduced: image-library mutations are ordinary HTTP calls and
+  the UI invalidates its query cache locally after each mutation. RBAC is deferred to Gate 9.
 
 ## 4. Composite Preview Policy
 
-`ensureDiePreview()` produces one deterministic JPEG for a DIE card and for `GET /api/dies/:id/image`.
+`ensureDiePreview()` produces one deterministic JPEG for a DIE card and for
+`GET /api/dies/:id/image`.
 
-- Canvas: base original at its native size (`record.levels[record.maxZoomLevel]`) union the
-  native dimensions of all overlay sources. Never the 40000² work area and never the legacy
-  record warning `40000`.
+- Canvas: base original at native size (`record.levels[record.maxZoomLevel]`) union the native
+  dimensions of all overlay sources. Never the 40000² work area and never legacy 40000 warnings.
 - Visibility order: base first (bottom), then overlay manifests sorted by `createdAt` ascending,
-  then `id` ascending; legacy flat overlay files are appended sorted by filename ascending.
-- Placement: every source is placed at `(0, 0)` at its native dimensions, uniformly scaled into
-  the preview box (max edge 512; output rounded, minimum 1 px).
-- Background: opaque `{ r:18, g:18, b:20 }`. Opaque sources are processed through the cached
-  4096 JPEG preview; alpha sources through a cached alpha-preserving PNG (max edge 1024);
-  QOI sources are decoded through the shared QOI reader first.
-- Cache key: SHA-1 of `{ dieId, canvasWidth, canvasHeight, basePath/basename+mtime+size,
-  overlays:[id, updatedAt, width, height, hasAlpha, tileFormat, originalBasename], legacy:[name,
-  mtime, size] , previewMaxEdge, policyVersion }`. Stored as
-  `<projectDir>/previews/die-<hash>.<edge>.jpg`. A change to any input yields a new key;
-  stale cache files for the die are removed best-effort after a successful render.
-- Empty DIE with no base and no overlays returns 404 from `/image` (card falls back to nothing).
-- The cache key includes a `PREVIEW_POLICY_VERSION` constant so a policy change invalidates old files.
+  then `id` ascending; legacy flat overlay files are appended last sorted by filename ascending.
+- Placement: every source at `(0, 0)` at native dimensions, uniformly scaled into the preview box
+  (max edge 512, output rounded, minimum 1 px), background opaque `{ r: 18, g: 18, b: 20 }`.
+- Opaque sources use the cached 4096 JPEG preview; alpha sources use a cached alpha-preserving
+  PNG (max edge 1024); QOI sources decode through the shared QOI reader first.
+- Cache key includes die id, canvas dimensions, base basename/mtime/size, each overlay's
+  id/updatedAt/dims/alpha/tileFormat/original basename, legacy names/mtimes/sizes, preview edge
+  and `PREVIEW_POLICY_VERSION`. Stored as `<projectDir>/previews/die-<hash>.<edge>.jpg`;
+  stale `die-*.512.jpg` cache files are pruned best-effort after a successful render.
+- Empty DIE with no base and no overlays returns 404 from `/image`.
 
 ## 5. DIE & ZIP Compatibility
 
 - Overlay upload (`importOverlayImage`) archives the untouched upload into the project image
-  library after the overlay import succeeds (best effort, never fails the overlay upload).
-- Project import (base original) archives the base original into the project image library
-  after the move into the final project directory.
+  library after the overlay import succeeds (best effort, never fails the overlay upload) and
+  records optional `libraryAssetId` on the overlay manifest.
 - `POST /api/dies/:dieId/overlay-images/from-library` `{ assetId, scope, name? }` copies a
   library original into the overlay pipeline under a new source id. No new DIE is created and
-  the base image model is unchanged. Overlay manifests gain optional `libraryAssetId`.
+  the base image model is unchanged.
+- Project import archives the base original into the project image library after the move.
 - `ensureDiePreview` is used by `/api/dies/:dieId/image`, so ThumbCard shows the composite.
-- ZIP light/full export additions:
+- ZIP export additions:
   - `settings.json` (project-scope settings document, if present) — single entry.
   - `image-library/index.json` and `image-library/<id>.<ext>` — originals and index only;
-    derivatives and thumbnails are excluded (regenerated lazily).
+    derivatives and thumbnails are excluded and regenerated lazily.
+  - `image-workspace/sessions.json` — validated and rewritten as `{ version: 1, sessions:
+    [valid-id sessions...] }` (only `ws-<12hex>` ids, bounded count).
 - ZIP import:
   - `settings.json` extracted to the project directory (single-entry whitelist, size capped).
   - `image-library/` staged under the import temp root, filenames strictly validated
     (`^[a-f0-9]{64}\.(png|jpg|webp|tif|qoi)$` and `index.json`), then moved into the project
-    `image-library/` directory. `index.json` is revalidated (version, arrays, ids/formats) and
-    rewritten; entries without a matching extracted original are dropped.
-  - Existing archive traversal guards and the unknown-top-level ignore rule stay intact.
-- Legacy projects without these entries import exactly as before.
+    `image-library/`; `index.json` is revalidated and rewritten, entries without a matching
+    original are dropped, orphans are dropped, and failure rolls back/prues the partial move.
+  - `image-workspace/sessions.json` extracted to the exact entry path, validated after
+    extraction, fails closed with 400 on invalid content, and is pruned on rollback.
+- Legacy projects without these entries import exactly as before; existing traversal guards
+  and the unknown-top-level ignore rule stay intact.
 
-## 6. Image Library UI (Gate 6)
+## 6. Frontend — Image Library UI (Gate 6)
 
-- `/images` route ("Images" tab in TopBar, `Shift+6`), lazy-loaded; works without a project
-  for the global scope and with `?die=` for the project scope.
-- Layout: scope switch (Global / current project), search, format filter, collection filter,
-  sort, upload dropzone, card grid (thumbnail, name, dimensions, size, format badge, usage badge,
-  collection chips, actions: preview, rename/collection, download, delete).
-- Picker dialog (`ImageLibraryPickerDialog`) opened from the Die Viewer overlay panel: lists
-  both scopes, uploads into the library, inserts selected assets through
-  `/overlay-images/from-library`.
-- ThumbCard improvements: composite preview `GET /api/dies/:id/image?v=<updatedAt>` for all
-  DIEs, online presence dots from the existing `useOnlineUsers` store (no RBAC changes),
-  and deterministic cache-busting query.
-- Light/Dark tokens only; compact engineering styling; no mock data, no dead buttons.
+- `/images` route ("Images" tab, `Shift+6`), lazy-loaded; works without a project for the global
+  scope and with `?die=` for the project scope.
+- Scope switch, debounced search, format/collection filters, sort/order, load-more, multi-file
+  upload + drag/drop, card grid (thumbnail, format/used chips, dimensions, size, original
+  filename), detail modal (preview, metadata, sha256, download, rename, delete with 409 usage,
+  collection membership), and collection create/delete via existing dialogs.
+- Overlay picker dialog (`ImageLibraryPickerDialog`) wired into the Die Viewer overlay panel:
+  project/global switch + search; inserting calls `insertOverlayFromLibrary`.
+- ThumbCard uses `/api/dies/:id/image?v=<updatedAt>` for every DIE plus presence dots derived
+  from the existing WS presence store (no RBAC changes).
 
 ## 7. Image Workspace (Gate 7)
 
-### 7.1 Route and model
+### 7.1 Route and session model
 
-- `/workspace` route ("Workspace" tab, lazy-loaded), project required (`?die=`); without a
-  project it shows a chooser pointing at the Library.
-- Modes: `registration` and `stitch` (Paint deferred — not needed for the accepted flows).
-- Sources: assets from global + project image library, addressed as `{ scope, assetId, sha256 }`.
-- A saved session (`<projectDir>/image-workspace/sessions.json`, ZIP-exported like settings) is:
+- `/workspace` route ("Workspace" tab, lazy-loaded, `Shift+7`), project required (`?die=`);
+  without a project it shows a chooser pointing at the Library.
+- Modes: `registration` and `stitch`. Paint is not built.
+- Sources address library assets as `{ id, scope: "global"|"project", assetId, sha256, name,
+  width?, height?, format? }`. Originals are never modified; no new DIE is created.
+- Saved sessions live in `<projectDir>/image-workspace/sessions.json`:
 
 ```json
 {
@@ -169,123 +157,213 @@ model is introduced either (RBAC for library mutations is deferred to Gate 9).
   "sessions": [{
     "id": "ws-<12hex>",
     "name": "Deadbug top-left",
-    "mode": "registration",
-    "createdAt": "...",
-    "updatedAt": "...",
-    "sources": [
-      { "id": "src-a", "scope": "project", "assetId": "<sha>", "sha256": "<sha>", "name": "a.png" },
-      { "id": "src-b", "scope": "global",  "assetId": "<sha>", "sha256": "<sha>", "name": "b.png" }
-    ],
+    "mode": "registration | stitch",
+    "createdAt": "ISO",
+    "updatedAt": "ISO",
+    "sources": [{ "id": "src-a", "scope": "project", "assetId": "<sha>", "sha256": "<sha>",
+                  "name": "a.png", "width": 640, "height": 480, "format": "png" }],
     "referenceId": "src-a",
     "moveId": "src-b",
-    "transform": { "dx": 0, "dy": 0, "rotationDeg": 0, "scale": 1, "pivotX": 0, "pivotY": 0, "flipX": false, "flipY": false },
-    "controlPoints": [{ "id": "cp-...", "ref": { "x": 10, "y": 20 }, "move": { "x": 12, "y": 18 } }],
+    "transform": { "dx": 0, "dy": 0, "rotationDeg": 0, "scale": 1,
+                   "pivotX": 0, "pivotY": 0, "flipX": false, "flipY": false },
+    "controlPoints": [{ "id": "cp-1", "ref": { "x": 10, "y": 20 }, "move": { "x": 12, "y": 18 } }],
     "method": "manual | control-points | auto",
-    "auto": { "method": "phase-translation+angle-scale-search", "params": {} },
-    "stitch": { "layout": "row | col | manual", "featherPx": 32, "outputMaxEdge": 8192, "background": "#121214" },
-    "history": ["..."]
+    "auto": { "method": "ncc-coarse-to-fine", "params": {}, "dx": 0, "dy": 0,
+              "rotationDeg": 0, "scale": 1, "score": 0.99,
+              "lowConfidence": false, "elapsedMs": 260 },
+    "stitch": { "layout": "row | col | manual", "overlapPx": 0, "featherPx": 32,
+                "outputMaxEdge": 8192, "background": "#121214", "fullResolution": false,
+                "items": [{ "sourceId": "src-a", "transform": { "...": "WorkspaceTransform" } }] },
+    "history": []
   }]
 }
 ```
 
-- Transform math (shared module `shared/src/imageWorkspace.ts`, pure functions, reused by
-  backend and frontend): `applyTransform(point, transform, imageCenter)`:
-  1. translate by `(-pivotX, -pivotY)`,
-  2. optional mirror (`flipX`/`flipY`) around pivot,
-  3. rotate `rotationDeg` clockwise (screen y down),
-  4. uniform scale,
-  5. translate by `(pivotX + dx, pivotY + dy)`.
-  Pivot defaults to the moving image centre; numeric dx/dy, rotation, scale are stored as
-  numbers, never pixels-only at one zoom.
-- Nudge: arrow keys ±1 px, Shift+arrow ±10 px, applied to `dx`/`dy` through the same history.
-- History: bounded (100) inverse-action stack per session in memory; Undo/Redo buttons.
-- Comparison modes: `overlay` (moving image with configurable opacity over reference),
-  `side-by-side`, `difference` (50% gray + absolute luminance difference), `blend` slider.
-- Control-point fitting: at least 1 pair → translation; 2 pairs → translation + rotation + scale
-  (closed-form similarity from complex numbers); ≥3 pairs → least-squares Procrustes (Umeyama
-  without reflection), residual RMS shown. Pivot is set to the reference centroid.
-- Automatic registration research (`backend/src/imageRegistration.ts`):
-  - Inputs downscaled to grayscale ≤ 512 px, normalized (zero mean, unit variance).
-  - Stage 1: integer translation via normalized cross-correlation over the overlap region using
-    a coarse-to-fine pyramid (factor 4, then refine at factor 1). Reproducible, deterministic.
-  - Stage 2: angle search `-10°..10°` step `0.5°` and scale search `0.98..1.02` step `0.01`
-    evaluated by NCC on translated images; best candidate refined with step 0.1° / 0.002.
-  - Output: `{ dx, dy, rotationDeg, scale, score, method, params, elapsedMs }`.
-  - Reported metrics: score in [-1, 1], max error measured on fixture in report.
-  - If score < 0.2 the response marks `lowConfidence: true`; the UI shows it, never auto-applies.
-- Applying a registration creates a new **project** library asset (rendered derivative, PNG/JPEG)
-  named `<name>.registered.png`; originals are untouched. The die/project base image is not
-  replaced.
-- Rendering: client preview on an HTML canvas (max preview edge 2048, downscaled sources);
-  exact full-resolution render happens on the server when saving/stitching.
+- Sessions are sanitized on write/read: id regex `^ws-[a-f0-9]{12}$`, max 100 sessions, max 32
+  sources, max 512 control points, max 100 history entries, transforms normalized through
+  `normalizeTransform` (scale clamped `0.05..20`, non-finite fields defaulted).
+- `GET /api/dies/:dieId/image-workspace/sessions` returns `{ version: 1, sessions }`.
+- `PUT /api/dies/:dieId/image-workspace/sessions` accepts `{ session }` (or a bare session),
+  returns `{ session }`; upsert by id preserves `createdAt`, assigns `ws-<12hex>` when missing,
+  and returns 400 `too_many_sessions` at the limit.
+- `DELETE .../sessions/:sessionId` returns `{ ok: true }`, or 404 `session_not_found` if absent.
+- `POST .../register` accepts `{ session }` (or a session body) or explicit
+  `{ reference: { scope, assetId }, moving: { scope, assetId } }`; returns `{ result:
+  WorkspaceAutoResult }` with native-resolution `dx/dy`, `rotationDeg`, `scale`, `score`,
+  `method`, `params` (including `workingScale` and `pivot` in reference pixel coordinates),
+  `lowConfidence`, `elapsedMs`, plus top-level `referenceWidth`, `referenceHeight`,
+  `movingWidth`, `movingHeight`; `params` carry `workingScale` and native `pivot`.
+- `POST .../render` accepts `{ session }` or `{ sessionId }`; renders the moving source with the
+  stored transform into a new **project** library asset `<baseName>.registered.png` (PNG with
+  transparent canvas bounds shifted by `floor(minX/Y)`), returns 201
+  `{ ok: true, asset: { id, name, width, height }, width, height }`. Originals and the DIE base
+  image are never replaced. Rejects output exceeding 8192 edge / 64 MP, source > 16384 edge
+  (`source_too_large`), or a missing moving source (`missing_source`).
+- `POST .../stitch` accepts `{ session }` or `{ sessionId }`; returns 202
+  `{ jobId: "st-<16hex>", status: "queued" }`. Fails fast with 400 `no_sources` or
+  `too_many_sources`.
+- `GET .../stitch/:jobId` returns the job view directly:
+  `{ jobId, status: "queued"|"running"|"done"|"error"|"cancelled", phase, progress, message,
+  resultAssetId?, error?, width?, height?, elapsedMs? }`; 404 `job_not_found`.
+- `DELETE .../stitch/:jobId` sets the cancel flag (queued jobs become cancelled immediately) and
+  returns `{ ok: true }`, or 404 `job_not_found`.
+- Error bodies are `{ error: "code", message: "text" }`; validation errors are 400, missing
+  project/asset/session/job are 404.
 
-### 7.2 Stitch (non-destructive, adapted from contributor `stitchRender`)
+### 7.2 Transform convention (shared/src/imageWorkspace.ts)
 
-- Inputs: ordered list of project/global library assets with optional per-input transform.
-- Layout: `row` (left→right with overlap from transforms), `col` (top→bottom), `manual`
-  (explicit positions from the session transforms).
-- Blend: feather over the overlap region (linear ramp, `featherPx`), background fill.
-- Output limits: max inputs 32, max source edge 16384, max output pixels 64 MP, max output
-  edge 8192 (session-configurable below the cap); inputs larger than 4096 are read via their
-  cached 4096 preview unless `fullResolution` is explicitly requested and within limits.
-- Server job model (mirrors import jobs): `POST /api/dies/:dieId/image-workspace/stitch`
-  returns `{ jobId }`; `GET .../stitch/:jobId` returns `{ status, phase, progress, message,
-  resultAssetId?, error? }`; `DELETE .../stitch/:jobId` sets cancel and stops between
-  inputs/rows. Jobs use bounded concurrency (1 per project) and a temp output file renamed
-  into the project image library on success.
-- Stitch output is archived into the **project** image library (never a new DIE).
-- Saved sessions: `GET/PUT /api/dies/:dieId/image-workspace/sessions`, `DELETE .../sessions/:id`.
-- Rendering/save endpoint: `POST /api/dies/:dieId/image-workspace/render` renders the moving
-  source with the stored transform into a project library asset (registration result).
+The transform is a pure similarity transform mapping **moving image coordinates into
+reference/output coordinates**:
 
-### 7.3 Surface
+```
+F = diag(flipX ? -1 : 1, flipY ? -1 : 1)
+T(p) = R(theta) * F * scale * (p - pivot) + pivot + (dx, dy)
+```
 
-- Left rail: source lists (global/project), session list (new/rename/delete), mode switch.
-- Center: canvas with pan/zoom, checkerboard/dark backdrop, reference + moving layers,
-  control-point markers, comparison mode toolbar, opacity slider.
+with screen coordinates (y down) and pixel centres at `(i + 0.5, j + 0.5)`. The renderer walks
+output pixel centres `p_out` and samples the moving image at `T^-1(p_out)` with premultiplied
+bilinear filtering; transparent pixels leave the destination unchanged. `transformMatrix` exposes
+the same affine as `x' = a x + b y + e`, `y' = c x + d y + f`; `invertTransform` inverts it,
+normalizing flips into `flipX` when the determinant is negative; `transformBounds` returns the
+axis-aligned bounds of the transformed image rect.
+
+- Pivot defaults to the **moving image centre**, stored numerically in `pivotX/pivotY`.
+- Nudge: arrow keys `±1 px`, Shift+arrow `±10 px`, applied to `dx/dy` through the same history.
+- History: bounded 100-entry inverse-action stack per session in memory; Undo/Redo buttons and
+  `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y`; a new branch clears redo.
+- Comparison modes: overlay (configurable opacity), side-by-side, difference (|Δ luminance| over
+  the composite background), and an opacity/blend slider. Preview canvas uses max edge 2048
+  downscaled sources; the server renders exact full resolution on save/stitch.
+- Control-point fit (`fitTransformFromControlPoints`, moving → reference):
+  - 1 pair → translation only: `dx = ref.x - move.x`, `dy = ref.y - move.y`, `rotationDeg = 0`,
+    `scale = 1`, pivot = the moving pair.
+  - 2 pairs → exact similarity (rotation, uniform scale, translation) from the closed-form
+    complex ratio; pivot = moving centroid; `dx/dy` = reference centroid − moving centroid.
+  - ≥3 pairs → least-squares Procrustes (Umeyama without reflection); pivot = moving centroid;
+    `dx/dy` = reference centroid − moving centroid; RMS residual is computed as
+    `sqrt(mean(|T(move_i) - ref_i|^2))` over the fitted pairs.
+  - Non-finite pairs are ignored; no valid pairs returns `null`.
+  - Fixture geometry: `moving(q) = reference(T(q))`; NCC scores `reference(T(q))` against
+    `moving(q)`. A translation stage calls `nccIntegerShift(move, ref, ox, oy)` so positive
+    `dx/dy` move the moving image toward the reference.
+
+### 7.3 Automatic registration (backend/src/imageRegistration.ts)
+
+- Deterministic, server-side, no native dependency beyond `sharp` and the shared QOI reader.
+- Inputs loaded as grayscale at a common `registrationScale` (max edge 512 by default, using the
+  largest of reference/moving dimensions; returned `dx/dy` and pivot are converted back to
+  native pixel coordinates with `1 / scale`).
+- Stage 1 — translation pyramid at factors 8, 4, 2, 1: integer-shift NCC over the overlap with a
+  minimum-overlap floor, bounded coarse radius first (≤48 px), then ±3 px refinement.
+- Stage 2 — coarse angle/scale grid at quarter resolution: angle `-10°..10°` step `0.5°`, scale
+  `0.98..1.02` step `0.01`; best candidate refined at half resolution with angle step `0.1°`
+  (then `0.03°`), scale step `0.002` (then `0.0005`), and translation sweeps `±2 px` step
+  `0.25 px` (then `±0.4 px` step `0.1 px`).
+- Final polish at working resolution: angle `±0.08°` step `0.02°`, scale `±0.002` step `0.0005`,
+  `dx/dy` `±0.3 px` step `0.05 px`, repeated sweeps.
+- Output: `{ dx, dy, rotationDeg, scale, score, method: "ncc-coarse-to-fine", params,
+  lowConfidence, elapsedMs }`, `normalizeAngle` to `(-180, 180]`. Score is NCC in `[-1, 1]`;
+  `lowConfidence` is `score < 0.2` (configurable) and the UI shows it without auto-applying.
+- Reading dimensions supports QOI headers and `sharp` metadata; corrupt/unsupported input throws
+  a typed error rather than returning a sample transform.
+- Measured accuracy on the synthetic 640×480 fixture with truth `dx=+13.4, dy=-7.2, 2.5°,
+  scale=1.015`: dx `+13.4375` (error +0.0375 px), dy `-7.25` (error -0.05 px), rotation `2.5°`
+  (0° error), scale `1.0155` (+0.0005), score `0.99869`, all five runs identical, median 260 ms
+  (win32 x64, Node 24.22.3). Reproduce with `testdata/performance/gate7-workspace-bench.mjs`.
+
+### 7.4 Stitch (non-destructive, adapted from contributor F044 `stitchRender` concept)
+
+- Shared config/geometry in `shared/src/imageWorkspace.ts` (`normalizeStitchConfig`,
+  `computeStitchLayout`); renderer in `backend/src/imageWorkspace.ts` (`compositeTransformedLayer`,
+  `createRenderCanvas`, `encodeRenderCanvas`).
+- Limits and defaults: max 32 inputs, max source edge 16384, max output pixels 64,000,000, max
+  output edge 8192, default feather 32 px, default background `#121214`, max edge configurable
+  down to 64 px. `normalizeStitchConfig` clamps integer fields: feather `0..1024`, overlap
+  `0..16384` (negative overlap clamps to 0), output edge `64..8192`.
+- Layouts:
+  - `row`: sources left→right, optional `overlapPx`; each source's placement is `(cursor, 0)` and
+    cursor advances by `previous.width - overlap`. Width is the exact cursor end, height is the
+    max source height. If overlap > 0 and feather > 0, sources after the first get a linear alpha
+    feather ramp along **x** over `min(featherPx, overlapPx)` local source pixels.
+  - `col`: top→bottom with y cursor and height/width swapped; feather axis **y**.
+  - `manual`: each source uses its `stitch.items[]` transform (identity when absent), bounds are
+    unioned, output origin shifts all placements by `(-floor(minX), -floor(minY))`; no feather
+    ramp (`featherAxis: null`, `featherLength: 0`).
+- Layout errors fail closed: `no_sources` (empty), `too_many_sources`, `invalid_source_size`,
+  `invalid_overlap` (overlap ≥ min source dimension), `empty_output`, `output_too_large`
+  (exceeds output edge or 64 MP pixel cap).
+- Server path:
+  - Source dimensions validated ≤ 16384; each source decoded at native scale. If a source's max
+    edge exceeds 4096 and `fullResolution` is not true, it is read through an in-memory 4096
+    scaled fallback; in manual layout the item's transform fields are scaled by the same factor
+    so geometry stays consistent, and the factor is reported via prepared layout. Explicit
+    `fullResolution: true` reads at native dimensions within the output limits.
+  - Canvas filled with the parsed background (valid `#RRGGBB`, fallback `#121214`); each source
+    composited through `compositeTransformedLayer` with premultiplied bilinear filtering.
+  - Output encoded as JPEG quality 90 (via `sharp`, no explicit EXIF orientation transform) and
+    archived into the project image library as `<session name>.stitched.jpg` (name sanitized,
+    default `stitch`); originals untouched.
+  - Jobs: `createStitchJobManager` keeps an in-memory registry with max 50 retained entries and
+    finished entries pruned after 10 minutes. Per-project queue/concurrency 1; phases
+    `queued → loading → rendering i/n → encoding → archiving → done` (or `error`/`cancelled`),
+    progress 0→100, cancel flag checked before each source, after decode, before encode/archive
+    and before starting a queued job. Temp file in `<dataRoot>/tmp` removed in `finally`.
+- Reproducible stitch benchmark (two 2048×1536 inputs, row layout, overlap 0, no feather):
+  output 4096×1536, wall 408–474 ms, job elapsed 390–430 ms, process RSS ~171 MB (baseline ~107 MB);
+  four 960×720 inputs with overlap 24/feather 24: output 3768×720, ~261 ms, RSS ~178 MB.
+
+### 7.5 Workspace UI
+
+- Left rail: global/project library picker and session sources (Ref/Move roles, reorder, remove);
+  saved session list with new/load/rename/delete.
+- Center: canvas with pan/wheel zoom/double-click fit, overlay/side-by-side/difference comparison,
+  opacity slider, reference + moving layers, control-point markers, stitch result strip with
+  download/open in library.
 - Right panel: numeric dx/dy, rotation, uniform scale, pivot, flip toggles, nudge buttons,
-  fit-to-reference, inverse, reset; control-points table with Fit button; Auto-register button
-  with progress and metrics; stitch layout/feather/output controls; Save session,
-  Save registered copy, Run stitch with progress bar + Cancel.
-- All controls use Light/Dark tokens; keyboard: arrows nudge, `Ctrl+Z` / `Ctrl+Shift+Z`.
+  fit-to-reference, inverse, reset; control-points table with Fit; auto-register with progress and
+  metrics (low-confidence notice, not auto-applied); stitch layout/overlap/feather/max
+  edge/background/fullResolution/manual placement controls; Save session, Save registered copy,
+  Run stitch with progress bar and Cancel.
+- Poll stitch job status about every 350 ms; `AbortController` cancels polling on unmount.
+- All controls use existing Light/Dark tokens and compact engineering components.
 
 ## 8. Limits, Errors, Teardown
 
 - Upload cap: existing multer limits + reject unsupported formats with 400; corrupt files are
   never archived.
-- All library ids validated (`^[a-f0-9]{64}$`); all file paths resolved under their scope root
-  with prefix checks; project id validated by existing `SAFE_ID` style.
-- Jobs: in-memory registry bounded (max 50 retained per process, completed entries pruned
-  after 10 minutes), temp files removed in `finally`, cancel flag checked between units.
+- Library ids validated (`^[a-f0-9]{64}$`); file paths resolved under their scope root with prefix
+  checks; project id validated by the existing `SAFE_ID` style.
+- Jobs bounded as above; temp files removed in `finally`; per-project serialization prevents
+  overlapping renders; cancel stops between units.
 - Backend build: `npm run build -w backend`; frontend typecheck:
   `npx tsc --noEmit -p frontend/tsconfig.json`.
 
-## 9. Fixtures, Accuracy and Performance Plan
+## 9. Fixtures, Accuracy and Verification
 
-- `backend/src/imageLibrary.test.ts`: formats (PNG/JPEG/WebP/TIFF/QOI/BMP), dedup in one scope,
-  isolation between scopes, thumbnails, collections/search/sort, usage, dependency delete,
-  upload caps, API route flow (list/upload/thumbnail/original/patch/delete).
+- `backend/src/imageLibrary.test.ts`: formats (PNG/JPEG/WebP/TIFF/QOI/BMP), dedup within a scope,
+  isolation between scopes, thumbnails, collections/search/sort, usage, dependency delete, upload
+  caps, API flow.
 - `backend/src/diePreview.test.ts`: deterministic order, base+alpha+legacy composite, cache hit
-  and invalidation after overlay add/delete/rename, empty die returns null.
-- `backend/src/projectIO.test.ts` additions: settings.json round-trip, project image-library
-  round-trip, unsafe entry rejection, legacy ZIP still imports.
-- `backend/src/imageRegistration.test.ts`: synthetic fixture 640×480 with known
-  `dx=+13.4, dy=-7.2, rotation=2.5°, scale=1.015`, measured error thresholds (translation
-  ≤ 1.0 px, rotation ≤ 0.5°, scale ≤ 0.01), determinism, low-confidence path, timing recorded.
-- `backend/src/imageStitch.test.ts`: fixture pair stitched in row layout → exact dimensions,
-  feather continuity, limits rejection, cancel path, output archived in project library.
-- Frontend tests: API client URL/params, workspace transform math/undo, control-point fit,
-  picker/dialog component smoke, i18n parity tests in Gate 8.
-- Benchmarks (recorded in `docs/gate7-image-workspace-report.md`): registration time/memory on
-  512-px downsample, stitch time for two 2048×1536 inputs, thumbnail cache hit vs miss.
-- Reproducible demo fixtures generated under `testdata/performance/.out/` (gitignored).
+  and invalidation, empty die returns null.
+- `backend/src/projectIO.test.ts`: settings.json, project image-library, workspace sessions ZIP
+  round-trip, unsafe entry rejection, fail-closed validation, legacy ZIP import.
+- `backend/src/imageRegistration.test.ts`: synthetic 640×480 fixture with known
+  `dx=+13.4, dy=-7.2, 2.5°, scale=1.015`; translation error ≤1.0 px, rotation ≤0.5°, scale ≤0.01,
+  score >0.9; determinism; low-confidence path; timing recorded.
+- `backend/src/imageStitch.test.ts`: sessions API round-trip/sanitize/delete; registered copy
+  archives PNG and leaves originals untouched; row stitch exact dimensions/feather continuity and
+  archived JPEG; limits rejection; stitch cancel path; manual layout and source scale fallback.
+- Frontend tests: `imageWorkspaceMath.test.ts` (16), `api/imageWorkspace.test.ts` (5),
+  `workspaceHistory.test.ts` (4), `workspacePreview.test.ts` (10) — 35 tests covering shared
+  transform math, control-point fit, stitch config/layout/errors, API client URLs/bodies, history
+  undo/redo/nudge, preview geometry and snapshot building.
+- Bench script: `testdata/performance/gate7-workspace-bench.mjs`, outputs under gitignored
+  `testdata/performance/.out/gate7/` (`summary.json` + synthetic PNG fixtures).
+- Latest full regression results and commit hashes: `docs/gate7-image-workspace-report.md`.
 
-## 10. Gate 8 i18n (outline)
+## 10. Gate 8 i18n (outline, implemented separately)
 
-- `i18next` + `react-i18next` (confirmed compatible with React 18/Vite). Namespaced dictionaries
-  under `frontend/src/i18n/<lang>/<namespace>.json`; EN fallback, RU full dictionary; typed keys
-  generated from the EN namespace via `module augmentation`; interpolation + plurals; missing-key
-  detection in dev/test; language persisted in user settings/localStorage and switchable live;
-  exported/imported settings stay compatible (language is a user preference, not a project key).
-- Full EN/RU coverage of all visible UI including Gates 5–7; technical identifiers (file formats,
-  field names, API names, shortcuts) stay literal.
+- `i18next` + `react-i18next`-style namespaced dictionaries under
+  `frontend/src/i18n/<lang>/<namespace>.json`; EN fallback, full RU parity; interpolation and
+  pluralization; typed keys; missing-key detection; language persisted as a user preference and
+  switchable live; technical identifiers stay literal. Details: `docs/gate8-i18n-report.md`.

@@ -12,6 +12,7 @@
     "./spiceModels": "./src/spiceModels.ts",
     "./settings": "./src/settings.ts",
     "./imageLibrary": "./src/imageLibrary.ts",
+    "./imageWorkspace": "./src/imageWorkspace.ts",
     "./qoi": "./src/qoi.ts"
   }
 }
