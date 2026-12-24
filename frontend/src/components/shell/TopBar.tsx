@@ -6,7 +6,6 @@ import { useAuth } from "../../state/auth";
 import { useSession } from "../../state/session";
 import { isDesktopApp, WindowControls } from "../../desktop/desktop";
 import { OnlineUsersPanel } from "./OnlineUsersPanel";
-import { LanguageSelect } from "../LanguageSelect";
 import { useI18n } from "../../i18n/useI18n";
 import type { TranslationKey } from "../../i18n";
 
@@ -159,7 +158,6 @@ export function TopBar({ breadcrumb, meta, savedAgo, onUndo, onRedo, canUndo, ca
         </>
       )}
 
-      <LanguageSelect compact />
       <button
         className="btn ghost"
         title={t("shell:tooltips.projectSettings")}

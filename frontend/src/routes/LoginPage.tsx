@@ -4,7 +4,6 @@ import { login, register, verify } from "../api/auth";
 import { useAuth } from "../state/auth";
 import { BrandMark } from "../icons";
 import { DesktopPageChrome } from "../desktop/desktop";
-import { LanguageSelect } from "../components/LanguageSelect";
 import { useI18n } from "../i18n/useI18n";
 
 type Mode = "login" | "register";
@@ -84,7 +83,6 @@ export function LoginPage() {
           </div>
         </div>
         <div style={{ flex: 1 }} />
-        <LanguageSelect />
       </div>
 
       {/* Login form */}

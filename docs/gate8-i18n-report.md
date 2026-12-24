@@ -64,8 +64,8 @@ job status/phase/message text.
   `setLanguage` validating through `isRegisteredLanguage` (invalid values fall back to
   `"en"`); persisted in `mmo-chip-preferences` and hydrates legacy snapshots as `"en"`.
 - `frontend/src/components/LanguageSelect.tsx` renders options from the i18n registry
-  (so runtime-registered languages appear automatically), wired into the compact TopBar,
-  the Login page brand bar, and Settings → Appearance.
+  (so runtime-registered languages appear automatically), wired into Settings → Appearance
+  only. The language selector is intentionally not shown in TopBar or Login.
 - `frontend/src/lib/userSettingsFile.ts` export/import already covers the user tier,
   so `language` round-trips through the v2 settings file (and legacy import shapes)
   without special-case code.

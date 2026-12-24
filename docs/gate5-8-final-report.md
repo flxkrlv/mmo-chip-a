@@ -83,8 +83,8 @@ docs-only commit on the same branch. Untracked audit/session noise
   runtime `registerLanguage`/`resetRegisteredLanguages`, `applyLanguageToDocument`.
 - `language` in user settings tier (`appearance` enum `["en","ru"]`), default `en`, persisted
   and rehydrated, invalid values fall back to `en`, export/import v2 round-trip.
-- `LanguageSelect` driven by the language registry, wired into TopBar, Login page and
-  Settings → Appearance; live switch without reload, `document.lang/dir` updated.
+- `LanguageSelect` driven by the language registry, wired into Settings → Appearance only
+  (not duplicated in TopBar or Login).
 - Translated shell, login, dialogs/toasts/MCP prompt, Library, Images, SettingsPanel (all
   six tabs), WorkspacePage (Registration + Stitch), pluralized counts (`images`, `chips`).
 
@@ -217,10 +217,10 @@ With `JWT_SECRET` set, use the Login page; Gate 8 translates login and brand bar
 
 Manual GUI acceptance path:
 
-1. Open `http://localhost:5173` → Library shows dies/projects. Switch Light/Dark in
-   Settings (gear / `Ctrl+,`) or via persisted appearance controls; switch language via the
-   TopBar `Language` select (English/Русский) or Settings → Appearance. Theme and language
-   survive reload.
+1. Open `http://localhost:5173` → Library shows dies/projects. Theme and language live in
+   Settings (gear / `Ctrl+,`): Appearance → Language switches EN↔RU live, Appearance theme
+   switches Light/Dark. Both survive reload. The language selector is only in Settings,
+   not in TopBar or Login.
 2. Open a project → `Images` (`Shift+6`): upload images into Project scope, test filter/
    sort/collection, detail modal, delete protection (409 when referenced).
 3. `Workspace` (`Shift+7`) with project: Registration mode — choose reference/moving, edit
@@ -262,7 +262,7 @@ labels in Russian runs.
 
 | View | EN Dark | RU Dark | EN Light | RU Light | Caption |
 |---|---|---|---|---|---|
-| Library `/` | `en-dark-library.png` | `ru-dark-library.png` | `en-light-library.png` | `ru-light-library.png` | Chip/project library cards, TopBar tabs + language selector translated; Light tokens vs Dark reference. |
+| Library `/` | `en-dark-library.png` | `ru-dark-library.png` | `en-light-library.png` | `ru-light-library.png` | Chip/project library cards, TopBar tabs translated (language selector lives in Settings only); Light tokens vs Dark reference. |
 | Images `/images?die=...` | `en-dark-images.png` | `ru-dark-images.png` | `en-light-images.png` | `ru-light-images.png` | Image Library scope (Global/Project), search/filter/sort chrome and empty/collection state in EN/RU. |
 | Workspace `/workspace?die=...` | `en-dark-workspace.png` | `ru-dark-workspace.png` | `en-light-workspace.png` | `ru-light-workspace.png` | Registration + Stitch tabs, transform/control-point/auto-registration/output panels, preview hints. |
 | Settings (Die Viewer + `toggle-settings`) | `en-dark-settings.png` | `ru-dark-settings.png` | `en-light-settings.png` | `ru-light-settings.png` | Settings modal tabs (General/Appearance/Editor/Hotkeys/Project/Import-Export) with translated labels over Die Viewer. |
@@ -278,7 +278,7 @@ the existing narrow right-panel behavior at 1440 px.
 - [ ] Gate 5: Settings modal 6 tabs; ETag 304, 409 conflict, WS sync between two tabs; export preview/apply/reset; secret never exported.
 - [ ] Gate 6: `/images` project/global scope upload, dedup, collection create/delete, search/filter/sort, detail modal, 409 delete protection, ZIP round-trip, overlay picker from library, ThumbCard composite + presence badge.
 - [ ] Gate 7: Registration numeric/nudge/undo/redo/control points/Fit/Auto-register low-confidence; save/reload session; rendered copy archived untouched originals; Stitch row/col/manual progress/cancel/result; ZIP preserves sessions.
-- [ ] Gate 8: Language select in TopBar/Login/Settings switches live EN↔RU, persists reload, invalid fallback, settings export/import carries `language`, all four EN/RU × Light/Dark views reviewed.
+- [ ] Gate 8: Language select in Settings → Appearance only switches live EN↔RU, persists reload, invalid fallback, settings export/import carries `language`, all four EN/RU × Light/Dark views reviewed.
 - [ ] Regression: legacy project/ZIP import, Die Viewer, Cell RE, AnalogLib, Merge Cells, Multi-layer Preview, Grid/Snap, Circle/Text, Undo/Redo, WS/Presence, ERC, N2N, Extraction, GDSII, NetlistDraw, API/CLI/MCP, Light/Dark remain green.
 - [ ] Confirm Gate 9 (admin/RBAC/roles) is out of scope and unchanged.
 
