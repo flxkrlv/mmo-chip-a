@@ -38,6 +38,10 @@ export type DieSocketMessage =
   | { type: "cursor:leave"; dieId: string; clientId: string }
   | { type: "mcp/access" }
   | { type: "mcp/prompts" }
+  | { type: "globalSettings"; rev: number }
+  | { type: "userSettings"; userId: string; rev: number }
+  | { type: "projectSettings"; dieId: string; rev: number }
+  | { type: "userProjectSettings"; userId: string; dieId: string; rev: number }
   | { type: "pong" };
 
 type MessageHandler = (msg: DieSocketMessage) => void;

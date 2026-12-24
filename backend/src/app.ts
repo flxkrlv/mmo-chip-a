@@ -18,6 +18,7 @@ import { createDebugRouter } from "./api/debug.js";
 import { createAuthRouter } from "./api/auth.js";
 import { createMetalStackRouter } from "./api/metalStack.js";
 import { createProjectIORouter } from "./api/projectIO.js";
+import { createSettingsRouter } from "./api/settings.js";
 import { createFsRouter } from "./api/fs.js";
 import { createAssistantRouter } from "./api/assistant.js";
 import { createSpiceHandoffRouter } from "./api/spiceHandoff.js";
@@ -145,6 +146,19 @@ export function createApp(config: {
     })
   );
   app.use(createMetalStackRouter({ dataRoot: config.dataRoot }));
+  app.use(
+    createSettingsRouter({
+      dataRoot: config.dataRoot,
+      onGlobalSettingsChanged: (rev, origin) =>
+        config.broadcaster?.emitGlobalSettingsChange(rev, origin),
+      onProjectSettingsChanged: (dieId, rev, origin) =>
+        config.broadcaster?.emitProjectSettingsChange(dieId, rev, origin),
+      onUserSettingsChanged: (userId, rev, origin) =>
+        config.broadcaster?.emitUserSettingsChange(userId, rev, origin),
+      onUserProjectSettingsChanged: (userId, dieId, rev, origin) =>
+        config.broadcaster?.emitUserProjectSettingsChange(userId, dieId, rev, origin)
+    })
+  );
   app.use(createProjectIORouter({ dataRoot: config.dataRoot, tileScheduler }));
   app.use(createFsRouter({ dataRoot: config.dataRoot, tileScheduler }));
   app.use(createAssistantRouter({ dataRoot: config.dataRoot }));

@@ -1,8 +1,8 @@
 # План избирательной интеграции contrib-кода MMO-CHIP-A (Gate 0)
 
-- **Дата:** 2026-12-22 (обновлено 2026-12-24: Gate 3 и Gate 4/F031 выполнены локально; доработка Gate 4 по всем canvas-редакторам готова к финальной GUI-приёмке)
-- **Статус:** Gate 0 утверждён с уточнениями; Gate 0.1 и Gate 1 завершены. Gate 2 завершён и принят пользователем (ручная GUI-приёмка пройдена): G2.1 (F002), G2.2 (F016/F024), G2.3 (F045/F058), G2.7 (F040), G2.8 (F039, только обычные комментарии), G2.4 (F038 reduced), G2.5 (Circle), G2.6 (Text + native GDSII TEXT) и G2.12/F025 выполнены; карандашные заметки и F035–F037 Deferred. Gate 3 выполнен: G3.0 baseline, G3.1/F019, G3.2/F017, G3.3/F029, G3.4/F057 (без изменения кода по замерам), G3.5/F020 (только исследование, Deferred). Gate 4/F031 выполнен и доработан: минимальный light/dark на текущих CAD-токенах распространён на все canvas-редакторы через общий кэшированный snapshot, инженерные данные не меняются, переключение мгновенное и сохраняет состояние. Gate 5 не начат.
-- **Текущий этап:** Gate 0.1, Gate 1, Gate 2, Gate 3 и Gate 4/F031 завершены; принятое состояние Gate 2 `6c3c63f` объединено fast-forward в `analog-re-wip`. Итоговые отчёты: `docs/gate2-final-report.md`, `docs/gate3-final-report.md`, `docs/gate4-theme-report.md`; локальная демонстрация: `docs/gate2-local-demo.md`; baseline: `docs/gate3-performance-baseline.md`. Gate 3–4 закоммичены локально в `integration/analog-re-wip` (доработка Gate 4 — поверх `7f2fb4e`) и не запушены; Gate 5 ожидает отдельного утверждения после приёмки Gate 4.
+- **Дата:** 2026-12-22 (обновлено 2026-12-24: Gate 4/F031 принят и запушен `f2c6b5e`; Gate 5 завершён локально; Gate 6–8 в работе)
+- **Статус:** Gate 0–4 завершены и приняты (Gate 0.1 baseline, Gate 1 F030/F033/F018/F051, Gate 2 все пакеты, Gate 3 F057/F019/F017/F029, Gate 4 F031 минимальный light/dark на всех canvas-редакторах). Gate 5 выполнен: инвентаризация tiers, per-tier persistence/ETag/409/WS-sync, user settings export/import v2, вкладочный SettingsPanel; отчёт `docs/gate5-settings-report.md`. Gate 6 (Image Library, composite preview, DIE/ZIP-совместимость), Gate 7 (Image Workspace: Registration/Stitch) и Gate 8 (i18n EN/RU) выполняются следующими отдельными коммитами. Gate 9 (администрирование) не начат.
+- **Текущий этап:** работа на `integration/analog-re-wip` от принятого `f2c6b5e`; Gate 5 закоммичен локально, push/merge не выполнялись. Итоговые отчёты: `docs/gate2-final-report.md`, `docs/gate3-final-report.md`, `docs/gate4-theme-report.md`, `docs/gate5-settings-report.md`; локальная демонстрация: `docs/gate2-local-demo.md`; baseline: `docs/gate3-performance-baseline.md`.
 - **Ветка:** `integration/analog-re-wip` (текущая рабочая ветка Gate 3, отведена от `analog-re-wip`)
 - **Базовый HEAD:** `9e4b07613a2e5278dc0e942b197a0cf33937f02c`
 - **Версия проекта:** `2.0.0`
@@ -159,7 +159,7 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 | Отклонено (Rejected) | 15 | F004–F008, F014, F015, F034, F050, F054–F056, F059–F061 |
 | Уже существует | 1 | GDSII Export |
 
-Статусы в таблице: `Pending` — ожидает выполнения; `Approved` — пакет утверждён к реализации; `In Progress` — выполняется; `Deferred` — отложено на неопределённый срок; `Rejected` — отклонено; `Already Exists` — уже реализовано в текущем репозитории. Gate 0.1, Gate 1, Gate 2, Gate 3 и Gate 4/F031 завершены; Gate 5 остаётся `Pending` до отдельного утверждения после приёмки Gate 4.
+Статусы в таблице: `Pending` — ожидает выполнения; `Approved` — пакет утверждён к реализации; `In Progress` — выполняется; `Deferred` — отложено на неопределённый срок; `Rejected` — отклонено; `Already Exists` — уже реализовано в текущем репозитории. Gate 0–5 завершены; Gate 5 (settings) закоммичен локально; Gate 6–8 выполняются локально; Gate 9 не начат.
 
 ---
 
@@ -459,17 +459,23 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 - **Критерии приёмки (обновлённые, заменяют требование побайтовой идентичности canvas):** инженерные данные/микрограф/цвета/геометрия/координаты/extraction/ERC/N2N/GDSII не меняются; chrome-контраст корректен (Light 0 failures, min 4.72; Dark — эталон с задокументированными предсуществующими дефицитами); нет регрессии производительности; переключение мгновенное (28 мс), без reload, с сохранением viewport/selection/active tool/undo-redo; тема сохраняется после restart без Dark flash; никаких глобальных CSS-фильтров/инверсии.
 - **Риски:** пропущенные хардкод-цвета, регрессии существующих стилей. Митигация: аудит текущих токенов, скриншоты, минимальный diff.
 
-### Gate 5 — только исследование/дизайн Stitch/Paint (Pending — не начат, ожидает приёмки Gate 4)
+### Gate 5 — Settings Architecture, Import/Export, Sync (Completed локально)
 
-Состав: F044 (research/design only).
+Состав: F009–F013 (адаптированы в единую архитектуру tiers), F032 (используется существующий набор prefs), F044 research перенесён в Gate 7 как основа проектирования Image Workspace.
 
-#### Пакет 5.1 — F044: исследование и проектирование Photo Stitch / Image Paint
+- **Tiers:** `shared/src/settings.ts` — Global (8 ключей), Project (13: grid + colors), User (88), User×Project (15 карт по dieId), Session (3 эфемерных); секрет `llmProvider.apiKey`, машинный путь `ngspicePath`.
+- **Backend:** `backend/src/api/settings.ts` — четыре tier-маршрута, версионируемые документы `{rev, updatedAt, updatedBy, settings}`, weak ETag `W/"rev-N"`, `If-None-Match`→304, `If-Match`/`baseRev`→409 с current, allowlist/размерные лимиты, strip секретов; global в `<dataRoot>/global-settings.json`, project в папке проекта, user/userProject вне проекта и ZIP.
+- **WS/sync:** события `globalSettings`/`userSettings`/`projectSettings`/`userProjectSettings` с фильтром origin и userId; `SettingsSync` с debounce 600 мс, serialized PUT, server-wins на load/WS/409, per-die slice для userProject.
+- **Export/Import:** формат `mca-settings` v2, приём legacy `mca-user-settings` v1, zustand и raw; группы, preview статусов (valid/invalid/unknown/excluded-tier/secret/machinePath/session), частичное применение, сбросы по группам/всему; экспорт только user/userProject без секретов.
+- **UI:** `SettingsPanel` — вкладки General / Appearance / Editor / Hotkeys / Project / Import-Export; все прежние пропсы и контролы сохранены; тема и палитра на существующих токенах.
+- **Проверка:** backend `settings.test.ts` 7/7; frontend `userSettingsFile.test.ts` 11/11; backend 327 тестов (320 pass, 7 skip, 0 fail); frontend 90 файлов/715 тестов; tsc и production build чисто.
+- **Отчёт:** `docs/gate5-settings-report.md`. Коммит локальный, без push. RBAC на запись global отложен до Gate 9.
 
-- **Зависимости:** нет; реализация не входит в Gate 5.
-- **Результат:** отдельный документ исследования/дизайна (без кода в `frontend/src`): анализ сценария склейки фото DIE, ограничения текущей модели base image + overlay, почему Stitch контрибьютора зависит от F015 (создание image-only DIE отклонено), оценка объёма `PhotoStitchEditor`, `stitchRender`, `paintStack`, `ImagePaintDialog`, требования к тестам, памяти, хранению больших изображений, интеграции с импортом DIE, лицензиям и UI. Рассмотреть альтернативу: импорт готового склеенного PNG через существующий импорт DIE без нового маршрута и без изменения модели.
-- **Что не делается:** не переносить `StitchPage`, `PhotoStitchEditor`, `ImagePaintDialog`, `createDieFromPng`, не добавлять маршрут, не менять API создания DIE, не тянуть F043.
-- **Критерий выхода:** документ с вариантами, оценкой рисков и явным решением «делать/не делать», которое пользователь утверждает отдельно.
-- **Риски:** неопределённость продукта, большой объём и отсутствие тестов у контрибьютора. Митигация: только исследование, отдельное решение перед любой реализацией.
+### Gate 6–8 (In Progress)
+
+- **Gate 6:** Image Library backend + UI, composite preview с детерминированной политикой видимости и инвалидацией кеша, SHA-256 дедупликация без нарушения изоляции, глобальные/проектные коллекции, метаданные/миниатюры/поиск/сортировка/фильтры, usage/dependency checks, безопасное удаление, производные, DIE/ZIP-совместимость (без image-only DIE), улучшения ThumbCard на существующем WS presence. Дизайн Gate 6+7: `docs/IMAGE_WORKSPACE_DESIGN.md`.
+- **Gate 7:** единая Image Workspace (Registration + Photo Stitch + опционально Paint), сохраняемые сессии, числовая регистрация dx/dy/rotation/scale/pivot, nudge, история, сравнение, control-point fitting и автоматическая регистрация, неразрушающий Stitch, region rendering/лимиты/отмена/прогресс, воспроизводимые фикстуры и замеры точности/времени/памяти, поток Library→Workspace→DIE/ZIP.
+- **Gate 8:** i18next/react-i18next или более лёгкая реализация, namespaced-словари EN/RU, интерполяция/плюрализация/fallback, проверка缺失-ключей, типизация ключей, полный EN/RU словарь всех областей, переключение языка на лету с сохранением, совместимость import/export, проверка EN/RU × Light/Dark.
 
 ---
 
@@ -536,7 +542,10 @@ node --import tsx "$env:LOCALAPPDATA\Temp\opencode\mmo-audit\make-fixtures.mjs"
 | Gate 3 F017 | HTTP-заголовки/сжатие | корректное декодирование gzip/br/identity; ETag/304 совместимы; проект не меняется |
 | Gate 3 F029 | маршруты/сборка | все текущие URL открываются; fixtures не меняются |
 | Gate 4 F031 | prefs `siteTheme`, CSS | старые prefs без ключа → dark; данные проекта не меняются; визуальный smoke |
-| Gate 5 F044 | только документ | код и данные не меняются |
+| Gate 5 settings | новые tier-файлы, WS-события, вкладки Settings | старые prefs без новых ключей читаются; project settings в папке проекта не ломают ZIP round-trip; fixture round-trip; 409/304/WS-фильтры |
+| Gate 6 Image Library | новые backend-маршруты и `/images`, производные/миниатюры | DIE base image + overlays и ZIP export/import не меняются; существующие проекты открываются; access/isolation проектов сохраняется |
+| Gate 7 Image Workspace | новая страница `/workspace`, сессии/регистрация/stitch | DIE создаётся только существующим импортом; старые проекты и ZIP не меняются; фикстуры регистрации/stitch воспроизводимы |
+| Gate 8 i18n | словари и переключение языка | данные проекта и API/CLI/MCP не меняются; EN/RU × Light/Dark; export/import настроек совместим |
 
 Обязательное правило для каждого пакета: после изменений повторно запускать fixture-генератор и полный набор тестов/build; расхождение с `fixture-manifest.json` или новые падения блокируют коммит.
 

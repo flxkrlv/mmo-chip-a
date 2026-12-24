@@ -7,6 +7,7 @@ import { useSession } from "./state/session";
 import { verify, checkAuthStatus } from "./api/auth";
 import { subscribePresence } from "./api/annotationsWebSocket";
 import { McpAccessPrompt } from "./components/McpAccessPrompt";
+import { SettingsSync } from "./components/SettingsSync";
 import { useNumericWheelStepping } from "./lib/numericWheel";
 
 // Route-level code splitting: each page owns its heavy panels/workers and is
@@ -200,6 +201,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   return (
     <>
       {children}
+      <SettingsSync />
       <McpAccessPrompt />
     </>
   );

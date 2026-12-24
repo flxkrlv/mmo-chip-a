@@ -10,6 +10,7 @@
     "./layerPurpose": "./src/layerPurpose.ts",
     "./spiceNetlist": "./src/spiceNetlist.ts",
     "./spiceModels": "./src/spiceModels.ts",
+    "./settings": "./src/settings.ts",
     "./qoi": "./src/qoi.ts"
   }
 }

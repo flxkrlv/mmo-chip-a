@@ -5,12 +5,12 @@ type Props = {
   onClose: () => void;
 };
 
-type ShortcutGroup = {
+export type ShortcutGroup = {
   title: string;
   items: { key: string; label: string }[];
 };
 
-const SHORTCUT_GROUPS: ShortcutGroup[] = [
+export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   {
     title: "Navigation",
     items: [

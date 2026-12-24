@@ -29,6 +29,10 @@ import { readDieRecord } from "./store.js";
  *                      { "type": "cursor:leave", "dieId": "<id>", "clientId": "<id>" }
  *                      { "type": "mcp/access" }   (any die's MCP access changed)
  *                      { "type": "mcp/prompts" }  (ask_user prompt queue changed)
+ *                      { "type": "globalSettings", "rev": <number> }
+ *                      { "type": "userSettings", "userId": "<id>", "rev": <number> }
+ *                      { "type": "projectSettings", "dieId": "<id>", "rev": <number> }
+ *                      { "type": "userProjectSettings", "userId": "<id>", "dieId": "<id>", "rev": <number> }
  *                      { "type": "pong" }
  *
  * Auth: token in query string (`?token=<jwt>`). Invalid token → connection closed.
@@ -58,6 +62,10 @@ type ServerMessage =
   | { type: "cursor:leave"; dieId: string; clientId: string }
   | { type: "mcp/access" }
   | { type: "mcp/prompts" }
+  | { type: "globalSettings"; rev: number }
+  | { type: "userSettings"; userId: string; rev: number }
+  | { type: "projectSettings"; dieId: string; rev: number }
+  | { type: "userProjectSettings"; userId: string; dieId: string; rev: number }
   | { type: "pong" };
 
 type ClientMessage =
@@ -122,6 +130,19 @@ export interface AnnotationBroadcaster {
   emitMcpAccess(): void;
   /** Tell every client that the pending ask_user prompt queue changed. */
   emitMcpPrompts(): void;
+  /** Global settings advanced to `rev`. */
+  emitGlobalSettingsChange(rev: number, originClientId?: string | null): void;
+  /** Personal account settings changed for `userId` (only that user's sockets). */
+  emitUserSettingsChange(userId: string, rev: number, originClientId?: string | null): void;
+  /** Project-shared settings advanced for `dieId`. */
+  emitProjectSettingsChange(dieId: string, rev: number, originClientId?: string | null): void;
+  /** Personal per-project settings changed (only that user's sockets). */
+  emitUserProjectSettingsChange(
+    userId: string,
+    dieId: string,
+    rev: number,
+    originClientId?: string | null
+  ): void;
   /** Push a cell-detection job-state change to subscribed clients. */
   emitCellJob(job: CellDetectionJob): void;
   /** Push a cell-imaging (specimens / wire map) job-state change. */
@@ -470,6 +491,32 @@ export function attachWebSocketBroadcaster(
     },
     emitMcpPrompts() {
       broadcast({ type: "mcp/prompts" }, null);
+    },
+    emitGlobalSettingsChange(rev, originClientId) {
+      for (const sub of subscriptions.values()) {
+        if (originClientId && sub.clientId === originClientId) continue;
+        send(sub.socket, { type: "globalSettings", rev });
+      }
+    },
+    emitUserSettingsChange(userId, rev, originClientId) {
+      for (const sub of subscriptions.values()) {
+        if (sub.userId !== userId) continue;
+        if (originClientId && sub.clientId === originClientId) continue;
+        send(sub.socket, { type: "userSettings", userId, rev });
+      }
+    },
+    emitProjectSettingsChange(dieId, rev, originClientId) {
+      for (const sub of subscriptions.values()) {
+        if (originClientId && sub.clientId === originClientId) continue;
+        send(sub.socket, { type: "projectSettings", dieId, rev });
+      }
+    },
+    emitUserProjectSettingsChange(userId, dieId, rev, originClientId) {
+      for (const sub of subscriptions.values()) {
+        if (sub.userId !== userId) continue;
+        if (originClientId && sub.clientId === originClientId) continue;
+        send(sub.socket, { type: "userProjectSettings", userId, dieId, rev });
+      }
     },
     emitCellJob(job) {
       for (const sub of subscriptions.values()) {
