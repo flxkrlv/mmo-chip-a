@@ -251,7 +251,10 @@ describe("shared stitch layout and config", () => {
       background: "red",
       fullResolution: true,
       overlapPx: -10,
-      items: [{ sourceId: "a", transform: { dx: 4, scale: 100 } }, { sourceId: 7 as unknown as string }]
+      items: [
+        { sourceId: "a", transform: { dx: 4, scale: 100 } as WorkspaceTransform },
+        { sourceId: 7 as unknown as string }
+      ]
     });
     expect(clamped.layout).toBe("manual");
     expect(clamped.featherPx).toBe(1024);
@@ -292,9 +295,9 @@ describe("shared stitch layout and config", () => {
     const result = computeStitchLayout(sizes, {
       layout: "manual",
       items: [
-        { sourceId: "a", transform: { dx: -30, dy: 10 } },
-        { sourceId: "b", transform: { dx: 50, dy: -20 } },
-        { sourceId: "c", transform: { dx: 0, dy: 40 } }
+        { sourceId: "a", transform: { dx: -30, dy: 10 } as WorkspaceTransform },
+        { sourceId: "b", transform: { dx: 50, dy: -20 } as WorkspaceTransform },
+        { sourceId: "c", transform: { dx: 0, dy: 40 } as WorkspaceTransform }
       ]
     });
     expect(result.ok).toBe(true);

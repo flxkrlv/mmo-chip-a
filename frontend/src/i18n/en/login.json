@@ -1,0 +1,11 @@
+{
+  "signIn": "Sign in",
+  "createAccount": "Create account",
+  "username": "Username",
+  "password": "Password",
+  "errorDefault": "An error occurred",
+  "dontHaveAccount": "Don't have an account?",
+  "register": "Register",
+  "alreadyHaveAccount": "Already have an account?",
+  "submitting": "..."
+}

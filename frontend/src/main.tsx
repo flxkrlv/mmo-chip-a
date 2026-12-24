@@ -9,6 +9,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { installWheelZoomGuard } from "./lib/zoomGuard";
 import { usePreferences } from "./state/preferences";
 import { applyWorkspaceTheme } from "./lib/workspaceTheme";
+import { applyLanguageToDocument } from "./i18n";
 import { ToastProvider } from "./components/Toast";
 import { DialogProvider } from "./components/Dialog";
 import "./styles/tokens.css";
@@ -29,6 +30,8 @@ installWheelZoomGuard(window, {
 // initial class before React ran.
 applyWorkspaceTheme(usePreferences.getState().siteTheme);
 usePreferences.subscribe((s) => s.siteTheme, applyWorkspaceTheme);
+applyLanguageToDocument(usePreferences.getState().language);
+usePreferences.subscribe((s) => s.language, applyLanguageToDocument);
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Ic } from "../../icons";
+import { useI18n } from "../../i18n/useI18n";
 
 const LS_PREFIX = "panel.collapsed.";
 
@@ -34,12 +35,15 @@ export function PanelToggle({
   collapsed: boolean;
   onClick: () => void;
 }) {
-  const label = side === "left" ? "left" : "right";
+  const { t } = useI18n();
+  const labelKey = side === "left"
+    ? (collapsed ? "shell:panel.showLeft" : "shell:panel.hideLeft")
+    : (collapsed ? "shell:panel.showRight" : "shell:panel.hideRight");
   return (
     <button
       type="button"
       onClick={onClick}
-      title={collapsed ? `Show ${label} panel` : `Hide ${label} panel`}
+      title={t(labelKey)}
       aria-pressed={!collapsed}
       style={{
         display: "inline-flex",

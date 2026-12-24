@@ -1,0 +1,25 @@
+{
+  "mcp": {
+    "aria": "MCP access request",
+    "label": "MCP access request",
+    "clientFallback": "An MCP client",
+    "message": "{{client}} wants to use the die {{die}}. It could then read it, and write whatever that die's MCP tab allows.",
+    "deny": "Deny",
+    "approve": "Approve"
+  },
+  "picker": {
+    "overlaySource": "OVERLAY SOURCE",
+    "projectLibrary": "Project image library",
+    "globalLibrary": "Global image library",
+    "aria": "Add overlay from Image Library",
+    "project": "Project",
+    "global": "Global",
+    "searchPlaceholder": "search…",
+    "close": "Close",
+    "loading": "loading…",
+    "empty": "no images in this library yet",
+    "insertTitle": "Insert {{name}} as overlay",
+    "inserting": "Inserting…",
+    "couldNotAdd": "Could not add library image"
+  }
+}

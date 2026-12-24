@@ -9,6 +9,7 @@ import { formatTileEta } from "../../lib/tileEta";
 import { useToast } from "../Toast";
 import { useDialog } from "../Dialog";
 import { useOnlineUsers } from "../../state/onlineUsers";
+import { useI18n } from "../../i18n/useI18n";
 
 function thumbnailUrl(die: DieSummary): string {
   // Composite preview: the base at native size plus every overlay source in a
@@ -26,6 +27,7 @@ type Props =
   | { kind: "importing"; job: ImportJob };
 
 export function ThumbCard(props: Props) {
+  const { t } = useI18n();
   const tileProgress = props.kind === "die" ? props.die.tileProgress : undefined;
   const overlayTileProgress = props.kind === "die" ? props.die.overlayTileProgress : undefined;
   const importing = props.kind === "importing";
@@ -56,9 +58,19 @@ export function ThumbCard(props: Props) {
             ? captionForImportJob(props.job)
             : hasPendingTiles || isPaused
             ? [
-                tileProgress && `base ${formatTileProgress(tileProgress.completedTiles, tileProgress.totalTiles)}`,
-                overlayTileProgress && `overlay ${formatTileProgress(overlayTileProgress.completedTiles, overlayTileProgress.totalTiles)}`,
-                isPaused ? "paused" : tileProgress ? formatTileEta(tileProgress.etaSeconds) : "preparing overlay cache…"
+                tileProgress &&
+                  t("library:thumb.base", {
+                    done: formatTileProgress(tileProgress.completedTiles, tileProgress.totalTiles)
+                  }),
+                overlayTileProgress &&
+                  t("library:thumb.overlay", {
+                    done: formatTileProgress(overlayTileProgress.completedTiles, overlayTileProgress.totalTiles)
+                  }),
+                isPaused
+                  ? t("library:thumb.paused")
+                  : tileProgress
+                    ? formatTileEta(tileProgress.etaSeconds)
+                    : t("library:thumb.preparingOverlay")
               ].filter(Boolean).join(" · ")
             : undefined
         }
@@ -98,7 +110,7 @@ export function ThumbCard(props: Props) {
         <div className="m" style={{ fontSize: 10.5, color: "var(--ink3)", marginTop: 3 }}>
           {props.kind === "die"
             ? formatPixels(props.die.width, props.die.height)
-            : "preparing import…"}
+            : t("library:thumb.preparingImport")}
         </div>
         {props.kind === "die" && (
           <ProjectLocationBadge die={props.die} />
@@ -148,7 +160,7 @@ export function ThumbCard(props: Props) {
         )}
         <a
           href={`/die/${encodeURIComponent(props.die.id)}`}
-          aria-label={`open ${props.die.name}`}
+          aria-label={t("library:thumb.openAria", { name: props.die.name })}
           className="thumb-card-link"
           onClick={(event) => event.stopPropagation()}
         />
@@ -170,14 +182,14 @@ function DieCardActions({ die, onShowTileInfo }: { die: DieSummary; onShowTileIn
   const prebuildMutation = useTilePrebuildControl();
   const toast = useToast();
   const dialog = useDialog();
+  const { t } = useI18n();
   const [pending, setPending] = useState<string | null>(null);
 
   async function doExport(mode: "light" | "full") {
     if (pending) return;
-    setPending(`Preparing ${mode} export… (this may take a while for large images)`);
+    setPending(t("library:thumb.preparingExport", { mode }));
     const includePreferences = await dialog.confirm(
-      `Include browser preferences (net colors, viewport, …)?\n\n` +
-      `Cancel = export project data only.\nOK = include preferences too.`
+      t("library:thumb.includePrefs")
     );
     exportMutation.mutate(
       {
@@ -197,7 +209,7 @@ function DieCardActions({ die, onShowTileInfo }: { die: DieSummary; onShowTileIn
         },
         onError: (err) => {
           setPending(null);
-          toast.error("Export failed", err.message);
+          toast.error(t("library:errors.exportFailed"), err.message);
         }
       }
     );
@@ -205,16 +217,16 @@ function DieCardActions({ die, onShowTileInfo }: { die: DieSummary; onShowTileIn
 
   async function doRename() {
     if (pending) return;
-    const newName = await dialog.prompt(`Rename "${die.name}" to:`, die.name);
+    const newName = await dialog.prompt(t("library:thumb.renamePrompt", { name: die.name }), die.name);
     if (!newName || newName.trim() === die.name) return;
-    setPending("renaming…");
+    setPending(t("library:thumb.renaming"));
     renameMutation.mutate(
       { dieId: die.id, name: newName.trim() },
       {
         onSuccess: () => setPending(null),
         onError: (err) => {
           setPending(null);
-          toast.error("Rename failed", err.message);
+          toast.error(t("library:errors.renameFailed"), err.message);
         }
       }
     );
@@ -230,38 +242,38 @@ function DieCardActions({ die, onShowTileInfo }: { die: DieSummary; onShowTileIn
 
   const items: MenuItemDef[] = [
     {
-      label: isBusy ? pending! : "Rename",
+      label: isBusy ? pending! : t("library:thumb.rename"),
       disabled: isBusy,
       onSelect: doRename
     },
     ...(isTiling
       ? [{
           label: prebuildActionBusy
-            ? "updating tile generation…"
+            ? t("library:thumb.tileUpdate")
             : isPaused
-            ? "Resume tile generation"
-            : "Pause tile generation",
+            ? t("library:thumb.resumeTiles")
+            : t("library:thumb.pauseTiles"),
           disabled: isBusy || prebuildActionBusy,
           onSelect: () => {
             prebuildMutation.mutate(
               { dieId: die.id, action: isPaused ? "resume" : "pause" },
-              { onError: (error) => toast.error("Tile generation update failed", error.message) }
+              { onError: (error) => toast.error(t("library:thumb.tileUpdateFailed"), error.message) }
             );
           }
         }]
       : []),
     {
-      label: isBusy ? "" : "Export (light)",
+      label: isBusy ? "" : t("library:thumb.exportLight"),
       disabled: isBusy,
       onSelect: () => doExport("light")
     },
     {
-      label: isBusy ? "" : "Export (full)",
+      label: isBusy ? "" : t("library:thumb.exportFull"),
       disabled: isBusy,
       onSelect: () => doExport("full")
     },
     {
-      label: pending === "deleting…" ? "deleting…" : "Delete",
+      label: pending === t("library:thumb.deleting") ? t("library:thumb.deleting") : t("library:thumb.delete"),
       danger: true,
       disabled: isBusy,
       onSelect: async () => {
@@ -269,10 +281,10 @@ function DieCardActions({ die, onShowTileInfo }: { die: DieSummary; onShowTileIn
         // removed; the user's folder stays on disk and re-opens via
         // "Open folder". Say so instead of the scary managed-project text.
         const message = die.location === "folder"
-          ? `Remove "${die.name}" from the library?\n\nThe project folder stays on disk and can be reopened with "Open folder".`
-          : `Delete "${die.name}"? This cannot be undone.`;
+          ? t("library:thumb.deleteFolder", { name: die.name })
+          : t("library:thumb.deleteDie", { name: die.name });
         if (!await dialog.confirm(message)) return;
-        setPending("deleting…");
+        setPending(t("library:thumb.deleting"));
         deleteMutation.mutate(die.id, {
           onSettled: () => setPending(null)
         });
@@ -284,8 +296,8 @@ function DieCardActions({ die, onShowTileInfo }: { die: DieSummary; onShowTileIn
     <div className="thumb-card-actions" style={{ position: "relative", zIndex: 2, display: "flex", alignItems: "center", gap: 3 }}>
       <button
         type="button"
-        aria-label={`tile cache information for ${die.name}`}
-        title="Tile cache information"
+        aria-label={t("library:thumb.tileCacheAria", { name: die.name })}
+        title={t("library:thumb.tileCacheInfo")}
         onClick={(event) => { event.stopPropagation(); onShowTileInfo(); }}
         style={{
           width: 20,
@@ -303,7 +315,7 @@ function DieCardActions({ die, onShowTileInfo }: { die: DieSummary; onShowTileIn
       >
         i
       </button>
-      <Menu items={items} ariaLabel={`actions for ${die.name}`} />
+      <Menu items={items} ariaLabel={t("library:thumb.actionsAria", { name: die.name })} />
     </div>
   );
 }
@@ -319,6 +331,7 @@ function TileInfoPanel({
   query: UseQueryResult<DieTileInfo, Error>;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const info = query.data;
   const isFolder = die.location === "folder";
   return (
@@ -338,7 +351,7 @@ function TileInfoPanel({
       <section
         role="dialog"
         aria-modal="true"
-        aria-label={`Tile cache information for ${dieName}`}
+        aria-label={t("library:thumb.tileCacheAria", { name: dieName })}
         onClick={(event) => event.stopPropagation()}
         style={{
           width: "min(720px, 100%)",
@@ -354,39 +367,39 @@ function TileInfoPanel({
       >
         <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 14 }}>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div className="m" style={{ fontSize: 11, letterSpacing: .7 }}>PROJECT TILE CACHE</div>
+            <div className="m" style={{ fontSize: 11, letterSpacing: .7 }}>{t("library:thumb.tileTitle")}</div>
             <strong style={{ fontSize: 14 }}>{dieName}</strong>
           </div>
-          <button type="button" className="btn" onClick={onClose}>Close</button>
+          <button type="button" className="btn" onClick={onClose}>{t("common:actions.close")}</button>
         </div>
-        {query.isLoading && <p className="m">Calculating disk usage…</p>}
-        {query.isError && <p className="m" style={{ color: "var(--err)" }}>Could not load tile cache details: {query.error.message}</p>}
+        {query.isLoading && <p className="m">{t("library:thumb.calcSize")}</p>}
+        {query.isError && <p className="m" style={{ color: "var(--err)" }}>{t("library:thumb.loadError", { message: query.error.message })}</p>}
         {info && (
           <>
             <div className="m" style={{ fontSize: 11, color: "var(--ink3)", marginBottom: 8 }}>
-              Full project on disk: <strong style={{ color: "var(--ink)" }}>{formatBytes(info.storage.totalBytes)}</strong>
+              {t("library:thumb.fullProject")} <strong style={{ color: "var(--ink)" }}>{formatBytes(info.storage.totalBytes)}</strong>
             </div>
             {/* <!--- tile-info-folder-path ---> */}
             {isFolder && die.folderPath && (
               <div className="m" style={{ fontSize: 11, color: "var(--ink3)", marginBottom: 8, wordBreak: "break-all" }}>
-                Project folder: <strong style={{ color: "var(--ink)" }}>{die.folderPath}</strong>
+                {t("library:thumb.projectFolder")} <strong style={{ color: "var(--ink)" }}>{die.folderPath}</strong>
               </div>
             )}
 
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11, marginBottom: 16 }}>
               <tbody>
-                <StorageRow label="Base image and metadata" value={formatBytes(info.storage.otherProjectBytes)} />
-                <StorageRow label="Base image tiles" value={formatBytes(info.storage.baseTileBytes)} />
-                <StorageRow label="Overlay originals" value={formatBytes(info.storage.overlayOriginalBytes)} />
-                <StorageRow label="Overlay tile cache" value={formatBytes(info.storage.overlayTileBytes)} />
+                <StorageRow label={t("library:thumb.baseImageMeta")} value={formatBytes(info.storage.otherProjectBytes)} />
+                <StorageRow label={t("library:thumb.baseImageTiles")} value={formatBytes(info.storage.baseTileBytes)} />
+                <StorageRow label={t("library:thumb.overlayOriginals")} value={formatBytes(info.storage.overlayOriginalBytes)} />
+                <StorageRow label={t("library:thumb.overlayTileCache")} value={formatBytes(info.storage.overlayTileBytes)} />
               </tbody>
             </table>
-            <div className="m" style={{ fontSize: 11, letterSpacing: .7, marginBottom: 7 }}>OVERLAY SOURCES</div>
+            <div className="m" style={{ fontSize: 11, letterSpacing: .7, marginBottom: 7 }}>{t("library:thumb.overlaySources")}</div>
             {info.overlayTileProgress.sources.length === 0 ? (
-              <p className="m" style={{ color: "var(--ink3)" }}>This project has no overlay images.</p>
+              <p className="m" style={{ color: "var(--ink3)" }}>{t("library:thumb.noOverlay")}</p>
             ) : (
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}>
-                <thead><tr style={{ textAlign: "left", color: "var(--ink3)" }}><th style={{ padding: "5px 4px" }}>Image</th><th style={{ padding: "5px 4px" }}>Tiles</th><th style={{ padding: "5px 4px" }}>Status</th><th style={{ padding: "5px 4px" }}>Original</th><th style={{ padding: "5px 4px" }}>Cache</th></tr></thead>
+                <thead><tr style={{ textAlign: "left", color: "var(--ink3)" }}><th style={{ padding: "5px 4px" }}>{t("library:thumb.colImage")}</th><th style={{ padding: "5px 4px" }}>{t("library:thumb.colTiles")}</th><th style={{ padding: "5px 4px" }}>{t("library:thumb.colStatus")}</th><th style={{ padding: "5px 4px" }}>{t("library:thumb.colOriginal")}</th><th style={{ padding: "5px 4px" }}>{t("library:thumb.colCache")}</th></tr></thead>
                 <tbody>
                   {info.overlayTileProgress.sources.map((source) => (
                     <tr key={source.id} style={{ borderTop: "1px solid var(--l2)" }}>
@@ -415,26 +428,27 @@ function StorageRow({ label, value }: { label: string; value: string }) {
 function RelocatePicker({ die, onClose }: { die: DieSummary; onClose: () => void }) {
   const relocate = useRelocateProject();
   const toast = useToast();
+  const { t } = useI18n();
 
   async function handleRelocate(path: string) {
     try {
       await relocate.mutateAsync({ dieId: die.id, path });
       onClose();
-      toast.success("Project relinked", die.name);
+      toast.success(t("library:thumb.relinked"), die.name);
     } catch (err) {
       const apiErr = err as { status?: number; body?: { error?: string } };
       if (apiErr?.status === 409) {
-        toast.error("Wrong folder", "That folder belongs to a different project");
+        toast.error(t("library:thumb.wrongFolder"), t("library:thumb.wrongFolderDetail"));
       } else {
-        toast.error("Could not relink project", (err as Error).message);
+        toast.error(t("library:thumb.couldNotRelink"), (err as Error).message);
       }
     }
   }
 
   return (
     <FolderPicker
-      title="Locate project folder"
-      confirmLabel="Relink"
+      title={t("library:thumb.locateTitle")}
+      confirmLabel={t("library:thumb.relink")}
       initialPath={die.folderPath}
       onConfirm={handleRelocate}
       onClose={onClose}
@@ -444,6 +458,7 @@ function RelocatePicker({ die, onClose }: { die: DieSummary; onClose: () => void
 
 function ProjectLocationBadge({ die }: { die: DieSummary }) {
   const [pickerOpen, setPickerOpen] = useState(false);
+  const { t } = useI18n();
 
   const isFolder = die.location === "folder";
   const missing = die.available === false;
@@ -455,18 +470,18 @@ function ProjectLocationBadge({ die }: { die: DieSummary }) {
       <div className="m" style={{ fontSize: 10, marginTop: 3, display: "flex", alignItems: "center", gap: 6 }}>
         {missing ? (
           <>
-            <span style={{ color: "var(--err)" }} title={die.folderPath}>folder missing</span>
+            <span style={{ color: "var(--err)" }} title={die.folderPath}>{t("library:thumb.folderMissing")}</span>
             <button
               type="button"
               className="btn"
               style={{ padding: "1px 6px", fontSize: 10 }}
               onClick={(event) => { event.stopPropagation(); setPickerOpen(true); }}
             >
-              Relocate…
+              {t("library:thumb.relocate")}
             </button>
           </>
         ) : (
-          <span style={{ color: "var(--ink3)" }} title={die.folderPath}>folder project</span>
+          <span style={{ color: "var(--ink3)" }} title={die.folderPath}>{t("library:thumb.folderProject")}</span>
         )}
       </div>
       {pickerOpen && <RelocatePicker die={die} onClose={() => setPickerOpen(false)} />}
@@ -475,8 +490,9 @@ function ProjectLocationBadge({ die }: { die: DieSummary }) {
 }
 
 function JobStatusChip({ status }: { status: ImportJob["status"] }) {
-  if (status === "queued") return <span className="chip">queued</span>;
-  return <span className="chip warn">importing</span>;
+  const { t } = useI18n();
+  if (status === "queued") return <span className="chip">{t("library:status.queued")}</span>;
+  return <span className="chip warn">{t("library:status.importing")}</span>;
 }
 
 function captionForImportJob(job: ImportJob): string | undefined {
@@ -503,6 +519,7 @@ function Thumbnail({
   /** Users currently present on this die (existing WS presence; RBAC deferred). */
   viewers?: Array<{ userId: string; username: string }>;
 }) {
+  const { t } = useI18n();
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const showOverlay = kind !== "ready";
@@ -537,7 +554,7 @@ function Thumbnail({
             padding: "3px 7px",
             borderRadius: 3
           }}
-          title={`ML inference ${Math.round(inferenceProgress)}%`}
+          title={t("library:thumb.mlInference", { percent: Math.round(inferenceProgress) })}
         >
           <span
             style={{
@@ -547,12 +564,12 @@ function Thumbnail({
               background: "var(--accent, #7fb2ff)"
             }}
           />
-          INFERENCE {Math.round(inferenceProgress)}%
+          {t("library:thumb.inference", { percent: Math.round(inferenceProgress) })}
         </div>
       )}
       {viewers.length > 0 && (
         <div
-          title={`Online: ${viewers.map((v) => v.username).join(", ")}`}
+          title={t("library:thumb.onlineTitle", { names: viewers.map((v) => v.username).join(", ") })}
           style={{
             position: "absolute",
             top: 6,
@@ -614,7 +631,11 @@ function Thumbnail({
           }}
         >
           <span className="m" style={{ fontSize: 10.5, letterSpacing: 0.6 }}>
-            {kind === "importing" ? "IMPORTING" : kind === "paused" ? "TILES PAUSED" : "GENERATING TILES"}
+            {kind === "importing"
+              ? t("library:thumb.importingOverlay")
+              : kind === "paused"
+                ? t("library:thumb.tilesPaused")
+                : t("library:thumb.generatingTiles")}
             {progress !== undefined ? ` — ${Math.round(progress)}%` : ""}
           </span>
           <div style={{ width: "70%", height: 4, background: "rgba(255,255,255,0.2)" }}>

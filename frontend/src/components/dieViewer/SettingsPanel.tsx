@@ -21,6 +21,9 @@ import { useSettingsSyncStore } from "../../state/settingsSync";
 import { NumericInput } from "../NumericInput";
 import { SHORTCUT_GROUPS } from "./ShortcutsPanel";
 import { exportableGroups, type SettingGroup } from "../../lib/settingsTiers";
+import { useI18n } from "../../i18n/useI18n";
+import type { TranslationKey } from "../../i18n";
+import { LanguageSelect } from "../LanguageSelect";
 import {
   collectUserSettings,
   downloadUserSettings,
@@ -70,25 +73,25 @@ type Props = {
 
 type TabKey = "general" | "appearance" | "editor" | "hotkeys" | "project" | "import-export";
 
-const TABS: Array<{ key: TabKey; label: string }> = [
-  { key: "general", label: "General" },
-  { key: "appearance", label: "Appearance" },
-  { key: "editor", label: "Editor" },
-  { key: "hotkeys", label: "Hotkeys" },
-  { key: "project", label: "Project" },
-  { key: "import-export", label: "Import / Export" }
+const TABS: Array<{ key: TabKey; labelKey: TranslationKey }> = [
+  { key: "general", labelKey: "settings:tabs.general" },
+  { key: "appearance", labelKey: "settings:tabs.appearance" },
+  { key: "editor", labelKey: "settings:tabs.editor" },
+  { key: "hotkeys", labelKey: "settings:tabs.hotkeys" },
+  { key: "project", labelKey: "settings:tabs.project" },
+  { key: "import-export", labelKey: "settings:tabs.importExport" }
 ];
 
-const GROUP_LABELS: Record<SettingGroup, string> = {
-  appearance: "Appearance",
-  dieViewer: "Die Viewer",
-  editor: "Editor",
-  netlist: "Netlist",
-  workspace: "Workspace",
-  ai: "AI Assistant",
-  simulation: "Simulation",
-  project: "Project",
-  session: "Session"
+const GROUP_LABEL_KEYS: Record<SettingGroup, TranslationKey> = {
+  appearance: "settings:groups.appearance",
+  dieViewer: "settings:groups.dieViewer",
+  editor: "settings:groups.editor",
+  netlist: "settings:groups.netlist",
+  workspace: "settings:groups.workspace",
+  ai: "settings:groups.ai",
+  simulation: "settings:groups.simulation",
+  project: "settings:groups.project",
+  session: "settings:groups.session"
 };
 
 const LLM_PRESETS: Record<string, { baseUrl: string; model: string }> = {
@@ -183,50 +186,51 @@ function GeneralTab({
   const currentBaseUrl = llmProvider.baseUrl ?? "";
   const currentModel = llmProvider.model ?? "";
   const currentApiKey = llmProvider.apiKey ?? "";
+  const { t } = useI18n();
 
   return (
     <>
       <div style={{ marginBottom: 16 }}>
-        <div style={sectionTitleStyle}>Interface</div>
+        <div style={sectionTitleStyle}>{t("settings:general.interface")}</div>
         <Toggle
-          label="Allow Ctrl/Cmd+wheel and pinch to zoom the page"
+          label={t("settings:general.wheelZoom")}
           checked={browserWheelZoomEnabled}
           onChange={setBrowserWheelZoomEnabled}
         />
         <div style={{ fontSize: 10, color: "var(--ink3)", marginTop: 2 }}>
-          Off by default. Ctrl/Cmd + "+" / "-" / "0" keeps working either way.
+          {t("settings:general.wheelZoomHint")}
         </div>
         <Toggle
-          label="Remote cursors"
+          label={t("settings:general.remoteCursors")}
           checked={remoteCursorsVisible}
           onChange={setRemoteCursorsVisible}
-          title="Show collaborators' mouse cursors in the Die Viewer (ephemeral, not saved to the project)."
+          title={t("settings:general.remoteCursorsTitle")}
         />
         <Toggle
-          label="Perf HUD (fps / render ms)"
+          label={t("settings:general.perfHud")}
           checked={perfHudOn}
           onChange={setPerfHudOn}
-          title="Rolling 1-second FPS and the last tile-render pass cost in the canvas corner — or open the console for detailed slow-frame logs."
+          title={t("settings:general.perfHudTitle")}
         />
       </div>
 
       <div style={{ marginBottom: 16 }}>
-        <div style={sectionTitleStyle}>ngspice Simulation</div>
+        <div style={sectionTitleStyle}>{t("settings:general.ngspice")}</div>
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <label style={{ ...labelStyle, flex: 1 }}>Mode</label>
+            <label style={{ ...labelStyle, flex: 1 }}>{t("settings:general.mode")}</label>
             <select
               value={ngspiceMode}
               onChange={(e) => setNgspiceMode(e.target.value as "wasm" | "server")}
               style={{ ...inputStyle, width: 140, flex: "none" }}
             >
-              <option value="wasm">WASM (in-browser)</option>
-              <option value="server">Server-side</option>
+              <option value="wasm">{t("settings:general.wasmOption")}</option>
+              <option value="server">{t("settings:general.serverOption")}</option>
             </select>
           </div>
           {ngspiceMode === "server" && (
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              <label style={{ ...labelStyle, flex: 1 }}>ngspice path</label>
+              <label style={{ ...labelStyle, flex: 1 }}>{t("settings:general.ngspicePath")}</label>
               <input
                 type="text"
                 value={ngspicePath}
@@ -238,17 +242,17 @@ function GeneralTab({
           )}
           <div style={{ fontSize: 9, color: "var(--ink3)", lineHeight: 1.4 }}>
             {ngspiceMode === "wasm"
-              ? "Runs ngspice in-browser via WebAssembly (eecircuit-engine). Fast, no server needed, but some directives like .step may not be supported."
-              : "Runs native ngspice on the server. Full feature support including .step, .param, .measure. Requires ngspice installed on the server."}
+              ? t("settings:general.ngspiceWasmNote")
+              : t("settings:general.ngspiceServerNote")}
           </div>
         </div>
       </div>
 
       <div style={{ marginBottom: 16 }}>
-        <div style={sectionTitleStyle}>AI Assistant — LLM Provider</div>
+        <div style={sectionTitleStyle}>{t("settings:general.llmProvider")}</div>
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <div>
-            <label style={labelStyle}>Provider</label>
+            <label style={labelStyle}>{t("settings:general.provider")}</label>
             <select
               value={currentProvider}
               onChange={(e) => {
@@ -270,7 +274,7 @@ function GeneralTab({
             </select>
           </div>
           <div>
-            <label style={labelStyle}>API Key</label>
+            <label style={labelStyle}>{t("settings:general.apiKey")}</label>
             <input
               type="password"
               placeholder="sk-..."
@@ -280,7 +284,7 @@ function GeneralTab({
             />
           </div>
           <div>
-            <label style={labelStyle}>Base URL</label>
+            <label style={labelStyle}>{t("settings:general.baseUrl")}</label>
             <input
               type="text"
               placeholder="https://..."
@@ -290,7 +294,7 @@ function GeneralTab({
             />
           </div>
           <div>
-            <label style={labelStyle}>Model</label>
+            <label style={labelStyle}>{t("settings:general.model")}</label>
             <input
               type="text"
               placeholder="model-id"
@@ -303,24 +307,23 @@ function GeneralTab({
       </div>
 
       <div>
-        <div style={sectionTitleStyle}>AI Assistant — LLM Data</div>
+        <div style={sectionTitleStyle}>{t("settings:general.llmData")}</div>
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           <Toggle
-            label="Full project JSON"
+            label={t("settings:general.projectJson")}
             checked={assistantDataFlags.projectJson !== false}
             onChange={(v) => setAssistantDataFlags({ ...assistantDataFlags, projectJson: v })}
           />
           <Toggle
-            label="Text netlist"
+            label={t("settings:general.textNetlist")}
             checked={assistantDataFlags.textNetlist === true}
             onChange={(v) => setAssistantDataFlags({ ...assistantDataFlags, textNetlist: v })}
           />
           <div style={{ fontSize: 9, color: "var(--ink3)", lineHeight: 1.4, marginTop: 4 }}>
-            Full project JSON (device geometry, bbox, all nets) works reliably on OpenRouter but is large and can hang opencode-go.
-            Text netlist is a compact Spectre-like representation that works on opencode-go. Enable both for OpenRouter to get maximum detail.
+            {t("settings:general.llmDataNote")}
           </div>
           <div style={{ marginTop: 8 }}>
-            <label style={labelStyle}>Max hypotheses</label>
+            <label style={labelStyle}>{t("settings:general.maxHypotheses")}</label>
             <input
               type="number"
               min={1}
@@ -333,7 +336,7 @@ function GeneralTab({
               style={inputStyle}
             />
             <div style={{ fontSize: 9, color: "var(--ink3)", lineHeight: 1.4, marginTop: 4 }}>
-              Limit on the number of hypothesis cards returned by full-graph analysis (reduces output tokens and cost).
+              {t("settings:general.maxHypothesesNote")}
             </div>
           </div>
         </div>
@@ -351,13 +354,19 @@ function AppearanceTab() {
   const setRulerColor = usePreferences((s) => s.setRulerColor);
   const siteTheme = usePreferences((s) => s.siteTheme);
   const setSiteTheme = usePreferences((s) => s.setSiteTheme);
+  const { t } = useI18n();
 
   return (
     <>
       <div style={{ marginBottom: 16 }}>
-        <div style={sectionTitleStyle}>Appearance</div>
+        <div style={sectionTitleStyle}>{t("settings:appearance.section")}</div>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span style={{ fontSize: 12, color: "var(--ink)" }}>Interface theme</span>
+          <span style={{ fontSize: 12, color: "var(--ink)" }}>{t("settings:appearance.language")}</span>
+          <div style={{ flex: 1 }} />
+          <LanguageSelect />
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
+          <span style={{ fontSize: 12, color: "var(--ink)" }}>{t("settings:appearance.interfaceTheme")}</span>
           <div style={{ flex: 1 }} />
           <button
             type="button"
@@ -365,7 +374,7 @@ function AppearanceTab() {
             aria-pressed={siteTheme === "dark"}
             onClick={() => setSiteTheme("dark")}
           >
-            Dark
+            {t("settings:appearance.dark")}
           </button>
           <button
             type="button"
@@ -373,34 +382,34 @@ function AppearanceTab() {
             aria-pressed={siteTheme === "light"}
             onClick={() => setSiteTheme("light")}
           >
-            Light
+            {t("settings:appearance.light")}
           </button>
         </div>
         <div style={{ fontSize: 10, color: "var(--ink3)", marginTop: 4 }}>
-          Dark is the default. Light changes UI surfaces only — canvas, micrographs, layers, nets and annotations keep their colors.
+          {t("settings:appearance.themeNote")}
         </div>
       </div>
 
       <div>
-        <div style={sectionTitleStyle}>Canvas Labels &amp; Rulers</div>
+        <div style={sectionTitleStyle}>{t("settings:appearance.canvasLabels")}</div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 0" }}>
-          <span style={{ fontSize: 12, color: "var(--ink)" }}>Net ID color</span>
+          <span style={{ fontSize: 12, color: "var(--ink)" }}>{t("settings:appearance.netIdColor")}</span>
           <div style={{ flex: 1 }} />
           <input
             type="color"
-            aria-label="Net ID label color"
-            title="Net ID label color along the wires (default white)"
+            aria-label={t("settings:appearance.netIdColorAria")}
+            title={t("settings:appearance.netIdColorTitle")}
             value={hexOr(netLabelColor, "#ffffff")}
             onChange={(event) => setNetLabelColor(event.target.value)}
             style={colorInputStyle}
           />
-          <span style={{ fontSize: 10, color: "var(--ink3)" }}>step</span>
+          <span style={{ fontSize: 10, color: "var(--ink3)" }}>{t("settings:appearance.step")}</span>
           <NumericInput
             min={40}
             max={800}
             step={10}
-            ariaLabel="Net ID label step in screen pixels"
-            title="Distance between net-ID labels along a wire, in screen pixels"
+            ariaLabel={t("settings:appearance.stepAria")}
+            title={t("settings:appearance.stepTitle")}
             value={netLabelStepPx}
             onChange={setNetLabelStepPx}
             style={{
@@ -415,22 +424,22 @@ function AppearanceTab() {
               textAlign: "right"
             }}
           />
-          <span style={{ fontSize: 10, color: "var(--ink3)" }}>px</span>
+          <span style={{ fontSize: 10, color: "var(--ink3)" }}>{t("settings:appearance.px")}</span>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "0 0 6px" }}>
-          <span style={{ fontSize: 12, color: "var(--ink)" }}>Ruler color</span>
+          <span style={{ fontSize: 12, color: "var(--ink)" }}>{t("settings:appearance.rulerColor")}</span>
           <div style={{ flex: 1 }} />
           <input
             type="color"
-            aria-label="Ruler color"
-            title="Ruler color in Die Viewer (default amber)"
+            aria-label={t("settings:appearance.rulerColorAria")}
+            title={t("settings:appearance.rulerColorTitle")}
             value={hexOr(rulerColor, "#ffd966")}
             onChange={(event) => setRulerColor(event.target.value)}
             style={colorInputStyle}
           />
         </div>
         <div style={{ fontSize: 10, color: "var(--ink3)" }}>
-          Net ID colour, label step and ruler colour are project-shared settings and sync with everyone opening this project.
+          {t("settings:appearance.projectSharedNote")}
         </div>
       </div>
     </>
@@ -454,6 +463,7 @@ function ProjectTab() {
   const viaColor = usePreferences((s) => s.viaColor);
   const setViaColor = usePreferences((s) => s.setViaColor);
   const tiers = useSettingsSyncStore((s) => s.tiers);
+  const { t } = useI18n();
 
   const [profileInput, setProfileInput] = useState("");
 
@@ -461,9 +471,12 @@ function ProjectTab() {
     const tier = tiers[key];
     const text =
       tier.state === "synced"
-        ? `synced · rev ${tier.rev ?? 0}${tier.updatedAt ? ` · ${new Date(tier.updatedAt).toLocaleTimeString()}` : ""}`
+        ? t("settings:project.synced", {
+            rev: tier.rev ?? 0,
+            time: tier.updatedAt ? ` · ${new Date(tier.updatedAt).toLocaleTimeString()}` : ""
+          })
         : tier.state === "error"
-          ? `error: ${tier.lastError ?? "unknown"}`
+          ? t("settings:project.error", { error: tier.lastError ?? t("settings:project.unknown") })
           : tier.state;
     return (
       <div key={key} style={{ display: "flex", gap: 8, fontSize: 10, padding: "2px 0" }}>
@@ -476,17 +489,17 @@ function ProjectTab() {
   return (
     <>
       <div style={{ marginBottom: 16 }}>
-        <div style={sectionTitleStyle}>Sync Status</div>
-        {statusRow("Global", "global")}
-        {statusRow("Project", "project")}
-        {statusRow("User", "user")}
-        {statusRow("User × Project", "userProject")}
+        <div style={sectionTitleStyle}>{t("settings:project.syncStatus")}</div>
+        {statusRow(t("settings:project.global"), "global")}
+        {statusRow(t("settings:project.project"), "project")}
+        {statusRow(t("settings:project.user"), "user")}
+        {statusRow(t("settings:project.userProject"), "userProject")}
       </div>
 
       <div style={{ marginBottom: 16 }}>
-        <div style={sectionTitleStyle}>Snap Grid (project-shared)</div>
+        <div style={sectionTitleStyle}>{t("settings:project.snapGrid")}</div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-          <span style={{ fontSize: 11, color: "var(--ink2)", flex: 1 }}>Unit</span>
+          <span style={{ fontSize: 11, color: "var(--ink2)", flex: 1 }}>{t("settings:project.unit")}</span>
           <button
             type="button"
             className={"btn sm" + (snapGridUnit === "um" ? " on" : "")}
@@ -506,12 +519,12 @@ function ProjectTab() {
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
           <span style={{ fontSize: 11, color: "var(--ink2)", flex: 1 }}>
-            Grid size ({snapGridUnit})
+            {t("settings:project.gridSize", { unit: snapGridUnit })}
           </span>
           <NumericInput
             min={0}
             step={snapGridUnit === "um" ? 0.5 : 1}
-            ariaLabel="Snap grid size"
+            ariaLabel={t("settings:project.gridSizeAria")}
             value={snapGridUm}
             onChange={setSnapGridUm}
             style={{
@@ -523,13 +536,13 @@ function ProjectTab() {
           />
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center", marginBottom: 6 }}>
-          <span style={{ fontSize: 10, color: "var(--ink3)", marginRight: 2 }}>Presets:</span>
+          <span style={{ fontSize: 10, color: "var(--ink3)", marginRight: 2 }}>{t("settings:project.presets")}</span>
           {snapGridProfiles.map((p) => (
             <button
               key={p}
               type="button"
               className={"btn sm" + (snapGridUm === p ? " on" : "")}
-              title={`Use ${p} ${snapGridUnit}`}
+              title={t("settings:project.usePreset", { value: p, unit: snapGridUnit })}
               onClick={() => setSnapGridUm(p)}
               onDoubleClick={() => removeSnapGridProfile(p)}
             >
@@ -542,7 +555,7 @@ function ProjectTab() {
             type="number"
             min={0}
             step={snapGridUnit === "um" ? 0.5 : 1}
-            placeholder="add preset"
+            placeholder={t("settings:project.addPreset")}
             value={profileInput}
             onChange={(e) => setProfileInput(e.target.value)}
             style={{ ...inputStyle, width: 100 }}
@@ -558,26 +571,29 @@ function ProjectTab() {
               }
             }}
           >
-            Add
+            {t("settings:project.add")}
           </button>
-          <span style={{ fontSize: 9, color: "var(--ink3)" }}>double-click a preset to remove</span>
+          <span style={{ fontSize: 9, color: "var(--ink3)" }}>{t("settings:project.doubleClickRemove")}</span>
         </div>
         <div style={{ fontSize: 10, color: "var(--ink3)", marginTop: 4 }}>
-          Grid visibility/snap toggles are personal (Editor tab); size and presets are shared with the project.
+          {t("settings:project.gridNote")}
         </div>
         <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
           <span style={{ fontSize: 10, color: "var(--ink3)" }}>
-            Personal: snap {snapGridOn ? "on" : "off"}, grid {snapGridVisible ? "visible" : "hidden"}
+            {t("settings:project.personal", {
+              snap: t(snapGridOn ? "settings:project.on" : "settings:project.off"),
+              grid: t(snapGridVisible ? "settings:project.visible" : "settings:project.hidden")
+            })}
           </span>
         </div>
       </div>
 
       <div>
-        <div style={sectionTitleStyle}>Project Palette (project-shared)</div>
+        <div style={sectionTitleStyle}>{t("settings:project.palette")}</div>
         {[
-          { label: "Net color", value: netColor, fallback: "#f5c542", onChange: setNetColor },
-          { label: "Cell color", value: cellColor, fallback: "#4ec9b0", onChange: setCellColor },
-          { label: "Via color", value: viaColor, fallback: "#c586c0", onChange: setViaColor }
+          { label: t("settings:project.netColor"), value: netColor, fallback: "#f5c542", onChange: setNetColor },
+          { label: t("settings:project.cellColor"), value: cellColor, fallback: "#4ec9b0", onChange: setCellColor },
+          { label: t("settings:project.viaColor"), value: viaColor, fallback: "#c586c0", onChange: setViaColor }
         ].map((row) => (
           <div key={row.label} style={{ display: "flex", alignItems: "center", gap: 8, padding: "3px 0" }}>
             <span style={{ fontSize: 11, color: "var(--ink2)", flex: 1 }}>{row.label}</span>
@@ -591,15 +607,14 @@ function ProjectTab() {
           </div>
         ))}
         <div style={{ fontSize: 10, color: "var(--ink3)", marginTop: 4 }}>
-          Palette changes are shared with every user on this project and stored in the project folder.
-          Per-net and per-layer overrides stay personal.
+          {t("settings:project.paletteNote")}
         </div>
       </div>
 
       <div style={{ marginTop: 12 }}>
-        <div style={sectionTitleStyle}>Environment</div>
+        <div style={sectionTitleStyle}>{t("settings:project.environment")}</div>
         <div style={{ fontSize: 10, color: "var(--ink3)" }}>
-          Biological / electrical models are global; sheet resistance and capacitance density are in the Editor tab.
+          {t("settings:project.environmentNote")}
         </div>
       </div>
     </>
@@ -656,6 +671,7 @@ function ImportExportTab() {
   const [message, setMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const groups = exportableGroups();
+  const { t } = useI18n();
 
   useEffect(() => {
     if (!parsed) return;
@@ -680,7 +696,7 @@ function ImportExportTab() {
       const next = parseSettingsFile(file.name, text);
       setParsed(next);
     } catch (error) {
-      setParseError(error instanceof Error ? error.message : "could not read settings file");
+      setParseError(error instanceof Error ? error.message : t("settings:importExport.couldNotRead"));
     }
   };
 
@@ -701,10 +717,9 @@ function ImportExportTab() {
   return (
     <>
       <div style={{ marginBottom: 16 }}>
-        <div style={sectionTitleStyle}>Export Personal Settings</div>
+        <div style={sectionTitleStyle}>{t("settings:importExport.exportTitle")}</div>
         <div style={{ fontSize: 10, color: "var(--ink3)", marginBottom: 6 }}>
-          Exports your personal preferences and per-project personal maps only. Global, project-shared,
-          secret and machine-local values are never written to the file.
+          {t("settings:importExport.exportNote")}
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
           {groups.map((group) => (
@@ -720,7 +735,7 @@ function ImportExportTab() {
                 checked={selectedGroups.includes(group)}
                 onChange={() => toggleGroup(group)}
               />
-              {GROUP_LABELS[group]}
+              {t(GROUP_LABEL_KEYS[group])}
             </label>
           ))}
         </div>
@@ -731,16 +746,18 @@ function ImportExportTab() {
             disabled={selectedGroups.length === 0}
             onClick={() => downloadUserSettings(undefined, { groups: selectedGroups })}
           >
-            Export selected groups
+            {t("settings:importExport.exportSelected")}
           </button>
           <span style={{ fontSize: 10, color: "var(--ink3)" }}>
-            {Object.keys(collectUserSettings({ groups: selectedGroups }).settings).length} keys selected
+            {t("settings:importExport.keysSelected", {
+              count: Object.keys(collectUserSettings({ groups: selectedGroups }).settings).length
+            })}
           </span>
         </div>
       </div>
 
       <div style={{ marginBottom: 16 }}>
-        <div style={sectionTitleStyle}>Import Settings File</div>
+        <div style={sectionTitleStyle}>{t("settings:importExport.importTitle")}</div>
         <input
           ref={fileInputRef}
           type="file"
@@ -754,25 +771,29 @@ function ImportExportTab() {
             className="btn sm"
             onClick={() => fileInputRef.current?.click()}
           >
-            Choose JSON file…
+            {t("settings:importExport.chooseFile")}
           </button>
           {parsed && (
             <span style={{ fontSize: 10, color: "var(--ink3)" }}>
-              {parsed.name} · {parsed.kind === "raw" ? "raw preferences" : `${parsed.kind} v${parsed.version}`}
-              {parsed.migratedFrom ? ` (migrated from ${parsed.migratedFrom})` : ""}
+              {parsed.name} · {parsed.kind === "raw"
+                ? t("settings:importExport.rawPreferences")
+                : t("settings:importExport.versionLabel", { kind: parsed.kind, version: parsed.version })}
+              {parsed.migratedFrom
+                ? t("settings:importExport.migratedFrom", { version: parsed.migratedFrom })
+                : ""}
             </span>
           )}
         </div>
         {parseError && (
           <div style={{ fontSize: 10, color: "var(--err)", marginTop: 6 }}>
-            Import failed: {parseError}
+            {t("settings:importExport.importFailed", { message: parseError })}
           </div>
         )}
         {parsed && (
           <div style={{ marginTop: 10 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
               <span style={{ fontSize: 10, color: "var(--ink2)" }}>
-                {validCount} valid · {invalidCount} skipped
+                {t("settings:importExport.validSkipped", { valid: validCount, skipped: invalidCount })}
               </span>
               <div style={{ flex: 1 }} />
               <button
@@ -790,7 +811,9 @@ function ImportExportTab() {
                   )
                 }
               >
-                {allValidSelected ? "Clear valid" : "Select all valid"}
+                {allValidSelected
+                  ? t("settings:importExport.clearValid")
+                  : t("settings:importExport.selectAllValid")}
               </button>
             </div>
             <div
@@ -845,7 +868,7 @@ function ImportExportTab() {
                     </span>
                     <span style={{ color: "var(--ink3)", flex: 1, overflow: "hidden", textOverflow: "ellipsis" }}>
                       {entry.reason ??
-                        (entry.group ? GROUP_LABELS[entry.group] : "")}
+                        (entry.group ? t(GROUP_LABEL_KEYS[entry.group]) : "")}
                     </span>
                   </div>
                 );
@@ -859,10 +882,15 @@ function ImportExportTab() {
                 onClick={() => {
                   if (!parsed) return;
                   const result = applyParsedSettings(parsed, { keys: selectedKeys });
-                  setMessage(`Applied ${result.applied.length} settings, skipped ${result.skipped.length}.`);
+                  setMessage(
+                    t("settings:importExport.applied", {
+                      applied: result.applied.length,
+                      skipped: result.skipped.length
+                    })
+                  );
                 }}
               >
-                Apply selected ({selectedKeys.size})
+                {t("settings:importExport.applySelected", { count: selectedKeys.size })}
               </button>
               <button
                 type="button"
@@ -874,7 +902,7 @@ function ImportExportTab() {
                   if (fileInputRef.current) fileInputRef.current.value = "";
                 }}
               >
-                Clear
+                {t("common:actions.clear")}
               </button>
             </div>
           </div>
@@ -885,9 +913,9 @@ function ImportExportTab() {
       </div>
 
       <div>
-        <div style={sectionTitleStyle}>Reset Personal Settings</div>
+        <div style={sectionTitleStyle}>{t("settings:importExport.resetTitle")}</div>
         <div style={{ fontSize: 10, color: "var(--ink3)", marginBottom: 6 }}>
-          Restores defaults for personal keys only. Project-shared and global settings are untouched.
+          {t("settings:importExport.resetNote")}
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
           {groups.map((group) => (
@@ -897,10 +925,15 @@ function ImportExportTab() {
               className="btn sm"
               onClick={() => {
                 const count = resetSettingsGroup(group).length;
-                setMessage(`Reset ${count} ${GROUP_LABELS[group]} settings to defaults.`);
+                setMessage(
+                  t("settings:importExport.resetGroupDone", {
+                    count,
+                    group: t(GROUP_LABEL_KEYS[group])
+                  })
+                );
               }}
             >
-              Reset {GROUP_LABELS[group]}
+              {t("settings:importExport.resetGroup", { group: t(GROUP_LABEL_KEYS[group]) })}
             </button>
           ))}
         </div>
@@ -910,10 +943,10 @@ function ImportExportTab() {
           style={{ color: "var(--err)", borderColor: "var(--err)" }}
           onClick={() => {
             const count = resetAllUserSettings().length;
-            setMessage(`Reset all ${count} personal settings to defaults.`);
+            setMessage(t("settings:importExport.resetAllDone", { count }));
           }}
         >
-          Reset all personal settings
+          {t("settings:importExport.resetAll")}
         </button>
       </div>
     </>
@@ -939,6 +972,7 @@ export function SettingsPanel({
 }: Props) {
   const backdropRef = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<TabKey>("general");
+  const { t } = useI18n();
 
   const browserWheelZoomEnabled = usePreferences((s) => s.browserWheelZoomEnabled);
   const setBrowserWheelZoomEnabled = usePreferences((s) => s.setBrowserWheelZoomEnabled);
@@ -975,7 +1009,7 @@ export function SettingsPanel({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Settings"
+        aria-label={t("settings:title")}
         style={{
           background: "var(--card)",
           border: "1px solid var(--l2)",
@@ -992,7 +1026,7 @@ export function SettingsPanel({
         <div style={{ padding: "14px 20px 0", flex: "0 0 auto" }}>
           <div style={{ display: "flex", alignItems: "center", marginBottom: 10 }}>
             <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink)" }}>
-              Settings
+              {t("settings:title")}
             </span>
             <div style={{ flex: 1 }} />
             <button
@@ -1000,12 +1034,12 @@ export function SettingsPanel({
               onClick={onClose}
               style={{ fontSize: 11, color: "var(--ink3)" }}
             >
-              Esc to close
+              {t("settings:escToClose")}
             </button>
           </div>
           <div
             role="tablist"
-            aria-label="Settings sections"
+            aria-label={t("settings:sectionsAria")}
             style={{
               display: "flex",
               gap: 2,
@@ -1033,7 +1067,7 @@ export function SettingsPanel({
                     cursor: "pointer"
                   }}
                 >
-                  {item.label}
+                  {t(item.labelKey)}
                 </button>
               );
             })}
@@ -1067,19 +1101,19 @@ export function SettingsPanel({
           {tab === "editor" && (
             <>
               <div style={{ marginBottom: 16 }}>
-                <div style={sectionTitleStyle}>Die Viewer Settings</div>
+                <div style={sectionTitleStyle}>{t("settings:editor.dieViewer")}</div>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "2px 24px" }}>
-                  <Toggle label="Analog devices overlay" checked={deviceOverlayOn} onChange={setDeviceOverlayOn} />
-                  <Toggle label="Cells locked" checked={cellsLocked} onChange={setCellsLocked} />
-                  <Toggle label="Net ID overlay" checked={showTermNetIds} onChange={setShowTermNetIds} />
-                  <Toggle label="Cell relations overlay" checked={showCellRelations} onChange={setShowCellRelations} />
-                  <Toggle label="Via labels" checked={viaLabelsVisible} onChange={setViaLabelsVisible} />
-                  <Toggle label="Floorplan overlay" checked={floorplanOverlayOn} onChange={setFloorplanOverlayOn} />
-                  <Toggle label="Floorplan I/O" checked={showFloorplanIO} onChange={setShowFloorplanIO} />
+                  <Toggle label={t("settings:editor.deviceOverlay")} checked={deviceOverlayOn} onChange={setDeviceOverlayOn} />
+                  <Toggle label={t("settings:editor.cellsLocked")} checked={cellsLocked} onChange={setCellsLocked} />
+                  <Toggle label={t("settings:editor.netIdOverlay")} checked={showTermNetIds} onChange={setShowTermNetIds} />
+                  <Toggle label={t("settings:editor.cellRelations")} checked={showCellRelations} onChange={setShowCellRelations} />
+                  <Toggle label={t("settings:editor.viaLabels")} checked={viaLabelsVisible} onChange={setViaLabelsVisible} />
+                  <Toggle label={t("settings:editor.floorplanOverlay")} checked={floorplanOverlayOn} onChange={setFloorplanOverlayOn} />
+                  <Toggle label={t("settings:editor.floorplanIO")} checked={showFloorplanIO} onChange={setShowFloorplanIO} />
                 </div>
               </div>
               <div>
-                <div style={sectionTitleStyle}>RE Cell Settings</div>
+                <div style={sectionTitleStyle}>{t("settings:editor.reCell")}</div>
                 <SheetRConfigPanel compact />
                 <div style={{ height: 8 }} />
                 <CapDensityConfigPanel compact />

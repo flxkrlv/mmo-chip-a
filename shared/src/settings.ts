@@ -159,7 +159,8 @@ export const USER_SETTING_KEYS = [
   "netlistDragMode",
   "browserWheelZoomEnabled",
   "remoteCursorsVisible",
-  "siteTheme"
+  "siteTheme",
+  "language"
 ] as const;
 
 /** Ephemeral state, named for the inventory table; not in preferences. */

@@ -11,8 +11,10 @@ import { usePageStatus } from "../lib/useUserStatus";
 import { useToast } from "../components/Toast";
 import { useDialog } from "../components/Dialog";
 import { useProjectTransfer, type ProjectTransfer } from "../state/projectTransfer";
+import { useI18n, type TFunction } from "../i18n/useI18n";
 
 export function LibraryPage() {
+  const { t } = useI18n();
   const { items, isLoading, error, refetch } = useLibraryItems();
   usePageStatus(null);
   const importMutation = useImportDie();
@@ -73,7 +75,7 @@ export function LibraryPage() {
     try {
       await importMutation.mutateAsync({ file, targetFolder: folder });
     } catch (err) {
-      toast.error("Import failed", (err as Error).message);
+      toast.error(t("library:errors.importFailed"), (err as Error).message);
     }
   }
 
@@ -88,10 +90,10 @@ export function LibraryPage() {
         const result = await importProjectMutation.mutateAsync({ file, targetFolder: folder });
         navigate(`/die/${result.dieId}`);
       } catch (err: unknown) {
-        toast.error("Import failed", (err as Error).message);
+        toast.error(t("library:errors.importFailed"), (err as Error).message);
       }
     },
-    [importProjectMutation, navigate, toast]
+    [importProjectMutation, navigate, toast, t]
   );
 
   async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
@@ -101,7 +103,7 @@ export function LibraryPage() {
     try {
       await importMutation.mutateAsync(file);
     } catch (err) {
-      toast.error("Import failed", (err as Error).message);
+      toast.error(t("library:errors.importFailed"), (err as Error).message);
     }
   }
 
@@ -120,7 +122,7 @@ export function LibraryPage() {
         if (apiErr?.status === 409 && apiErr.body) {
           const b = apiErr.body;
           const action = await dialog.prompt(
-            `Die "${b.name}" already exists (ID: ${b.dieId}).\nEnter a new name to import as a copy, or leave empty to cancel.\n\n(To overwrite, first delete the existing die and retry.)`
+            t("library:duplicatePrompt", { name: b.name ?? "", dieId: b.dieId ?? "" })
           );
           if (action && action.trim()) {
             try {
@@ -130,15 +132,15 @@ export function LibraryPage() {
               });
               navigate(`/die/${result2.dieId}`);
             } catch (err2: unknown) {
-              toast.error("Import failed", (err2 as Error).message);
+              toast.error(t("library:errors.importFailed"), (err2 as Error).message);
             }
           }
         } else {
-          toast.error("Import failed", (err as Error).message);
+          toast.error(t("library:errors.importFailed"), (err as Error).message);
         }
       }
     },
-    [importProjectMutation, navigate]
+    [importProjectMutation, navigate, dialog, toast, t]
   );
 
   const handleOpenFolder = useCallback(
@@ -148,16 +150,16 @@ export function LibraryPage() {
         setFolderPickerOpen(false);
         if (result.renamed) {
           const detail = result.existing
-            ? 'Opened "' + result.name + '" (id renamed to avoid a clash)'
-            : 'Created "' + result.name + '"';
-          toast.success("Project opened", detail);
+            ? t("library:openedRenamed", { name: result.name })
+            : t("library:created", { name: result.name });
+          toast.success(t("library:projectOpened"), detail);
         }
         navigate('/die/' + result.dieId);
       } catch (err) {
-        toast.error("Could not open folder", (err as Error).message);
+        toast.error(t("library:errors.couldNotOpenFolder"), (err as Error).message);
       }
     },
-    [openFolderMutation, navigate, toast]
+    [openFolderMutation, navigate, toast, t]
   );
 
   return (
@@ -172,16 +174,16 @@ export function LibraryPage() {
             letterSpacing: -0.2
           }}
         >
-          All chips
+          {t("library:title")}
         </h1>
         <span className="m" style={{ color: "var(--ink3)", fontSize: 11 }}>
-          {totals.total} total
+          {t("library:total", { count: totals.total })}
         </span>
         <div style={{ flex: 1 }} />
         <label className="input m" style={{ width: 240 }}>
           <span style={{ color: "var(--ink3)", display: "inline-flex" }}>{Ic.search}</span>
           <input
-            placeholder="filter…"
+            placeholder={t("library:filterPlaceholder")}
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
           />
@@ -192,37 +194,37 @@ export function LibraryPage() {
           onClick={handleImportClick}
           disabled={importMutation.isPending}
         >
-          {Ic.plus} {importMutation.isPending ? "uploading…" : "Import image"}
+          {Ic.plus} {importMutation.isPending ? t("library:buttons.uploading") : t("library:buttons.importImage")}
         </button>
         <button
           className="btn"
           onClick={() => projectFileInputRef.current?.click()}
           disabled={importProjectMutation.isPending}
         >
-          {importProjectMutation.isPending ? "importing…" : "Import Project"}
+          {importProjectMutation.isPending ? t("library:buttons.importing") : t("library:buttons.importProject")}
         </button>
         <button
           className="btn accent"
           onClick={() => startFolderImport("image")}
           disabled={importMutation.isPending}
-          title="Import an image and create a project in a folder you choose"
+          title={t("library:tooltips.importImageToFolder")}
         >
-          {Ic.plus} {"Import image → folder"}
+          {Ic.plus} {t("library:buttons.importImageToFolder")}
         </button>
         <button
           className="btn"
           onClick={() => startFolderImport("project")}
           disabled={importProjectMutation.isPending}
-          title="Import a project ZIP into a folder you choose"
+          title={t("library:tooltips.importProjectToFolder")}
         >
-          {"Import Project → folder"}
+          {t("library:buttons.importProjectToFolder")}
         </button>
         <button
           className="btn"
           onClick={() => setFolderPickerOpen(true)}
           disabled={openFolderMutation.isPending}
         >
-          {Ic.folderOpen} {openFolderMutation.isPending ? "opening…" : "Open folder"}
+          {Ic.folderOpen} {openFolderMutation.isPending ? t("library:buttons.opening") : t("library:buttons.openFolder")}
         </button>
         <input
           ref={fileInputRef}
@@ -261,13 +263,13 @@ export function LibraryPage() {
           padding: "18px 24px 24px"
         }}
       >
-        {error && <ErrorState message={error.message} onRetry={() => void refetch()} />}
-        {!error && isLoading && <EmptyState>loading…</EmptyState>}
+        {error && <ErrorState t={t} message={error.message} onRetry={() => void refetch()} />}
+        {!error && isLoading && <EmptyState>{t("library:loading")}</EmptyState>}
         {!error && !isLoading && filtered.length === 0 && (
           <EmptyState>
             {items.length === 0
-              ? "no chips yet — import a die image to get started"
-              : "no matches"}
+              ? t("library:emptyNoChips")
+              : t("library:emptyNoMatches")}
           </EmptyState>
         )}
         {!error && filtered.length > 0 && (
@@ -286,12 +288,12 @@ export function LibraryPage() {
         )}
       </div>
 
-      <StatusBar items={buildStatusItems(totals, importMutation.error?.message, transfer)} />
+      <StatusBar items={buildStatusItems(t, totals, importMutation.error?.message, transfer)} />
       {folderPickerOpen && (
         importIntoFolder ? (
           <FolderPicker
-            title="Choose a folder for the new project"
-            confirmLabel="Use this folder"
+            title={t("library:folderPicker.chooseTitle")}
+            confirmLabel={t("library:folderPicker.useThisFolder")}
             mode="create"
             onConfirm={handleFolderPickedForImport}
             onClose={() => {
@@ -301,8 +303,8 @@ export function LibraryPage() {
           />
         ) : (
           <FolderPicker
-            title="Open project folder"
-            confirmLabel="Open"
+            title={t("library:folderPicker.openTitle")}
+            confirmLabel={t("library:folderPicker.open")}
             onConfirm={handleOpenFolder}
             onClose={() => setFolderPickerOpen(false)}
           />
@@ -333,28 +335,30 @@ function filterItems(items: LibraryItem[], filter: string): LibraryItem[] {
 }
 
 function buildStatusItems(
+  t: TFunction,
   totals: { total: number; importing: number; tiling: number },
   uploadError?: string,
   transfer?: ProjectTransfer | null
 ): React.ReactNode[] {
-  const items: React.ReactNode[] = [`${totals.total} chips`];
-  if (totals.importing) items.push(`${totals.importing} importing`);
-  if (totals.tiling) items.push(`${totals.tiling} tiling`);
-  if (!totals.importing && !totals.tiling) items.push("idle");
+  const items: React.ReactNode[] = [t("library:status.chips", { count: totals.total })];
+  if (totals.importing) items.push(t("library:status.importing", { count: totals.importing }));
+  if (totals.tiling) items.push(t("library:status.tiling", { count: totals.tiling }));
+  if (!totals.importing && !totals.tiling) items.push(t("library:status.idle"));
   if (transfer) items.push(<ProjectTransferStatus key="project-transfer" transfer={transfer} />);
-  if (uploadError) items.push(`upload failed: ${uploadError}`);
+  if (uploadError) items.push(t("library:status.uploadFailed", { message: uploadError }));
   return items;
 }
 
 function ProjectTransferStatus({ transfer }: { transfer: ProjectTransfer }) {
+  const { t } = useI18n();
   const knownTotal = transfer.total !== null && transfer.total > 0;
   const percent = knownTotal
     ? Math.min(100, Math.round((transfer.loaded / transfer.total!) * 100))
     : null;
   const tone = transfer.error ? "#c75c5c" : transfer.active ? "var(--accent)" : "var(--ink3)";
   const label = transfer.error
-    ? `error: ${transfer.error}`
-    : `${transfer.kind === "import" ? "import" : "export"}: ${transfer.phase}${percent === null ? "" : ` ${percent}%`}`;
+    ? t("library:status.error", { message: transfer.error })
+    : `${transfer.kind === "import" ? t("library:status.import") : t("library:status.export")}: ${transfer.phase}${percent === null ? "" : ` ${percent}%`}`;
 
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 6, minWidth: 190 }}>
@@ -399,7 +403,7 @@ function EmptyState({ children }: { children: React.ReactNode }) {
   );
 }
 
-function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
+function ErrorState({ t, message, onRetry }: { t: TFunction; message: string; onRetry: () => void }) {
   return (
     <div
       style={{
@@ -414,11 +418,11 @@ function ErrorState({ message, onRetry }: { message: string; onRetry: () => void
       }}
     >
       <span className="m" style={{ fontSize: 11 }}>
-        failed to load library: {message}
+        {t("library:errors.failedToLoad", { message })}
       </span>
       <div style={{ flex: 1 }} />
       <button className="btn" onClick={onRetry}>
-        retry
+        {t("common:actions.retry")}
       </button>
     </div>
   );

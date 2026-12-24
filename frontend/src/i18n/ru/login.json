@@ -1,0 +1,11 @@
+{
+  "signIn": "Войти",
+  "createAccount": "Создать аккаунт",
+  "username": "Имя пользователя",
+  "password": "Пароль",
+  "errorDefault": "Произошла ошибка",
+  "dontHaveAccount": "Нет аккаунта?",
+  "register": "Зарегистрироваться",
+  "alreadyHaveAccount": "Уже есть аккаунт?",
+  "submitting": "..."
+}

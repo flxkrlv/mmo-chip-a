@@ -4,6 +4,8 @@ import { login, register, verify } from "../api/auth";
 import { useAuth } from "../state/auth";
 import { BrandMark } from "../icons";
 import { DesktopPageChrome } from "../desktop/desktop";
+import { LanguageSelect } from "../components/LanguageSelect";
+import { useI18n } from "../i18n/useI18n";
 
 type Mode = "login" | "register";
 
@@ -15,6 +17,7 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const { t } = useI18n();
 
   // On mount, verify existing token
   useEffect(() => {
@@ -36,11 +39,11 @@ export function LoginPage() {
       setAuth(result.token, result.userId, result.username);
       navigate("/", { replace: true });
     } catch (err: any) {
-      setError(err?.message ?? "An error occurred");
+      setError(err?.message ?? t("login:errorDefault"));
     } finally {
       setLoading(false);
     }
-  }, [mode, username, password, setAuth, navigate]);
+  }, [mode, username, password, setAuth, navigate, t]);
 
   const toggleMode = useCallback(() => {
     setMode((m) => (m === "login" ? "register" : "login"));
@@ -80,6 +83,8 @@ export function LoginPage() {
             MMO<span style={{ color: "var(--ink3)" }}>·</span>CHIP-A
           </div>
         </div>
+        <div style={{ flex: 1 }} />
+        <LanguageSelect />
       </div>
 
       {/* Login form */}
@@ -105,12 +110,12 @@ export function LoginPage() {
           }}
         >
           <div style={{ fontSize: 20, fontWeight: 600, marginBottom: 4 }}>
-            {mode === "login" ? "Sign in" : "Create account"}
+            {mode === "login" ? t("login:signIn") : t("login:createAccount")}
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <label style={{ fontSize: 11, color: "var(--ink2)", fontWeight: 500 }}>
-              Username
+              {t("login:username")}
             </label>
             <input
               type="text"
@@ -130,7 +135,7 @@ export function LoginPage() {
 
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <label style={{ fontSize: 11, color: "var(--ink2)", fontWeight: 500 }}>
-              Password
+              {t("login:password")}
             </label>
             <input
               type="password"
@@ -169,28 +174,28 @@ export function LoginPage() {
               cursor: loading || !username || !password ? "default" : "pointer"
             }}
           >
-            {loading ? "..." : mode === "login" ? "Sign in" : "Create account"}
+            {loading ? t("login:submitting") : mode === "login" ? t("login:signIn") : t("login:createAccount")}
           </button>
 
           <div style={{ fontSize: 11.5, color: "var(--ink3)", textAlign: "center" }}>
             {mode === "login" ? (
               <>
-                Don't have an account?{" "}
+                {t("login:dontHaveAccount")}{" "}
                 <span
                   onClick={toggleMode}
                   style={{ color: "var(--accent)", cursor: "pointer" }}
                 >
-                  Register
+                  {t("login:register")}
                 </span>
               </>
             ) : (
               <>
-                Already have an account?{" "}
+                {t("login:alreadyHaveAccount")}{" "}
                 <span
                   onClick={toggleMode}
                   style={{ color: "var(--accent)", cursor: "pointer" }}
                 >
-                  Sign in
+                  {t("login:signIn")}
                 </span>
               </>
             )}

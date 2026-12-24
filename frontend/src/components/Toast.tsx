@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { useI18n } from "../i18n/useI18n";
 
 type ToastType = "success" | "error" | "warning";
 
@@ -30,6 +31,7 @@ let nextId = 0;
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const timers = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
+  const { t } = useI18n();
 
   const dismiss = useCallback((id: number) => {
     const t = timers.current.get(id);
@@ -64,14 +66,14 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       {createPortal(
         <div className="toast-container">
-          {toasts.map((t) => (
-            <div key={t.id} className={`toast ${t.type}`}>
-              <span className="toast-msg">{t.message}</span>
-              {t.detail && <span className="toast-detail">{t.detail}</span>}
+          {toasts.map((toast) => (
+            <div key={toast.id} className={`toast ${toast.type}`}>
+              <span className="toast-msg">{toast.message}</span>
+              {toast.detail && <span className="toast-detail">{toast.detail}</span>}
               <button
                 className="toast-close"
-                onClick={() => dismiss(t.id)}
-                aria-label="Dismiss"
+                onClick={() => dismiss(toast.id)}
+                aria-label={t("common:actions.dismiss")}
               >
                 ×
               </button>

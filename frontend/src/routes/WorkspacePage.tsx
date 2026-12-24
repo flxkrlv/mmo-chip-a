@@ -33,6 +33,7 @@ import { NumberField } from "../components/NumberField";
 import { AppShell } from "../components/shell/AppShell";
 import { StatusBar } from "../components/shell/StatusBar";
 import { useToast } from "../components/Toast";
+import { useI18n } from "../i18n/useI18n";
 import { Ic } from "../icons";
 import { eventKey } from "../lib/hotkeys";
 import { shouldIgnoreShortcut } from "../lib/keyboard";
@@ -164,30 +165,30 @@ export function WorkspacePage() {
 
 function ProjectGate({ dies, loading }: { dies: DieSummary[]; loading: boolean }) {
   const navigate = useNavigate();
+  const { t } = useI18n();
   return (
-    <AppShell breadcrumb="Image Workspace" meta="no project">
+    <AppShell breadcrumb={t("workspace:breadcrumb")} meta={t("workspace:meta.noProject")}>
       <div style={{ flex: "1 1 auto", overflow: "auto", padding: "20px 24px 28px" }}>
         <div className="u" style={{ marginBottom: 6 }}>
-          IMAGE WORKSPACE
+          {t("workspace:gate.eyebrow")}
         </div>
         <div style={{ fontSize: 13, color: "var(--ink)", marginBottom: 4 }}>
-          Choose a project to open Registration + Photo Stitch.
+          {t("workspace:gate.title")}
         </div>
         <div
           className="m"
           style={{ fontSize: 11, color: "var(--ink3)", marginBottom: 16, lineHeight: 1.6 }}
         >
-          Saved sessions, render/stitch outputs and project library sources live inside the
-          project folder and travel with its ZIP.
+          {t("workspace:gate.note")}
         </div>
         {loading && (
           <div className="m" style={{ fontSize: 11, color: "var(--ink3)" }}>
-            loading projects...
+            {t("workspace:gate.loading")}
           </div>
         )}
         {!loading && dies.length === 0 && (
           <div className="m" style={{ fontSize: 11, color: "var(--ink3)" }}>
-            No projects yet. Import a die from the Library first.
+            {t("workspace:gate.empty")}
           </div>
         )}
         <div
@@ -220,7 +221,13 @@ function ProjectGate({ dies, loading }: { dies: DieSummary[]; loading: boolean }
           ))}
         </div>
       </div>
-      <StatusBar items={["Image Workspace", "project required", "pick a project"]} />
+      <StatusBar
+        items={[
+          t("workspace:gate.statusWorkspace"),
+          t("workspace:gate.statusRequired"),
+          t("workspace:gate.statusPick")
+        ]}
+      />
     </AppShell>
   );
 }
@@ -229,6 +236,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
   const toast = useToast();
   const dialog = useDialog();
   const navigate = useNavigate();
+  const { t } = useI18n();
 
   // Library picker
   const [pickerScope, setPickerScope] = useState<ImageLibraryScope>("project");
@@ -244,7 +252,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
   // Draft session
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [sessionCreatedAt, setSessionCreatedAt] = useState<string | null>(null);
-  const [name, setName] = useState("Untitled session");
+  const [name, setName] = useState(t("workspace:untitled"));
   const [mode, setMode] = useState<WorkspaceMode>("registration");
   const [sources, setSources] = useState<WorkspaceSource[]>([]);
   const [referenceId, setReferenceId] = useState<string | null>(null);
@@ -355,11 +363,11 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
       const file = await listWorkspaceSessions(dieId);
       setSessions(file.sessions);
     } catch (error) {
-      toast.error("Could not load sessions", (error as Error).message);
+      toast.error(t("workspace:toasts.couldNotLoadSessions"), (error as Error).message);
     } finally {
       setSessionsLoading(false);
     }
-  }, [dieId, toast]);
+  }, [dieId, toast, t]);
 
   useEffect(() => {
     void refreshSessions();
@@ -496,7 +504,10 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
       !moveSource?.width ||
       !moveSource?.height
     ) {
-      toast.warning("Missing image dimensions", "Pick a reference and moving source with dimensions.");
+      toast.warning(
+        t("workspace:toasts.missingDimensions"),
+        t("workspace:toasts.missingDimensionsDetail")
+      );
       return;
     }
     applyTransformEdit(
@@ -507,13 +518,13 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
         referenceSource.height
       )
     );
-  }, [applyTransformEdit, moveSource, referenceSource, toast]);
+  }, [applyTransformEdit, moveSource, referenceSource, toast, t]);
 
   // ---- Session actions ----
   const resetDraft = useCallback(() => {
     setSessionId(null);
     setSessionCreatedAt(null);
-    setName("Untitled session");
+    setName(t("workspace:untitled"));
     setMode("registration");
     setSources([]);
     setReferenceId(null);
@@ -530,15 +541,15 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     setPreviewMode("overlay");
     setBlend(1);
     setFitNonce((nonce) => nonce + 1);
-  }, []);
+  }, [t]);
 
   const handleNewSession = useCallback(async () => {
     if (sources.length > 0) {
-      const ok = await dialog.confirm("Start a new session? Unsaved changes to this draft are lost.");
+      const ok = await dialog.confirm(t("workspace:toasts.newSessionConfirm"));
       if (!ok) return;
     }
     resetDraft();
-  }, [dialog, resetDraft, sources.length]);
+  }, [dialog, resetDraft, sources.length, t]);
 
   const loadSession = useCallback(
     (id: string) => {
@@ -587,13 +598,13 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
         return [...prev, saved];
       });
       setLibraryRefresh((n) => n + 1);
-      toast.success("Session saved", saved.name);
+      toast.success(t("workspace:toasts.sessionSaved"), saved.name);
     } catch (error) {
-      toast.error("Save failed", (error as Error).message);
+      toast.error(t("workspace:toasts.saveFailed"), (error as Error).message);
     } finally {
       setSaving(false);
     }
-  }, [buildSnapshot, dieId, toast]);
+  }, [buildSnapshot, dieId, toast, t]);
 
   const deleteCurrentSession = useCallback(async () => {
     if (!sessionId) {
@@ -601,28 +612,31 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
       return;
     }
     const ok = await dialog.confirm(
-      `Delete saved session "${name.trim() || "Untitled session"}" from this project?`
+      t("workspace:toasts.deleteSessionConfirm", { name: name.trim() || t("workspace:untitled") })
     );
     if (!ok) return;
     try {
       await deleteWorkspaceSession(dieId, sessionId);
       setSessions((prev) => prev.filter((entry) => entry.id !== sessionId));
       resetDraft();
-      toast.success("Session deleted");
+      toast.success(t("workspace:toasts.sessionDeleted"));
     } catch (error) {
-      toast.error("Delete failed", (error as Error).message);
+      toast.error(t("workspace:toasts.deleteFailed"), (error as Error).message);
     }
-  }, [dialog, dieId, name, resetDraft, sessionId, toast]);
+  }, [dialog, dieId, name, resetDraft, sessionId, toast, t]);
 
   // ---- Sources ----
   const addSource = useCallback(
     (asset: ImageLibraryAsset) => {
       if (sources.length >= WORKSPACE_MAX_SOURCES) {
-        toast.warning("Source limit reached", `Image Workspace accepts up to ${WORKSPACE_MAX_SOURCES} sources.`);
+        toast.warning(
+          t("workspace:toasts.sourceLimit"),
+          t("workspace:toasts.sourceLimitDetail", { max: WORKSPACE_MAX_SOURCES })
+        );
         return;
       }
       if (sources.some((source) => source.scope === pickerScope && source.assetId === asset.id)) {
-        toast.warning("Already in session", asset.name);
+        toast.warning(t("workspace:toasts.alreadyInSession"), asset.name);
         return;
       }
       const id = `src-${Date.now().toString(36)}-${(++sourceSeqRef.current).toString(36)}`;
@@ -650,7 +664,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
         setMoveId(id);
       }
     },
-    [moveId, pickerScope, referenceId, sources, toast]
+    [moveId, pickerScope, referenceId, sources, toast, t]
   );
 
   const removeSource = useCallback(
@@ -716,7 +730,10 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
   // ---- Control points ----
   const addControlPoint = useCallback(() => {
     if (controlPoints.length >= MAX_CONTROL_POINTS) {
-      toast.warning("Control point limit", `Maximum ${MAX_CONTROL_POINTS} pairs per session.`);
+      toast.warning(
+        t("workspace:toasts.controlPointLimit"),
+        t("workspace:toasts.controlPointLimitDetail", { max: MAX_CONTROL_POINTS })
+      );
       return;
     }
     const id = `cp-${Date.now().toString(36)}-${++cpSeqRef.current}`;
@@ -735,7 +752,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
       }
     ]);
     setFitInfo(null);
-  }, [controlPoints.length, moveSource, referenceSource, toast]);
+  }, [controlPoints.length, moveSource, referenceSource, toast, t]);
 
   const updateControlPoint = useCallback(
     (id: string, role: "ref" | "move", axis: "x" | "y", value: number) => {
@@ -760,19 +777,22 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
       controlPoints.map((point) => ({ ref: point.ref, move: point.move }))
     );
     if (!result) {
-      toast.warning("No control points", "Add at least one reference/moving pair.");
+      toast.warning(t("workspace:toasts.noControlPoints"), t("workspace:toasts.noControlPointsDetail"));
       return;
     }
     applyTransformEdit(result.transform, false);
     setMethod("control-points");
     setFitInfo({ method: result.method, rms: result.rms });
-    toast.success("Transform fitted", `${result.method} - RMS ${result.rms.toFixed(3)} px`);
-  }, [applyTransformEdit, controlPoints, toast]);
+    toast.success(
+      t("workspace:toasts.transformFitted"),
+      t("workspace:toasts.transformFittedDetail", { method: result.method, rms: result.rms.toFixed(3) })
+    );
+  }, [applyTransformEdit, controlPoints, toast, t]);
 
   // ---- Auto registration ----
   const runAutoRegister = useCallback(async () => {
     if (!referenceSource || !moveSource || referenceSource.id === moveSource.id) {
-      toast.warning("Pick two sources", "Reference and moving sources must be different.");
+      toast.warning(t("workspace:toasts.pickTwoSources"), t("workspace:toasts.pickTwoSourcesDetail"));
       return;
     }
     setRegistering(true);
@@ -781,33 +801,39 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
       setAutoResult(result);
       if (result.lowConfidence) {
         toast.warning(
-          "Low confidence match",
-          `score ${result.score.toFixed(3)} - review before applying.`
+          t("workspace:toasts.lowConfidence"),
+          t("workspace:toasts.lowConfidenceDetail", { score: result.score.toFixed(3) })
         );
       } else {
         toast.success(
-          "Auto-registration complete",
-          `score ${result.score.toFixed(3)} - ${Math.round(result.elapsedMs ?? 0)} ms`
+          t("workspace:toasts.autoComplete"),
+          t("workspace:toasts.autoCompleteDetail", {
+            score: result.score.toFixed(3),
+            ms: Math.round(result.elapsedMs ?? 0)
+          })
         );
       }
     } catch (error) {
-      toast.error("Registration failed", (error as Error).message);
+      toast.error(t("workspace:toasts.registrationFailed"), (error as Error).message);
     } finally {
       setRegistering(false);
     }
-  }, [buildSnapshot, dieId, moveSource, referenceSource, toast]);
+  }, [buildSnapshot, dieId, moveSource, referenceSource, toast, t]);
 
   const applyAutoResult = useCallback(() => {
     if (!autoResult) return;
     applyTransformEdit(transformFromAutoResult(autoResult), false);
     setMethod("auto");
-    toast.success("Auto result applied", `score ${autoResult.score.toFixed(3)}`);
-  }, [applyTransformEdit, autoResult, toast]);
+    toast.success(
+      t("workspace:toasts.autoApplied"),
+      t("workspace:toasts.autoAppliedDetail", { score: autoResult.score.toFixed(3) })
+    );
+  }, [applyTransformEdit, autoResult, toast, t]);
 
   // ---- Render registered copy ----
   const renderCopy = useCallback(async () => {
     if (!moveSource) {
-      toast.warning("No moving source", "Add a moving image before saving a registered copy.");
+      toast.warning(t("workspace:toasts.noMovingSource"), t("workspace:toasts.noMovingSourceDetail"));
       return;
     }
     setRendering(true);
@@ -822,15 +848,19 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
       });
       setLibraryRefresh((n) => n + 1);
       toast.success(
-        "Registered copy saved",
-        `${response.asset.name} - ${response.width} x ${response.height} px`
+        t("workspace:toasts.registeredSaved"),
+        t("workspace:toasts.registeredSavedDetail", {
+          name: response.asset.name,
+          width: response.width,
+          height: response.height
+        })
       );
     } catch (error) {
-      toast.error("Render failed", (error as Error).message);
+      toast.error(t("workspace:toasts.renderFailed"), (error as Error).message);
     } finally {
       setRendering(false);
     }
-  }, [buildSnapshot, dieId, moveSource, toast]);
+  }, [buildSnapshot, dieId, moveSource, toast, t]);
 
   // ---- Stitch config / job ----
   const updateStitch = useCallback((patch: Partial<WorkspaceStitchConfig>) => {
@@ -853,11 +883,11 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
 
   const runStitch = useCallback(async () => {
     if (sources.length === 0) {
-      toast.warning("No stitch inputs", "Add sources from the library first.");
+      toast.warning(t("workspace:toasts.noStitchInputs"), t("workspace:toasts.noStitchInputsDetail"));
       return;
     }
     if (!previewLayout.ok) {
-      toast.error("Stitch layout rejected", previewLayout.error);
+      toast.error(t("workspace:toasts.layoutRejected"), previewLayout.error);
       return;
     }
     setStitchStarting(true);
@@ -868,14 +898,14 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
         status: started.status,
         phase: "queued",
         progress: 0,
-        message: "Queued"
+        message: t("workspace:stitch.queued")
       });
     } catch (error) {
-      toast.error("Stitch failed to start", (error as Error).message);
+      toast.error(t("workspace:toasts.stitchStartFailed"), (error as Error).message);
     } finally {
       setStitchStarting(false);
     }
-  }, [buildSnapshot, dieId, previewLayout, sources.length, toast]);
+  }, [buildSnapshot, dieId, previewLayout, sources.length, toast, t]);
 
   const cancelStitch = useCallback(async () => {
     if (!stitchJob) return;
@@ -884,9 +914,9 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
       const view = await getWorkspaceStitchJob(dieId, stitchJob.jobId).catch(() => null);
       if (view) setStitchJob(view);
     } catch (error) {
-      toast.error("Cancel failed", (error as Error).message);
+      toast.error(t("workspace:toasts.cancelFailed"), (error as Error).message);
     }
-  }, [dieId, stitchJob, toast]);
+  }, [dieId, stitchJob, toast, t]);
 
   // ---- Canvas size observer ----
   useEffect(() => {
@@ -1057,24 +1087,29 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
         if (view.status === "done" && view.resultAssetId) {
           setResultImage({
             assetId: view.resultAssetId,
-            name: `${name.trim() || "stitch"} stitched`,
+            name: t("workspace:result.stitchName", {
+              name: name.trim() || t("workspace:stitch.defaultName")
+            }),
             width: view.width ?? 0,
             height: view.height ?? 0,
             kind: "stitch"
           });
           setLibraryRefresh((n) => n + 1);
           toast.success(
-            "Stitch complete",
-            `${view.width ?? 0} x ${view.height ?? 0} px${view.elapsedMs != null ? ` - ${view.elapsedMs} ms` : ""}`
+            t("workspace:toasts.stitchComplete"),
+            t("workspace:toasts.stitchCompleteDetail", {
+              width: view.width ?? 0,
+              height: view.height ?? 0
+            }) + (view.elapsedMs != null ? ` - ${view.elapsedMs} ms` : "")
           );
           return;
         }
         if (view.status === "error") {
-          toast.error("Stitch failed", view.error ?? view.message);
+          toast.error(t("workspace:toasts.stitchFailed"), view.error ?? view.message);
           return;
         }
         if (view.status === "cancelled") {
-          toast.warning("Stitch cancelled");
+          toast.warning(t("workspace:toasts.stitchCancelled"));
           return;
         }
       } catch (error) {
@@ -1085,7 +1120,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
             ? { ...prev, status: "error", phase: "error", message, error: message }
             : prev
         );
-        toast.error("Stitch status failed", message);
+        toast.error(t("workspace:toasts.stitchStatusFailed"), message);
         return;
       }
       if (!cancelled) timer = setTimeout(tick, 350);
@@ -1138,12 +1173,24 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
   const stitchRunning = stitchJob !== null && (stitchJob.status === "queued" || stitchJob.status === "running");
 
   const statusItems: ReactNode[] = [
-    `${sources.length}/${WORKSPACE_MAX_SOURCES} sources`,
+    t("workspace:status.sources", { count: sources.length, max: WORKSPACE_MAX_SOURCES }),
     mode === "registration"
-      ? `dx ${transform.dx.toFixed(1)} dy ${transform.dy.toFixed(1)} rot ${transform.rotationDeg.toFixed(2)} deg scale ${transform.scale.toFixed(3)}`
-      : `stitch ${stitch.layout}${previewLayout.ok ? ` ${previewLayout.width}x${previewLayout.height} px` : ` (${previewLayout.error})`}`,
-    mode === "registration" ? `blend ${Math.round(blend * 100)}%` : `feather ${stitch.featherPx} px`,
-    resultImage ? `last output: ${resultImage.name}` : "no output yet"
+      ? t("workspace:status.registration", {
+          dx: transform.dx.toFixed(1),
+          dy: transform.dy.toFixed(1),
+          rot: transform.rotationDeg.toFixed(2),
+          scale: transform.scale.toFixed(3)
+        })
+      : t("workspace:status.stitch", { layout: stitch.layout }) +
+        (previewLayout.ok
+          ? t("workspace:status.stitchSize", { width: previewLayout.width, height: previewLayout.height })
+          : t("workspace:status.stitchError", { error: previewLayout.error })),
+    mode === "registration"
+      ? t("workspace:status.blend", { percent: Math.round(blend * 100) })
+      : t("workspace:status.feather", { feather: stitch.featherPx }),
+    resultImage
+      ? t("workspace:status.lastOutput", { name: resultImage.name })
+      : t("workspace:status.noOutput")
   ];
 
   const usedAssetKeys = useMemo(
@@ -1153,7 +1200,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
 
   return (
     <AppShell
-      breadcrumb="Image Workspace"
+      breadcrumb={t("workspace:breadcrumb")}
       meta={dieName ?? dieId}
       onUndo={undo}
       onRedo={redo}
@@ -1178,19 +1225,19 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
               className={"btn" + (mode === "registration" ? " on" : "")}
               onClick={() => setMode("registration")}
             >
-              Registration
+              {t("workspace:toolbar.registration")}
             </button>
             <button
               className={"btn" + (mode === "stitch" ? " on" : "")}
               onClick={() => setMode("stitch")}
             >
-              Photo Stitch
+              {t("workspace:toolbar.photoStitch")}
             </button>
           </div>
 
           <select
             className="input m"
-            aria-label="Saved sessions"
+            aria-label={t("workspace:toolbar.savedSessionsAria")}
             value={sessionId ?? ""}
             onChange={(event) => {
               if (event.target.value === "") {
@@ -1202,7 +1249,9 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
             style={{ height: 24, minWidth: 180, maxWidth: 260 }}
           >
             <option value="">
-              {sessionsLoading ? "loading sessions..." : "New session (unsaved)"}
+              {sessionsLoading
+                ? t("workspace:toolbar.loadingSessions")
+                : t("workspace:toolbar.newUnsaved")}
             </option>
             {sessions.map((session) => (
               <option key={session.id} value={session.id}>
@@ -1213,43 +1262,53 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
 
           <input
             className="input"
-            aria-label="Session name"
+            aria-label={t("workspace:toolbar.sessionNameAria")}
             value={name}
             onChange={(event) => setName(event.target.value)}
-            placeholder="Session name"
+            placeholder={t("workspace:toolbar.sessionNamePlaceholder")}
             style={{ width: 170, height: 24 }}
           />
 
           <button className="btn accent" onClick={() => void saveSession()} disabled={saving}>
-            {Ic.check} {saving ? "saving..." : "Save session"}
+            {Ic.check} {saving ? t("common:actions.saving") : t("workspace:toolbar.save")}
           </button>
           <button
             className="btn"
             onClick={() => void deleteCurrentSession()}
             disabled={saving}
-            title={sessionId ? "Delete saved session" : "Clear draft"}
+            title={sessionId ? t("workspace:toolbar.deleteTitle") : t("workspace:toolbar.clearTitle")}
           >
-            {Ic.trash} {sessionId ? "Delete" : "Clear"}
+            {Ic.trash} {sessionId ? t("workspace:toolbar.delete") : t("workspace:toolbar.clear")}
           </button>
-          <button className="btn ghost" onClick={() => void handleNewSession()} title="New unsaved session">
-            {Ic.plus} New
+          <button
+            className="btn ghost"
+            onClick={() => void handleNewSession()}
+            title={t("workspace:toolbar.newTitle")}
+          >
+            {Ic.plus} {t("workspace:toolbar.new")}
           </button>
 
           <div style={{ flex: 1 }} />
 
-          <span className="chip" title="Current fit status">
-            {referenceSource ? "ref" : "no ref"} / {moveSource ? "move" : "no move"}
+          <span className="chip" title={t("workspace:toolbar.fitStatus")}>
+            {referenceSource ? t("workspace:toolbar.ref") : t("workspace:toolbar.noRef")} /{" "}
+            {moveSource ? t("workspace:toolbar.move") : t("workspace:toolbar.noMove")}
           </span>
-          <button className="btn sm" onClick={undo} disabled={!canUndo} title="Undo transform (Ctrl+Z)">
-            {Ic.undo} Undo
+          <button
+            className="btn sm"
+            onClick={undo}
+            disabled={!canUndo}
+            title={t("workspace:toolbar.undoTitle")}
+          >
+            {Ic.undo} {t("workspace:toolbar.undo")}
           </button>
           <button
             className="btn sm"
             onClick={redo}
             disabled={!canRedo}
-            title="Redo transform (Ctrl+Shift+Z / Ctrl+Y)"
+            title={t("workspace:toolbar.redoTitle")}
           >
-            {Ic.redo} Redo
+            {Ic.redo} {t("workspace:toolbar.redo")}
           </button>
         </div>
 
@@ -1268,11 +1327,11 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
             }}
           >
             <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
-              <SectionTitle>LIBRARY</SectionTitle>
+              <SectionTitle>{t("workspace:library.title")}</SectionTitle>
               <button
                 className="btn ghost sm"
                 onClick={() => setLibraryRefresh((n) => n + 1)}
-                title="Refresh library"
+                title={t("workspace:library.refreshTitle")}
               >
                 {Ic.refresh}
               </button>
@@ -1282,13 +1341,13 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                 className={"btn sm" + (pickerScope === "project" ? " on" : "")}
                 onClick={() => setPickerScope("project")}
               >
-                Project
+                {t("workspace:library.project")}
               </button>
               <button
                 className={"btn sm" + (pickerScope === "global" ? " on" : "")}
                 onClick={() => setPickerScope("global")}
               >
-                Global
+                {t("workspace:library.global")}
               </button>
               <div style={{ flex: 1 }} />
               <span className="m" style={{ fontSize: 10, color: "var(--ink3)" }}>
@@ -1313,12 +1372,17 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
             )}
             {libraryLoading && libraryAssets.length === 0 && (
               <div className="m" style={{ fontSize: 10.5, color: "var(--ink3)", padding: "8px 0" }}>
-                loading library...
+                {t("workspace:library.loading")}
               </div>
             )}
             {!libraryLoading && !libraryError && libraryAssets.length === 0 && (
               <div className="m" style={{ fontSize: 10.5, color: "var(--ink3)", padding: "8px 0", lineHeight: 1.6 }}>
-                No {pickerScope} library images. Upload some on the Images page.
+                {t("workspace:library.empty", {
+                  scope:
+                    pickerScope === "project"
+                      ? t("workspace:library.project")
+                      : t("workspace:library.global")
+                })}
               </div>
             )}
             <div style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 12 }}>
@@ -1377,10 +1441,10 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                       disabled={used || sources.length >= WORKSPACE_MAX_SOURCES}
                       title={
                         used
-                          ? "Already in this session"
+                          ? t("workspace:library.alreadyInSession")
                           : sources.length >= WORKSPACE_MAX_SOURCES
-                            ? "Source limit reached"
-                            : "Add to session"
+                            ? t("workspace:library.limitReached")
+                            : t("workspace:library.addToSession")
                       }
                       onClick={() => addSource(asset)}
                     >
@@ -1391,11 +1455,15 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
               })}
             </div>
 
-            <SectionTitle>SESSION SOURCES ({sources.length}/{WORKSPACE_MAX_SOURCES})</SectionTitle>
+            <SectionTitle>
+              {t("workspace:library.sourcesTitle", {
+                count: sources.length,
+                max: WORKSPACE_MAX_SOURCES
+              })}
+            </SectionTitle>
             {sources.length === 0 && (
               <div className="m" style={{ fontSize: 10.5, color: "var(--ink3)", lineHeight: 1.6 }}>
-                Add images from the library above. The first source becomes reference, the
-                second moving.
+                {t("workspace:library.sourcesEmpty")}
               </div>
             )}
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
@@ -1462,7 +1530,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                           <button
                             className="btn ghost sm"
                             disabled={index === 0}
-                            title="Move up"
+                            title={t("workspace:library.moveUp")}
                             onClick={() => moveSourceOrder(source.id, -1)}
                           >
                             {"\u2191"}
@@ -1470,7 +1538,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                           <button
                             className="btn ghost sm"
                             disabled={index === sources.length - 1}
-                            title="Move down"
+                            title={t("workspace:library.moveDown")}
                             onClick={() => moveSourceOrder(source.id, 1)}
                           >
                             {"\u2193"}
@@ -1479,7 +1547,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                       )}
                       <button
                         className="btn ghost sm"
-                        title="Remove source"
+                        title={t("workspace:library.remove")}
                         onClick={() => removeSource(source.id)}
                       >
                         {Ic.trash}
@@ -1491,16 +1559,16 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                           className={"btn sm" + (isReference ? " on" : "")}
                           onClick={() => setReferenceSource(source.id)}
                         >
-                          Ref
+                          {t("workspace:library.ref")}
                         </button>
                         <button
                           className={"btn sm" + (isMove ? " on" : "")}
                           onClick={() => setMoveSource(source.id)}
                         >
-                          Move
+                          {t("workspace:library.move")}
                         </button>
-                        {isReference && <span className="chip">reference</span>}
-                        {isMove && <span className="chip ok">moving</span>}
+                        {isReference && <span className="chip">{t("workspace:library.reference")}</span>}
+                        {isMove && <span className="chip ok">{t("workspace:library.moving")}</span>}
                       </div>
                     )}
                   </div>
@@ -1539,12 +1607,16 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                         className={"btn sm" + (previewMode === item ? " on" : "")}
                         onClick={() => setPreviewMode(item)}
                       >
-                        {item === "overlay" ? "Overlay" : item === "sxs" ? "Side-by-side" : "Difference"}
+                        {item === "overlay"
+                          ? t("workspace:preview.modeOverlay")
+                          : item === "sxs"
+                            ? t("workspace:preview.modeSxs")
+                            : t("workspace:preview.modeDiff")}
                       </button>
                     ))}
                   </div>
                   <label className="row m" style={{ fontSize: 10, color: "var(--ink3)", gap: 4 }}>
-                    moving opacity
+                    {t("workspace:preview.movingOpacity")}
                     <input
                       type="range"
                       min={0}
@@ -1562,9 +1634,9 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                   <button
                     className="btn sm"
                     onClick={() => setFitNonce((n) => n + 1)}
-                    title="Fit view (double-click canvas)"
+                    title={t("workspace:preview.fitViewTitle")}
                   >
-                    {Ic.fit} Fit view
+                    {Ic.fit} {t("workspace:preview.fitView")}
                   </button>
                   <span className="m" style={{ fontSize: 10, color: "var(--ink3)", width: 42, textAlign: "right" }}>
                     {zoomPercent}%
@@ -1574,12 +1646,18 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                 <>
                   <span className="chip">
                     {previewLayout.ok
-                      ? `${previewLayout.width} x ${previewLayout.height} px`
-                      : `layout: ${previewLayout.error}`}
+                      ? t("workspace:preview.layoutSize", {
+                          width: previewLayout.width,
+                          height: previewLayout.height
+                        })
+                      : t("workspace:preview.layoutError", { error: previewLayout.error })}
                   </span>
                   {previewLayout.ok && (
                     <span className="m" style={{ fontSize: 10, color: "var(--ink3)" }}>
-                      {previewLayout.placements.length} inputs - {stitch.layout}
+                      {t("workspace:preview.inputsSummary", {
+                        count: previewLayout.placements.length,
+                        layout: stitch.layout
+                      })}
                     </span>
                   )}
                   <div style={{ flex: 1 }} />
@@ -1588,17 +1666,22 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                     onClick={() => void runStitch()}
                     disabled={stitchStarting || stitchRunning || sources.length === 0 || !previewLayout.ok}
                   >
-                    {Ic.play} {stitchStarting ? "starting..." : stitchRunning ? "stitching..." : "Run stitch"}
+                    {Ic.play}{" "}
+                    {stitchStarting
+                      ? t("workspace:preview.starting")
+                      : stitchRunning
+                        ? t("workspace:preview.stitching")
+                        : t("workspace:preview.runStitch")}
                   </button>
                   {stitchRunning && (
                     <button className="btn" onClick={() => void cancelStitch()}>
-                      Cancel
+                      {t("workspace:preview.cancel")}
                     </button>
                   )}
                   <button
                     className="btn sm"
                     onClick={() => setFitNonce((n) => n + 1)}
-                    title="Fit view"
+                    title={t("workspace:preview.fitViewTitleShort")}
                   >
                     {Ic.fit}
                   </button>
@@ -1618,7 +1701,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
             >
               <canvas
                 ref={canvasRef}
-                aria-label="Image workspace preview"
+                aria-label={t("workspace:preview.aria")}
                 style={{
                   width: "100%",
                   height: "100%",
@@ -1644,10 +1727,18 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                   pointerEvents: "none"
                 }}
               >
-                <span className="chip dark">{mode === "registration" ? "registration" : "photo stitch"}</span>
+                <span className="chip dark">
+                  {mode === "registration"
+                    ? t("workspace:preview.chipRegistration")
+                    : t("workspace:preview.chipStitch")}
+                </span>
                 {mode === "registration" && (
                   <span className="chip dark">
-                    {previewMode === "overlay" ? "overlay" : previewMode === "sxs" ? "side-by-side" : "difference"}
+                    {previewMode === "overlay"
+                      ? t("workspace:preview.modeOverlay")
+                      : previewMode === "sxs"
+                        ? t("workspace:preview.modeSxs")
+                        : t("workspace:preview.modeDiff")}
                   </span>
                 )}
                 {mode === "registration" && referenceSource && moveSource && (
@@ -1672,8 +1763,8 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                 }}
               >
                 {mode === "registration"
-                  ? `${zoomPercent}% - drag pan / wheel zoom / double-click fit`
-                  : `${zoomPercent}% - drag pan / wheel zoom`}
+                  ? t("workspace:preview.hintRegistration", { zoom: zoomPercent })
+                  : t("workspace:preview.hintStitch", { zoom: zoomPercent })}
               </div>
 
               {sources.length === 0 && (
@@ -1700,11 +1791,11 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                       lineHeight: 1.7
                     }}
                   >
-                    Add a reference and a moving image from the library on the left.
+                    {t("workspace:preview.emptyLead")}
                     <br />
                     {mode === "registration"
-                      ? "Registration aligns the moving image onto the reference."
-                      : "Photo Stitch lays the ordered sources out into one project-library image."}
+                      ? t("workspace:preview.emptyRegistration")
+                      : t("workspace:preview.emptyStitch")}
                   </div>
                 </div>
               )}
@@ -1725,7 +1816,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                     pointerEvents: "none"
                   }}
                 >
-                  Assign one source as reference and another as moving.
+                  {t("workspace:preview.assignHint")}
                 </div>
               )}
 
@@ -1751,7 +1842,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                       padding: "8px 12px"
                     }}
                   >
-                    Stitch layout rejected: {previewLayout.error}
+                    {t("workspace:preview.layoutRejected", { error: previewLayout.error })}
                   </div>
                 </div>
               )}
@@ -1833,8 +1924,11 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                     {resultImage.name}
                   </div>
                   <div className="m" style={{ fontSize: 10, color: "var(--ink3)" }}>
-                    {resultImage.kind === "stitch" ? "stitched" : "registered"} - project library -{" "}
-                    {resultImage.width} x {resultImage.height} px
+                    {resultImage.kind === "stitch"
+                      ? t("workspace:result.stitched")
+                      : t("workspace:result.registered")}{" "}
+                    - {t("workspace:result.projectLibrary")} - {resultImage.width} x{" "}
+                    {resultImage.height} px
                   </div>
                 </div>
                 <div style={{ flex: 1 }} />
@@ -1843,13 +1937,13 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                   href={libraryOriginalUrl("project", resultImage.assetId, dieId, resultImage.assetId)}
                   download
                 >
-                  {Ic.download} Download
+                  {Ic.download} {t("workspace:result.download")}
                 </a>
                 <button
                   className="btn sm"
                   onClick={() => navigate(`/images?die=${encodeURIComponent(dieId)}`)}
                 >
-                  {Ic.image} Open library
+                  {Ic.image} {t("workspace:result.openLibrary")}
                 </button>
               </div>
             )}
@@ -1868,31 +1962,31 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
             {mode === "registration" ? (
               <>
                 <div style={{ marginBottom: 12 }}>
-                  <SectionTitle>TRANSFORM (MOVING -&gt; REFERENCE)</SectionTitle>
+                  <SectionTitle>{t("workspace:registration.transformTitle")}</SectionTitle>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
                     <NumberField
-                      label="dx"
+                      label={t("workspace:registration.dx")}
                       value={displayNumber(transform.dx)}
                       onChange={(value) => updateTransform({ dx: value })}
                       step={1}
                       width={96}
                     />
                     <NumberField
-                      label="dy"
+                      label={t("workspace:registration.dy")}
                       value={displayNumber(transform.dy)}
                       onChange={(value) => updateTransform({ dy: value })}
                       step={1}
                       width={96}
                     />
                     <NumberField
-                      label="rot deg"
+                      label={t("workspace:registration.rotDeg")}
                       value={displayNumber(transform.rotationDeg)}
                       onChange={(value) => updateTransform({ rotationDeg: value })}
                       step={0.1}
                       width={96}
                     />
                     <NumberField
-                      label="scale"
+                      label={t("workspace:registration.scale")}
                       value={displayNumber(transform.scale)}
                       onChange={(value) => updateTransform({ scale: value })}
                       step={0.01}
@@ -1901,14 +1995,14 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                       width={96}
                     />
                     <NumberField
-                      label="pivot x"
+                      label={t("workspace:registration.pivotX")}
                       value={displayNumber(transform.pivotX)}
                       onChange={(value) => updateTransform({ pivotX: value })}
                       step={1}
                       width={96}
                     />
                     <NumberField
-                      label="pivot y"
+                      label={t("workspace:registration.pivotY")}
                       value={displayNumber(transform.pivotY)}
                       onChange={(value) => updateTransform({ pivotY: value })}
                       step={1}
@@ -1920,65 +2014,65 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                       className={"btn sm" + (transform.flipX ? " on" : "")}
                       onClick={() => updateTransform({ flipX: !transform.flipX })}
                     >
-                      flip X
+                      {t("workspace:registration.flipX")}
                     </button>
                     <button
                       className={"btn sm" + (transform.flipY ? " on" : "")}
                       onClick={() => updateTransform({ flipY: !transform.flipY })}
                     >
-                      flip Y
+                      {t("workspace:registration.flipY")}
                     </button>
-                    <button className="btn sm" onClick={resetTransform} title="Reset transform (pivot centred on the moving image)">
-                      Reset
+                    <button className="btn sm" onClick={resetTransform} title={t("workspace:registration.resetTitle")}>
+                      {t("workspace:registration.reset")}
                     </button>
-                    <button className="btn sm" onClick={invertTransformNow} title="Invert transform (moving -> reference becomes reference -> moving)">
-                      Inverse
+                    <button className="btn sm" onClick={invertTransformNow} title={t("workspace:registration.inverseTitle")}>
+                      {t("workspace:registration.inverse")}
                     </button>
                     <button className="btn sm" onClick={fitToReference} disabled={!referenceSource || !moveSource}>
-                      Fit to ref
+                      {t("workspace:registration.fitToRef")}
                     </button>
                   </div>
                   <div className="row" style={{ gap: 4, marginTop: 6 }}>
                     <span className="m" style={{ fontSize: 9.5, color: "var(--ink3)" }}>
-                      nudge
+                      {t("workspace:registration.nudge")}
                     </span>
-                    <button className="btn sm" onClick={() => nudge(-1, 0)} title="Nudge left 1 px (arrow keys; Shift+arrow = 10 px)">
+                    <button className="btn sm" onClick={() => nudge(-1, 0)} title={t("workspace:registration.nudgeLeft")}>
                       {"\u2190"}
                     </button>
-                    <button className="btn sm" onClick={() => nudge(0, -1)} title="Nudge up 1 px (Shift+arrow = 10 px)">
+                    <button className="btn sm" onClick={() => nudge(0, -1)} title={t("workspace:registration.nudgeUp")}>
                       {"\u2191"}
                     </button>
-                    <button className="btn sm" onClick={() => nudge(0, 1)} title="Nudge down 1 px (Shift+arrow = 10 px)">
+                    <button className="btn sm" onClick={() => nudge(0, 1)} title={t("workspace:registration.nudgeDown")}>
                       {"\u2193"}
                     </button>
-                    <button className="btn sm" onClick={() => nudge(1, 0)} title="Nudge right 1 px (Shift+arrow = 10 px)">
+                    <button className="btn sm" onClick={() => nudge(1, 0)} title={t("workspace:registration.nudgeRight")}>
                       {"\u2192"}
                     </button>
                     <span className="m" style={{ fontSize: 9.5, color: "var(--ink3)" }}>
-                      arrows 1 px, Shift 10 px
+                      {t("workspace:registration.nudgeHint")}
                     </span>
                   </div>
                   <div className="m" style={{ fontSize: 9.5, color: "var(--ink3)", marginTop: 5, lineHeight: 1.55 }}>
-                    T(p) = pivot + scale * R(rot) * (p - pivot) + (dx, dy); pixel centres at
-                    (i + 0.5, j + 0.5).
+                    {t("workspace:registration.formula")}
                   </div>
                 </div>
 
                 <div style={{ marginBottom: 12 }}>
                   <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
-                    <SectionTitle>CONTROL POINTS ({controlPoints.length})</SectionTitle>
+                    <SectionTitle>
+                      {t("workspace:registration.controlPoints", { count: controlPoints.length })}
+                    </SectionTitle>
                     <button
                       className="btn sm"
                       onClick={addControlPoint}
                       disabled={controlPoints.length >= MAX_CONTROL_POINTS}
                     >
-                      {Ic.plus} Add pair
+                      {Ic.plus} {t("workspace:registration.addPair")}
                     </button>
                   </div>
                   {controlPoints.length === 0 && (
                     <div className="m" style={{ fontSize: 10, color: "var(--ink3)", lineHeight: 1.6, marginBottom: 6 }}>
-                      Add matched pairs (moving point -&gt; reference point). 1 pair = translation,
-                      2 = exact similarity, 3+ = least-squares Procrustes.
+                      {t("workspace:registration.controlPointsEmpty")}
                     </div>
                   )}
                   {controlPoints.map((point, index) => (
@@ -1994,12 +2088,12 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                     >
                       <div className="row" style={{ justifyContent: "space-between", marginBottom: 4 }}>
                         <span className="m" style={{ fontSize: 10, color: "var(--ink3)" }}>
-                          pair #{index + 1}
+                          {t("workspace:registration.pair", { index: index + 1 })}
                         </span>
                         <button
                           className="btn ghost sm"
                           onClick={() => removeControlPoint(point.id)}
-                          title="Remove control point"
+                          title={t("workspace:registration.removeControlPoint")}
                         >
                           {Ic.trash}
                         </button>
@@ -2007,28 +2101,28 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>
                         <NumberField
                           stacked
-                          label="move x"
+                          label={t("workspace:registration.moveX")}
                           value={displayNumber(point.move.x)}
                           onChange={(value) => updateControlPoint(point.id, "move", "x", value)}
                           width={112}
                         />
                         <NumberField
                           stacked
-                          label="move y"
+                          label={t("workspace:registration.moveY")}
                           value={displayNumber(point.move.y)}
                           onChange={(value) => updateControlPoint(point.id, "move", "y", value)}
                           width={112}
                         />
                         <NumberField
                           stacked
-                          label="ref x"
+                          label={t("workspace:registration.refX")}
                           value={displayNumber(point.ref.x)}
                           onChange={(value) => updateControlPoint(point.id, "ref", "x", value)}
                           width={112}
                         />
                         <NumberField
                           stacked
-                          label="ref y"
+                          label={t("workspace:registration.refY")}
                           value={displayNumber(point.ref.y)}
                           onChange={(value) => updateControlPoint(point.id, "ref", "y", value)}
                           width={112}
@@ -2042,17 +2136,20 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                     disabled={controlPoints.length === 0}
                     style={{ width: "100%", justifyContent: "center" }}
                   >
-                    Fit transform from points
+                    {t("workspace:registration.fitFromPoints")}
                   </button>
                   {fitInfo && (
                     <div className="m" style={{ fontSize: 10, color: "var(--ink2)", marginTop: 5 }}>
-                      fitted: {fitInfo.method} - RMS {fitInfo.rms.toFixed(3)} px
+                      {t("workspace:registration.fitted", {
+                        method: fitInfo.method,
+                        rms: fitInfo.rms.toFixed(3)
+                      })}
                     </div>
                   )}
                 </div>
 
                 <div style={{ marginBottom: 12 }}>
-                  <SectionTitle>AUTOMATIC REGISTRATION</SectionTitle>
+                  <SectionTitle>{t("workspace:registration.autoTitle")}</SectionTitle>
                   <button
                     className="btn accent"
                     onClick={() => void runAutoRegister()}
@@ -2064,7 +2161,10 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                     }
                     style={{ width: "100%", justifyContent: "center" }}
                   >
-                    {Ic.play} {registering ? "registering..." : "Auto-register (NCC)"}
+                    {Ic.play}{" "}
+                    {registering
+                      ? t("workspace:registration.registering")
+                      : t("workspace:registration.autoRegister")}
                   </button>
                   {autoResult && (
                     <div
@@ -2077,53 +2177,66 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                       }}
                     >
                       <div className="row" style={{ justifyContent: "space-between", marginBottom: 4 }}>
-                        <span className="chip">score {autoResult.score.toFixed(3)}</span>
+                        <span className="chip">
+                          {t("workspace:registration.score", { score: autoResult.score.toFixed(3) })}
+                        </span>
                         {autoResult.lowConfidence ? (
-                          <span className="chip warn">low confidence</span>
+                          <span className="chip warn">{t("workspace:registration.lowConfidence")}</span>
                         ) : (
-                          <span className="chip ok">confident</span>
+                          <span className="chip ok">{t("workspace:registration.confident")}</span>
                         )}
                       </div>
                       <div className="m" style={{ fontSize: 10, color: "var(--ink2)", lineHeight: 1.65 }}>
                         {autoResult.method}
                         <br />
-                        dx {autoResult.dx.toFixed(3)} - dy {autoResult.dy.toFixed(3)}
+                        {t("workspace:registration.autoDxDy", {
+                          dx: autoResult.dx.toFixed(3),
+                          dy: autoResult.dy.toFixed(3)
+                        })}
                         <br />
-                        rot {autoResult.rotationDeg.toFixed(3)} deg - scale {autoResult.scale.toFixed(5)}
+                        {t("workspace:registration.autoRotScale", {
+                          rot: autoResult.rotationDeg.toFixed(3),
+                          scale: autoResult.scale.toFixed(5)
+                        })}
                         <br />
-                        score {autoResult.score.toFixed(4)} - {Math.round(autoResult.elapsedMs ?? 0)} ms
+                        {t("workspace:registration.autoScoreTime", {
+                          score: autoResult.score.toFixed(4),
+                          ms: Math.round(autoResult.elapsedMs ?? 0)
+                        })}
                       </div>
                       <button
                         className="btn accent"
                         onClick={applyAutoResult}
                         style={{ width: "100%", justifyContent: "center", marginTop: 6 }}
                       >
-                        Apply to transform
+                        {t("workspace:registration.applyToTransform")}
                       </button>
                     </div>
                   )}
                 </div>
 
                 <div>
-                  <SectionTitle>OUTPUT</SectionTitle>
+                  <SectionTitle>{t("workspace:registration.output")}</SectionTitle>
                   <button
                     className="btn accent"
                     onClick={() => void renderCopy()}
                     disabled={rendering || !moveSource}
                     style={{ width: "100%", justifyContent: "center" }}
                   >
-                    {Ic.download} {rendering ? "rendering..." : "Save registered copy"}
+                    {Ic.download}{" "}
+                    {rendering
+                      ? t("workspace:registration.rendering")
+                      : t("workspace:registration.saveRegisteredCopy")}
                   </button>
                   <div className="m" style={{ fontSize: 9.5, color: "var(--ink3)", marginTop: 5, lineHeight: 1.6 }}>
-                    Renders the moving image through T to a transparent PNG (bounds shifted to
-                    origin) and archives it in the project library. Originals never change.
+                    {t("workspace:registration.outputNote")}
                   </div>
                 </div>
               </>
             ) : (
               <>
                 <div style={{ marginBottom: 12 }}>
-                  <SectionTitle>STITCH CONFIG</SectionTitle>
+                  <SectionTitle>{t("workspace:stitch.configTitle")}</SectionTitle>
                   <div className="row" style={{ gap: 0, marginBottom: 8 }}>
                     {(["row", "col", "manual"] as const).map((layout) => (
                       <button
@@ -2131,13 +2244,17 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                         className={"btn sm" + (stitch.layout === layout ? " on" : "")}
                         onClick={() => updateStitch({ layout })}
                       >
-                        {layout === "row" ? "Row" : layout === "col" ? "Column" : "Manual"}
+                        {layout === "row"
+                          ? t("workspace:stitch.row")
+                          : layout === "col"
+                            ? t("workspace:stitch.col")
+                            : t("workspace:stitch.manual")}
                       </button>
                     ))}
                   </div>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
                     <NumberField
-                      label="overlap px"
+                      label={t("workspace:stitch.overlapPx")}
                       value={stitch.overlapPx ?? 0}
                       onChange={(value) => updateStitch({ overlapPx: value })}
                       min={0}
@@ -2146,7 +2263,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                       disabled={stitch.layout === "manual"}
                     />
                     <NumberField
-                      label="feather px"
+                      label={t("workspace:stitch.featherPx")}
                       value={stitch.featherPx}
                       onChange={(value) => updateStitch({ featherPx: value })}
                       min={0}
@@ -2156,7 +2273,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                       disabled={stitch.layout === "manual"}
                     />
                     <NumberField
-                      label="max edge"
+                      label={t("workspace:stitch.maxEdge")}
                       value={stitch.outputMaxEdge}
                       onChange={(value) => updateStitch({ outputMaxEdge: value })}
                       min={64}
@@ -2168,10 +2285,12 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                       className="m"
                       style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 10 }}
                     >
-                      <span style={{ color: "var(--ink3)", whiteSpace: "nowrap" }}>bg</span>
+                      <span style={{ color: "var(--ink3)", whiteSpace: "nowrap" }}>
+                        {t("workspace:stitch.bg")}
+                      </span>
                       <input
                         type="color"
-                        aria-label="Stitch background"
+                        aria-label={t("workspace:stitch.backgroundAria")}
                         value={stitch.background}
                         onChange={(event) => updateStitch({ background: event.target.value.toUpperCase() })}
                         style={{ width: 34, height: 22, padding: 0, border: "1px solid var(--l2)", background: "var(--card)" }}
@@ -2188,20 +2307,21 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                       checked={stitch.fullResolution === true}
                       onChange={(event) => updateStitch({ fullResolution: event.target.checked })}
                     />
-                    fullResolution (no 4096 px working fallback)
+                    {t("workspace:stitch.fullResolution")}
                   </label>
                   <div className="m" style={{ fontSize: 9.5, color: "var(--ink3)", marginTop: 5, lineHeight: 1.6 }}>
-                    limits: 32 inputs, 16384 px source edge, 8192 px output edge, 64 MP output.
-                    Feather {Math.min(stitch.featherPx, stitch.overlapPx ?? 0)} px on overlap only.
+                    {t("workspace:stitch.limits", {
+                      feather: Math.min(stitch.featherPx, stitch.overlapPx ?? 0)
+                    })}
                   </div>
                 </div>
 
                 {stitch.layout === "manual" && (
                   <div style={{ marginBottom: 12 }}>
-                    <SectionTitle>MANUAL PLACEMENTS</SectionTitle>
+                    <SectionTitle>{t("workspace:stitch.manualTitle")}</SectionTitle>
                     {sources.length === 0 && (
                       <div className="m" style={{ fontSize: 10, color: "var(--ink3)" }}>
-                        Add sources to place them manually.
+                        {t("workspace:stitch.manualEmpty")}
                       </div>
                     )}
                     {sources.map((source) => {
@@ -2233,21 +2353,21 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>
                             <NumberField
                               stacked
-                              label="dx"
+                              label={t("workspace:registration.dx")}
                               value={displayNumber(itemTransform.dx)}
                               onChange={(value) => updateManualItem(source.id, { dx: value })}
                               width={112}
                             />
                             <NumberField
                               stacked
-                              label="dy"
+                              label={t("workspace:registration.dy")}
                               value={displayNumber(itemTransform.dy)}
                               onChange={(value) => updateManualItem(source.id, { dy: value })}
                               width={112}
                             />
                             <NumberField
                               stacked
-                              label="rotation deg"
+                              label={t("workspace:stitch.rotationDeg")}
                               value={displayNumber(itemTransform.rotationDeg)}
                               onChange={(value) => updateManualItem(source.id, { rotationDeg: value })}
                               step={0.1}
@@ -2255,7 +2375,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                             />
                             <NumberField
                               stacked
-                              label="scale"
+                              label={t("workspace:registration.scale")}
                               value={displayNumber(itemTransform.scale)}
                               onChange={(value) => updateManualItem(source.id, { scale: value })}
                               min={WORKSPACE_MIN_SCALE}
@@ -2265,14 +2385,14 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                             />
                             <NumberField
                               stacked
-                              label="pivot x"
+                              label={t("workspace:registration.pivotX")}
                               value={displayNumber(itemTransform.pivotX)}
                               onChange={(value) => updateManualItem(source.id, { pivotX: value })}
                               width={112}
                             />
                             <NumberField
                               stacked
-                              label="pivot y"
+                              label={t("workspace:registration.pivotY")}
                               value={displayNumber(itemTransform.pivotY)}
                               onChange={(value) => updateManualItem(source.id, { pivotY: value })}
                               width={112}
@@ -2285,14 +2405,17 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                 )}
 
                 <div>
-                  <SectionTitle>STITCH JOB</SectionTitle>
+                  <SectionTitle>{t("workspace:stitch.jobTitle")}</SectionTitle>
                   <div className="m" style={{ fontSize: 10, color: "var(--ink2)", lineHeight: 1.65, marginBottom: 6 }}>
                     {previewLayout.ok
-                      ? `output ${previewLayout.width} x ${previewLayout.height} px, ${previewLayout.placements.length} inputs`
-                      : `output rejected: ${previewLayout.error}`}
+                      ? t("workspace:stitch.jobSummary", {
+                          width: previewLayout.width,
+                          height: previewLayout.height,
+                          count: previewLayout.placements.length
+                        })
+                      : t("workspace:stitch.jobRejected", { error: previewLayout.error })}
                     <br />
-                    server-rendered with premultiplied bilinear sampling, archived as JPEG q90
-                    into the project library.
+                    {t("workspace:stitch.jobNote")}
                   </div>
                   <div className="row" style={{ gap: 4 }}>
                     <button
@@ -2306,11 +2429,16 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                       }
                       style={{ flex: "1 1 auto", justifyContent: "center" }}
                     >
-                      {Ic.play} {stitchStarting ? "starting..." : stitchRunning ? "stitching..." : "Run stitch"}
+                      {Ic.play}{" "}
+                      {stitchStarting
+                        ? t("workspace:preview.starting")
+                        : stitchRunning
+                          ? t("workspace:preview.stitching")
+                          : t("workspace:preview.runStitch")}
                     </button>
                     {stitchRunning && (
                       <button className="btn" onClick={() => void cancelStitch()}>
-                        Cancel
+                        {t("workspace:preview.cancel")}
                       </button>
                     )}
                   </div>

@@ -33,18 +33,21 @@ import { useToast } from "../components/Toast";
 import { useDialog } from "../components/Dialog";
 import { formatBytes, formatPixels } from "../lib/format";
 import { ApiError } from "../api/client";
+import { useI18n } from "../i18n/useI18n";
+import type { TranslationKey } from "../i18n";
 
-const SORT_OPTIONS: Array<{ value: ImageLibrarySort; label: string }> = [
-  { value: "createdAt", label: "Added" },
-  { value: "name", label: "Name" },
-  { value: "size", label: "Size" },
-  { value: "width", label: "Width" },
-  { value: "height", label: "Height" }
+const SORT_OPTIONS: Array<{ value: ImageLibrarySort; labelKey: TranslationKey }> = [
+  { value: "createdAt", labelKey: "images:sort.createdAt" },
+  { value: "name", labelKey: "images:sort.name" },
+  { value: "size", labelKey: "images:sort.size" },
+  { value: "width", labelKey: "images:sort.width" },
+  { value: "height", labelKey: "images:sort.height" }
 ];
 
 const FORMAT_OPTIONS: ImageLibraryFormat[] = ["png", "jpeg", "webp", "tiff", "qoi"];
 
 export function ImagesPage() {
+  const { t } = useI18n();
   const [searchParams] = useSearchParams();
   const sessionDieId = useSession((s) => s.dieId);
   const dies = useDies();
@@ -161,14 +164,16 @@ export function ImagesPage() {
       setUploading(false);
       if (uploaded > 0 || duplicates > 0) {
         toast.success(
-          "Library updated",
-          `${uploaded} added${duplicates ? `, ${duplicates} already present` : ""}`
+          t("images:toasts.libraryUpdated"),
+          duplicates
+            ? t("images:toasts.addedDuplicates", { uploaded, duplicates })
+            : t("images:toasts.added", { uploaded })
         );
       }
-      for (const failure of failures) toast.error("Upload failed", failure);
+      for (const failure of failures) toast.error(t("images:toasts.uploadFailed"), failure);
       refresh();
     },
-    [collection, dieId, effectiveScope, refresh, toast]
+    [collection, dieId, effectiveScope, refresh, toast, t]
   );
 
   const handleFileInput = useCallback(
@@ -191,7 +196,7 @@ export function ImagesPage() {
   );
 
   const handleCreateCollection = useCallback(async () => {
-    const name = await dialog.prompt("New collection name:");
+    const name = await dialog.prompt(t("images:prompts.newCollection"));
     if (!name || !name.trim()) return;
     try {
       const created = await createLibraryCollection(
@@ -199,18 +204,18 @@ export function ImagesPage() {
         name.trim(),
         effectiveScope === "project" ? dieId : null
       );
-      toast.success("Collection created", created.name);
+      toast.success(t("images:toasts.collectionCreated"), created.name);
       refresh();
     } catch (err) {
-      toast.error("Could not create collection", (err as Error).message);
+      toast.error(t("images:toasts.couldNotCreateCollection"), (err as Error).message);
     }
-  }, [dialog, dieId, effectiveScope, refresh, toast]);
+  }, [dialog, dieId, effectiveScope, refresh, toast, t]);
 
   const handleDeleteCollection = useCallback(async () => {
     if (collection === "all") return;
     const current = collections.find((c) => c.id === collection);
     const ok = await dialog.confirm(
-      `Delete collection "${current?.name ?? collection}"? Images stay in the library.`
+      t("images:prompts.deleteCollection", { name: current?.name ?? collection })
     );
     if (!ok) return;
     try {
@@ -222,19 +227,21 @@ export function ImagesPage() {
       setCollection("all");
       refresh();
     } catch (err) {
-      toast.error("Could not delete collection", (err as Error).message);
+      toast.error(t("images:toasts.couldNotDeleteCollection"), (err as Error).message);
     }
-  }, [collection, collections, dialog, dieId, effectiveScope, refresh, toast]);
+  }, [collection, collections, dialog, dieId, effectiveScope, refresh, toast, t]);
 
   const statusItems: React.ReactNode[] = [
-    `${total} image${total === 1 ? "" : "s"}`,
-    effectiveScope === "project" ? `project: ${dieName ?? dieId}` : "global library",
-    loading ? "loading…" : "idle"
+    t("images:status.images", { count: total }),
+    effectiveScope === "project"
+      ? t("images:status.project", { name: dieName ?? dieId ?? t("images:detail.project") })
+      : t("images:status.globalLibrary"),
+    loading ? t("images:status.loading") : t("images:status.idle")
   ];
-  if (uploading) statusItems.push("uploading…");
+  if (uploading) statusItems.push(t("images:status.uploading"));
 
   return (
-    <AppShell breadcrumb="Image Library" meta={effectiveScope === "project" ? dieName ?? dieId ?? undefined : "global"}>
+    <AppShell breadcrumb={t("images:breadcrumb")} meta={effectiveScope === "project" ? dieName ?? dieId ?? undefined : t("images:scope.global")}>
       <div
         onDragOver={(event) => {
           event.preventDefault();
@@ -260,22 +267,24 @@ export function ImagesPage() {
               className={"btn" + (effectiveScope === "global" ? " on" : "")}
               onClick={() => setScope("global")}
             >
-              Global
+              {t("images:scope.global")}
             </button>
             <button
               className={"btn" + (effectiveScope === "project" ? " on" : "")}
               onClick={() => setScope("project")}
               disabled={!dieId}
-              title={dieId ? undefined : "Open a project to browse its image library"}
+              title={dieId ? undefined : t("images:projectAria")}
             >
-              {dieName ? `Project · ${dieName}` : "Project"}
+              {dieName
+                ? t("images:scope.projectWithName", { name: dieName })
+                : t("images:scope.project")}
             </button>
           </div>
 
           <label className="input m" style={{ width: 220 }}>
             <span style={{ color: "var(--ink3)", display: "inline-flex" }}>{Ic.search}</span>
             <input
-              placeholder="search name, format, tag…"
+              placeholder={t("images:searchPlaceholder")}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
@@ -283,12 +292,12 @@ export function ImagesPage() {
 
           <select
             className="input m"
-            aria-label="Format filter"
+            aria-label={t("images:formatFilterAria")}
             value={format}
             onChange={(event) => setFormat(event.target.value as "" | ImageLibraryFormat)}
             style={{ height: 24, color: "var(--ink2)" }}
           >
-            <option value="">All formats</option>
+            <option value="">{t("images:allFormats")}</option>
             {FORMAT_OPTIONS.map((item) => (
               <option key={item} value={item}>
                 {formatLibraryFormat(item)}
@@ -298,12 +307,12 @@ export function ImagesPage() {
 
           <select
             className="input m"
-            aria-label="Collection filter"
+            aria-label={t("images:collectionFilterAria")}
             value={collection}
             onChange={(event) => setCollection(event.target.value)}
             style={{ height: 24, color: "var(--ink2)" }}
           >
-            <option value="all">All collections</option>
+            <option value="all">{t("images:allCollections")}</option>
             {collections
               .filter((item) => item.id !== "all")
               .map((item) => (
@@ -314,33 +323,33 @@ export function ImagesPage() {
           </select>
 
           <button className="btn" onClick={handleCreateCollection}>
-            {Ic.plus} Collection
+            {Ic.plus} {t("images:collection")}
           </button>
           {collection !== "all" && (
             <button className="btn" onClick={handleDeleteCollection}>
-              {Ic.trash} Delete collection
+              {Ic.trash} {t("images:deleteCollection")}
             </button>
           )}
 
           <select
             className="input m"
-            aria-label="Sort by"
+            aria-label={t("images:sortAria")}
             value={sort}
             onChange={(event) => setSort(event.target.value as ImageLibrarySort)}
             style={{ height: 24, color: "var(--ink2)" }}
           >
             {SORT_OPTIONS.map((item) => (
               <option key={item.value} value={item.value}>
-                Sort: {item.label}
+                {t("images:sortOption", { label: t(item.labelKey) })}
               </option>
             ))}
           </select>
           <button
             className="btn"
-            title={order === "asc" ? "Ascending" : "Descending"}
+            title={order === "asc" ? t("images:ascending") : t("images:descending")}
             onClick={() => setOrder((current) => (current === "asc" ? "desc" : "asc"))}
           >
-            {order === "asc" ? "↑ asc" : "↓ desc"}
+            {order === "asc" ? t("images:asc") : t("images:desc")}
           </button>
 
           <div style={{ flex: 1 }} />
@@ -350,7 +359,7 @@ export function ImagesPage() {
             onClick={() => fileInputRef.current?.click()}
             disabled={uploading}
           >
-            {Ic.upload} {uploading ? "uploading…" : "Upload"}
+            {Ic.upload} {uploading ? t("images:uploading") : t("images:upload")}
           </button>
           <input
             ref={fileInputRef}
@@ -375,13 +384,13 @@ export function ImagesPage() {
         >
           <span>
             {effectiveScope === "project"
-              ? "Project library travels with project ZIPs."
-              : "Global library is local to this data root."}
+              ? t("images:scopeNoteProject")
+              : t("images:scopeNoteGlobal")}
           </span>
-          <span>PNG · JPEG · WebP · TIFF · QOI · BMP (normalised to PNG)</span>
+          <span>{t("images:formats")}</span>
           {data && (data.limit < total || data.offset > 0) && (
             <span>
-              showing {images.length} of {total}
+              {t("images:showing", { shown: images.length, total })}
             </span>
           )}
         </div>
@@ -401,18 +410,18 @@ export function ImagesPage() {
               }}
             >
               <span className="m" style={{ fontSize: 11 }}>
-                failed to load image library: {error}
+                {t("images:loadError", { message: error })}
               </span>
               <div style={{ flex: 1 }} />
               <button className="btn" onClick={refresh}>
-                retry
+                {t("images:retry")}
               </button>
             </div>
           )}
 
           {!error && loading && images.length === 0 && (
             <div className="m" style={{ color: "var(--ink3)", fontSize: 11, padding: "40px 0", textAlign: "center" }}>
-              loading…
+              {t("images:loading")}
             </div>
           )}
 
@@ -421,7 +430,7 @@ export function ImagesPage() {
               className="m"
               style={{ color: "var(--ink3)", fontSize: 11, padding: "40px 0", textAlign: "center", letterSpacing: 0.4 }}
             >
-              no images in this view — drop files here or press Upload
+              {t("images:empty")}
             </div>
           )}
 
@@ -449,7 +458,7 @@ export function ImagesPage() {
           {!error && data && images.length < total && (
             <div style={{ display: "flex", justifyContent: "center", marginTop: 16 }}>
               <button className="btn" onClick={() => setLimit((current) => current + 120)}>
-                Load more ({total - images.length} remaining)
+                {t("images:loadMore", { remaining: total - images.length })}
               </button>
             </div>
           )}
@@ -471,7 +480,12 @@ export function ImagesPage() {
               zIndex: 5
             }}
           >
-            Drop images to upload into {effectiveScope === "project" ? "project" : "global"} library
+            {t("images:drop", {
+              scope:
+                effectiveScope === "project"
+                  ? t("images:scopeProject")
+                  : t("images:scopeGlobal")
+            })}
           </div>
         )}
       </div>
@@ -510,6 +524,7 @@ function LibraryCard({
   onOpen: () => void;
 }) {
   const [failed, setFailed] = useState(false);
+  const { t } = useI18n();
   const usageCount = asset.usage?.count ?? 0;
   return (
     <article
@@ -548,8 +563,8 @@ function LibraryCard({
           {formatLibraryFormat(asset.format)}
         </span>
         {usageCount > 0 && (
-          <span className="chip on" style={{ position: "absolute", top: 6, right: 6 }} title="Referenced by project data">
-            used ×{usageCount}
+          <span className="chip on" style={{ position: "absolute", top: 6, right: 6 }} title={t("images:card.usedTitle")}>
+            {t("images:card.used", { count: usageCount })}
           </span>
         )}
       </div>
@@ -608,6 +623,7 @@ function AssetDetailModal({
 }) {
   const toast = useToast();
   const dialog = useDialog();
+  const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [usage, setUsage] = useState<ImageLibraryUsage | null>(asset.usage ?? null);
   const [usageError, setUsageError] = useState<string | null>(null);
@@ -640,21 +656,21 @@ function AssetDetailModal({
       await updateLibraryImage(scope, asset.id, { collections: Array.from(current) }, dieId);
       onChanged();
     } catch (err) {
-      toast.error("Could not update collections", (err as Error).message);
+      toast.error(t("images:toasts.couldNotUpdateCollections"), (err as Error).message);
     } finally {
       setBusy(false);
     }
   }
 
   async function rename() {
-    const next = await dialog.prompt(`Rename "${asset.name}" to:`, asset.name);
+    const next = await dialog.prompt(t("images:prompts.rename", { name: asset.name }), asset.name);
     if (!next || !next.trim() || next.trim() === asset.name) return;
     setBusy(true);
     try {
       await updateLibraryImage(scope, asset.id, { name: next.trim() }, dieId);
       onChanged();
     } catch (err) {
-      toast.error("Rename failed", (err as Error).message);
+      toast.error(t("images:toasts.renameFailed"), (err as Error).message);
     } finally {
       setBusy(false);
     }
@@ -662,22 +678,25 @@ function AssetDetailModal({
 
   async function remove() {
     const ok = await dialog.confirm(
-      `Delete "${asset.name}" from the ${scope} image library?\n\nThe stored original is removed from this scope only.`
+      t("images:prompts.deleteAsset", {
+        name: asset.name,
+        scope: scope === "project" ? t("images:scopeProject") : t("images:scopeGlobal")
+      })
     );
     if (!ok) return;
     setBusy(true);
     setUsageError(null);
     try {
       await deleteLibraryImage(scope, asset.id, dieId);
-      toast.success("Image deleted", asset.name);
+      toast.success(t("images:toasts.imageDeleted"), asset.name);
       onDeleted();
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         const body = err.body as { usage?: ImageLibraryUsage; message?: string } | null;
         if (body?.usage) setUsage(body.usage);
-        setUsageError("Image is still referenced and cannot be deleted.");
+        setUsageError(t("images:detail.stillReferenced"));
       } else {
-        toast.error("Delete failed", (err as Error).message);
+        toast.error(t("images:toasts.deleteFailed"), (err as Error).message);
       }
     } finally {
       setBusy(false);
@@ -705,7 +724,7 @@ function AssetDetailModal({
       <section
         role="dialog"
         aria-modal="true"
-        aria-label={`Image details for ${asset.name}`}
+        aria-label={t("images:detail.aria", { name: asset.name })}
         onClick={(event) => event.stopPropagation()}
         style={{
           width: "min(860px, 100%)",
@@ -722,12 +741,12 @@ function AssetDetailModal({
         <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div className="m" style={{ fontSize: 10.5, letterSpacing: 0.7, color: "var(--ink3)" }}>
-              {scope === "project" ? "PROJECT IMAGE LIBRARY" : "GLOBAL IMAGE LIBRARY"} · {formatLibraryFormat(asset.format)}
+              {scope === "project" ? t("images:detail.projectLibrary") : t("images:detail.globalLibrary")} · {formatLibraryFormat(asset.format)}
             </div>
             <strong style={{ fontSize: 14 }}>{asset.name}</strong>
           </div>
           <button type="button" className="btn" onClick={onClose}>
-            Close
+            {t("images:detail.close")}
           </button>
         </div>
 
@@ -756,8 +775,11 @@ function AssetDetailModal({
           {formatPixels(asset.width, asset.height)} · {formatBytes(asset.size)} · {asset.originalFilename}
         </div>
         <div className="m" style={{ fontSize: 10, color: "var(--ink3)", marginBottom: 12, wordBreak: "break-all" }}>
-          sha256 {asset.id} · added {new Date(asset.createdAt).toLocaleString()} · updated{" "}
-          {new Date(asset.updatedAt).toLocaleString()}
+          {t("images:detail.sha", {
+            hash: asset.id,
+            created: new Date(asset.createdAt).toLocaleString(),
+            updated: new Date(asset.updatedAt).toLocaleString()
+          })}
         </div>
 
         <div className="row" style={{ flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
@@ -766,13 +788,13 @@ function AssetDetailModal({
             href={libraryOriginalUrl(scope, asset.id, dieId, asset.updatedAt)}
             download={asset.originalFilename}
           >
-            {Ic.download} Download original
+            {Ic.download} {t("images:detail.downloadOriginal")}
           </a>
           <button className="btn" onClick={rename} disabled={busy}>
-            Rename
+            {t("common:actions.rename")}
           </button>
           <button className="btn" onClick={remove} disabled={busy} style={{ color: "var(--bad)" }}>
-            {Ic.trash} Delete
+            {Ic.trash} {t("common:actions.delete")}
           </button>
         </div>
 
@@ -794,12 +816,12 @@ function AssetDetailModal({
         )}
 
         <div className="m" style={{ fontSize: 10.5, letterSpacing: 0.7, color: "var(--ink3)", marginBottom: 6 }}>
-          COLLECTIONS
+          {t("images:detail.collections")}
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
           {customCollections.length === 0 && (
             <span className="m" style={{ fontSize: 11, color: "var(--ink3)" }}>
-              No custom collections yet.
+              {t("images:detail.noCollections")}
             </span>
           )}
           {customCollections.map((collection) => {
@@ -823,19 +845,29 @@ function AssetDetailModal({
         </div>
 
         <div className="m" style={{ fontSize: 10.5, letterSpacing: 0.7, color: "var(--ink3)", marginBottom: 6 }}>
-          USAGE
+          {t("images:detail.usage")}
         </div>
         {!usage || usage.references.length === 0 ? (
           <p className="m" style={{ fontSize: 11, color: "var(--ink3)", margin: 0 }}>
-            Not referenced by any project source or saved session.
+            {t("images:detail.notReferenced")}
           </p>
         ) : (
           <ul className="m" style={{ margin: 0, paddingLeft: 18, fontSize: 11, color: "var(--ink2)", lineHeight: 1.6 }}>
             {usage.references.map((ref, index) => (
               <li key={`${ref.kind}-${ref.sourceId ?? ref.sessionId ?? index}`}>
-                {ref.kind === "base" && `Base image of ${ref.dieName ?? ref.dieId ?? "project"}`}
-                {ref.kind === "overlay" && `Overlay "${ref.label ?? ref.sourceId ?? "source"}" in ${ref.dieName ?? ref.dieId ?? "project"}`}
-                {ref.kind === "workspace" && `Workspace session "${ref.label ?? ref.sessionId ?? "session"}"`}
+                {ref.kind === "base" &&
+                  t("images:detail.baseRef", {
+                    project: ref.dieName ?? ref.dieId ?? t("images:detail.project")
+                  })}
+                {ref.kind === "overlay" &&
+                  t("images:detail.overlayRef", {
+                    source: ref.label ?? ref.sourceId ?? t("images:detail.source"),
+                    project: ref.dieName ?? ref.dieId ?? t("images:detail.project")
+                  })}
+                {ref.kind === "workspace" &&
+                  t("images:detail.workspaceRef", {
+                    session: ref.label ?? ref.sessionId ?? t("images:detail.session")
+                  })}
                 {ref.dieName ? ` (${ref.dieName})` : ""}
               </li>
             ))}

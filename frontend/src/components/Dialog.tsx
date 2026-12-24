@@ -6,6 +6,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { useI18n } from "../i18n/useI18n";
 
 /* ── Types ─────────────────────────────────────────────── */
 
@@ -44,6 +45,7 @@ const DialogCtx = createContext<DialogAPI | null>(null);
 export function DialogProvider({ children }: { children: React.ReactNode }) {
   const [request, setRequest] = useState<DialogRequest | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const { t } = useI18n();
 
   const confirm = useCallback(
     (message: string, title?: string) =>
@@ -131,7 +133,7 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
               )}
               <div className="dialog-actions">
                 <button className="btn" onClick={handleCancel}>
-                  Cancel
+                  {t("common:actions.cancel")}
                 </button>
                 <button
                   className="btn accent"
@@ -140,7 +142,7 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
                     if (request.kind === "confirm") el?.focus();
                   }}
                 >
-                  OK
+                  {t("common:actions.ok")}
                 </button>
               </div>
             </div>

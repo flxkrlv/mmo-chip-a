@@ -1,5 +1,6 @@
 import { useOnlineUsers } from "../../state/onlineUsers";
 import { userColor } from "../../lib/userColor";
+import { useI18n } from "../../i18n/useI18n";
 
 /**
  * Compact presence strip: one dot + name per online user, colored by the
@@ -7,6 +8,7 @@ import { userColor } from "../../lib/userColor";
  */
 export function OnlineUsersPanel() {
   const users = useOnlineUsers((s) => s.users);
+  const { t } = useI18n();
 
   if (users.length === 0) return null;
 
@@ -25,9 +27,12 @@ export function OnlineUsersPanel() {
         return (
           <span
             key={user.userId}
-            title={
-              `${user.username} (${user.userId.slice(0, 8)})${user.dieId ? ` — on ${user.dieId.slice(0, 8)}…` : ""}${user.tool ? ` (${user.tool})` : ""}`
-            }
+            title={t("shell:online.userTitle", {
+              username: user.username,
+              id: user.userId.slice(0, 8),
+              die: user.dieId ? ` \u2014 ${t("shell:online.onDie", { die: user.dieId.slice(0, 8) })}` : "",
+              tool: user.tool ? ` (${user.tool})` : ""
+            })}
             style={{
               display: "inline-flex",
               alignItems: "center",

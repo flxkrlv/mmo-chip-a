@@ -195,6 +195,7 @@ const GROUP_WORKSPACE = new Set<string>([
 
 const GROUP_APPEARANCE = new Set<string>([
   "siteTheme",
+  "language",
   "netLabelStepPx",
   "netLabelColor",
   "rulerColor"
@@ -202,6 +203,7 @@ const GROUP_APPEARANCE = new Set<string>([
 
 const ENUM_VALUES: Record<string, readonly string[]> = {
   siteTheme: ["dark", "light"],
+  language: ["en", "ru"],
   snapGridUnit: ["um", "px"],
   mergeMode: ["overlay", "sxs", "diff", "specimen", "candidate", "multi"],
   ngspiceMode: ["wasm", "server"],

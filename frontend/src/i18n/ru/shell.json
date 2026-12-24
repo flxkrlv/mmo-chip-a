@@ -1,0 +1,32 @@
+{
+  "tabs": {
+    "library": "Библиотека",
+    "dieViewer": "Просмотр кристалла",
+    "mergeCells": "Объединение ячеек",
+    "reCell": "RE-ячейка",
+    "code": "Код",
+    "netlistAnalog": "Нетлист (аналог)",
+    "spiceSim": "Spice Sim",
+    "pinPlanner": "Планировщик выводов",
+    "images": "Изображения",
+    "workspace": "Рабочая область"
+  },
+  "tooltips": {
+    "undo": "Отменить (Ctrl+Z)",
+    "redo": "Повторить (Ctrl+Shift+Z)",
+    "projectSettings": "Настройки проекта (Ctrl+,)",
+    "keyboardShortcuts": "Горячие клавиши (Ctrl+/)",
+    "signedInAs": "Вы вошли как {{username}}"
+  },
+  "signOut": "Выйти",
+  "panel": {
+    "showLeft": "Показать левую панель",
+    "hideLeft": "Скрыть левую панель",
+    "showRight": "Показать правую панель",
+    "hideRight": "Скрыть правую панель"
+  },
+  "online": {
+    "onDie": "на {{die}}…",
+    "userTitle": "{{username}} ({{id}}){{die}}{{tool}}"
+  }
+}

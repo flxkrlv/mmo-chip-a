@@ -1,0 +1,32 @@
+{
+  "tabs": {
+    "library": "Library",
+    "dieViewer": "Die viewer",
+    "mergeCells": "Merge cells",
+    "reCell": "RE cell",
+    "code": "Code",
+    "netlistAnalog": "Netlist (Analog)",
+    "spiceSim": "Spice Sim",
+    "pinPlanner": "Pin planner",
+    "images": "Images",
+    "workspace": "Workspace"
+  },
+  "tooltips": {
+    "undo": "Undo (Ctrl+Z)",
+    "redo": "Redo (Ctrl+Shift+Z)",
+    "projectSettings": "Project settings (Ctrl+,)",
+    "keyboardShortcuts": "Keyboard shortcuts (Ctrl+/)",
+    "signedInAs": "Signed in as {{username}}"
+  },
+  "signOut": "Sign out",
+  "panel": {
+    "showLeft": "Show left panel",
+    "hideLeft": "Hide left panel",
+    "showRight": "Show right panel",
+    "hideRight": "Hide right panel"
+  },
+  "online": {
+    "onDie": "on {{die}}…",
+    "userTitle": "{{username}} ({{id}}){{die}}{{tool}}"
+  }
+}

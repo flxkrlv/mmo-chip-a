@@ -43,6 +43,7 @@ import {
   effectiveCapDensity,
 } from "../lib/export/capacitorDefaults";
 import { GRID_UM_MIN } from "../lib/scale";
+import { isRegisteredLanguage } from "../i18n";
 
 /** Persisted display settings for a single overlay layer. */
 export interface OverlayLayerPersistedSettings {
@@ -448,6 +449,8 @@ interface PreferencesState {
   /** Interface theme. Dark stays the default visual reference; Light only
    *  swaps CAD UI tokens, never canvas/annotation/engineering colors. */
   siteTheme: "dark" | "light";
+  /** Interface language code (registered in the i18n registry; EN/RU built in). */
+  language: string;
 }
 
 interface PreferencesActions {
@@ -646,6 +649,7 @@ interface PreferencesActions {
   /** Toggle showing and publishing ephemeral remote cursors in Die Viewer. */
   setRemoteCursorsVisible: (v: boolean) => void;
   setSiteTheme: (v: "dark" | "light") => void;
+  setLanguage: (v: string) => void;
   /** Set the specific capacitance per unit area [fF/μm²] used
    *  for every capacitor. */
   setCapDensity: (density: number) => void;
@@ -698,6 +702,7 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
         browserWheelZoomEnabled: false,
         remoteCursorsVisible: true,
         siteTheme: "dark",
+        language: "en",
         guidesHidden: false,
         guidesLocked: false,
         cellsLocked: false,
@@ -1229,6 +1234,8 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
         setBrowserWheelZoomEnabled: (v) => set({ browserWheelZoomEnabled: v }),
         setRemoteCursorsVisible: (v) => set({ remoteCursorsVisible: v }),
         setSiteTheme: (v) => set({ siteTheme: v === "light" ? "light" : "dark" }),
+        setLanguage: (v) =>
+          set({ language: isRegisteredLanguage(v) ? v : "en" }),
         setCapDensity: (density) =>
           set({ capDensity: effectiveCapDensity(density) }),
       }),
@@ -1376,6 +1383,7 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
           browserWheelZoomEnabled: state.browserWheelZoomEnabled,
           remoteCursorsVisible: state.remoteCursorsVisible,
           siteTheme: state.siteTheme,
+          language: state.language,
         })
       }
     )

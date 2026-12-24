@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import type { FsEntry } from "shared";
 import { useFsBrowse } from "../../api/dies";
 import { Ic } from "../../icons";
+import { useI18n } from "../../i18n/useI18n";
 
 /**
  * FolderPicker — a server-side directory browser.
@@ -36,6 +37,7 @@ export function FolderPicker({
   const browse = useFsBrowse(currentPath, true);
   const [manualPath, setManualPath] = useState(initialPath ?? "");
   const [busy, setBusy] = useState(false);
+  const { t } = useI18n();
 
   // Keep the manual field in sync as the user navigates by clicking.
   useEffect(() => {
@@ -86,7 +88,7 @@ export function FolderPicker({
             className="btn"
             disabled={!browse.data?.parent}
             onClick={() => browse.data?.parent && setCurrentPath(browse.data.parent)}
-            title="Parent directory"
+            title={t("library:folderPicker.parentDir")}
           >
             ↑
           </button>
@@ -94,7 +96,7 @@ export function FolderPicker({
             className="btn"
             disabled={currentPath === null}
             onClick={() => setCurrentPath(null)}
-            title="Drives / roots"
+            title={t("library:folderPicker.drivesRoots")}
           >
             ⌂
           </button>
@@ -109,11 +111,11 @@ export function FolderPicker({
                 setCurrentPath(manualPath.trim() || null);
               }
             }}
-            placeholder="Type a path to jump to it…"
+            placeholder={t("library:folderPicker.typePath")}
             spellCheck={false}
           />
           <button className="btn" onClick={() => setCurrentPath(manualPath.trim() || null)}>
-            Go
+            {t("library:folderPicker.go")}
           </button>
         </div>
 
@@ -127,7 +129,7 @@ export function FolderPicker({
         >
           {browse.isLoading && (
             <div className="m" style={{ padding: 12, color: "var(--ink3)", fontSize: 11 }}>
-              loading…
+              {t("library:folderPicker.loading")}
             </div>
           )}
           {browse.isError && (
@@ -142,7 +144,7 @@ export function FolderPicker({
           )}
           {!browse.isLoading && !browse.isError && entries.length === 0 && (
             <div className="m" style={{ padding: 12, color: "var(--ink3)", fontSize: 11 }}>
-              no sub-folders
+              {t("library:folderPicker.noSubfolders")}
             </div>
           )}
           {entries.map((entry) => (
@@ -175,8 +177,8 @@ export function FolderPicker({
                 {entry.name}
               </span>
               {entry.isProject && (
-                <span className="chip" style={{ fontSize: 9.5 }} title="Existing project folder">
-                  project
+                <span className="chip" style={{ fontSize: 9.5 }} title={t("library:folderPicker.existingProject")}>
+                  {t("library:folderPicker.projectChip")}
                 </span>
               )}
             </div>
@@ -184,28 +186,28 @@ export function FolderPicker({
         </div>
 
         <div className="m" style={{ fontSize: 10.5, color: "var(--ink3)", wordBreak: "break-all" }}>
-          {browse.data?.path ?? "Select a drive or type a path"}
+          {browse.data?.path ?? t("library:folderPicker.selectDrive")}
         </div>
 
         {pickerMode === "create" && (
           <div className="m" style={{ fontSize: 10.5, color: selectedIsProject ? "var(--err, #e66)" : "var(--ink3)" }}>
             {selectedIsProject
-              ? "This folder is already a project — choosing it will fail. Pick an empty folder."
-              : "The project will be created inside this folder. Choose an empty folder."}
+              ? t("library:folderPicker.alreadyProject")
+              : t("library:folderPicker.createInside")}
           </div>
         )}
 
         <div className="dialog-actions">
           <button className="btn" onClick={onClose} disabled={busy}>
-            Cancel
+            {t("common:actions.cancel")}
           </button>
           <button
             className="btn accent"
             onClick={() => confirm(manualPath)}
             disabled={busy || !manualPath.trim()}
-            title="Create or open a project in this folder"
+            title={t("library:folderPicker.confirmTitle")}
           >
-            {busy ? "working…" : confirmLabel}
+            {busy ? t("common:actions.working") : confirmLabel}
           </button>
         </div>
       </div>

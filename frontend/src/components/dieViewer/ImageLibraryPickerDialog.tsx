@@ -8,6 +8,7 @@ import {
 } from "../../api/imageLibrary";
 import type { OverlayImageSource } from "../../api/overlayImages";
 import { Ic } from "../../icons";
+import { useI18n } from "../../i18n/useI18n";
 
 type Props = {
   dieId: string;
@@ -22,6 +23,7 @@ type Props = {
  * normal overlay import pipeline so the project stays ZIP-portable.
  */
 export function ImageLibraryPickerDialog({ dieId, onPicked, onClose, onError }: Props) {
+  const { t } = useI18n();
   const [scope, setScope] = useState<ImageLibraryScope>("project");
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -66,16 +68,16 @@ export function ImageLibraryPickerDialog({ dieId, onPicked, onClose, onError }: 
       } catch (err) {
         setBusyId(null);
         const message = (err as Error).message;
-        if (onError) onError("Could not add library image", message);
+        if (onError) onError(t("dialogs:picker.couldNotAdd"), message);
         else setError(message);
       }
     },
-    [busyId, dieId, onClose, onError, onPicked, scope]
+    [busyId, dieId, onClose, onError, onPicked, scope, t]
   );
 
   const header = useMemo(
-    () => (scope === "project" ? "Project image library" : "Global image library"),
-    [scope]
+    () => (scope === "project" ? t("dialogs:picker.projectLibrary") : t("dialogs:picker.globalLibrary")),
+    [scope, t]
   );
 
   return (
@@ -97,7 +99,7 @@ export function ImageLibraryPickerDialog({ dieId, onPicked, onClose, onError }: 
       <section
         role="dialog"
         aria-modal="true"
-        aria-label="Add overlay from Image Library"
+        aria-label={t("dialogs:picker.aria")}
         onClick={(event) => event.stopPropagation()}
         style={{
           width: "min(820px, 100%)",
@@ -115,7 +117,7 @@ export function ImageLibraryPickerDialog({ dieId, onPicked, onClose, onError }: 
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div className="m" style={{ fontSize: 10.5, letterSpacing: 0.7, color: "var(--ink3)" }}>
-              OVERLAY SOURCE
+              {t("dialogs:picker.overlaySource")}
             </div>
             <strong style={{ fontSize: 13 }}>{header}</strong>
           </div>
@@ -124,26 +126,26 @@ export function ImageLibraryPickerDialog({ dieId, onPicked, onClose, onError }: 
               className={"btn" + (scope === "project" ? " on" : "")}
               onClick={() => setScope("project")}
             >
-              Project
+              {t("dialogs:picker.project")}
             </button>
             <button
               className={"btn" + (scope === "global" ? " on" : "")}
               onClick={() => setScope("global")}
             >
-              Global
+              {t("dialogs:picker.global")}
             </button>
           </div>
           <label className="input m" style={{ width: 200 }}>
             <span style={{ color: "var(--ink3)", display: "inline-flex" }}>{Ic.search}</span>
             <input
-              placeholder="search…"
+              placeholder={t("dialogs:picker.searchPlaceholder")}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               autoFocus
             />
           </label>
           <button className="btn" onClick={onClose}>
-            Close
+            {t("dialogs:picker.close")}
           </button>
         </div>
 
@@ -155,12 +157,12 @@ export function ImageLibraryPickerDialog({ dieId, onPicked, onClose, onError }: 
           )}
           {loading && images.length === 0 && (
             <div className="m" style={{ fontSize: 11, color: "var(--ink3)", padding: "30px 0", textAlign: "center" }}>
-              loading…
+              {t("dialogs:picker.loading")}
             </div>
           )}
           {!loading && !error && images.length === 0 && (
             <div className="m" style={{ fontSize: 11, color: "var(--ink3)", padding: "30px 0", textAlign: "center" }}>
-              no images in this library yet
+              {t("dialogs:picker.empty")}
             </div>
           )}
           {images.length > 0 && (
@@ -177,7 +179,7 @@ export function ImageLibraryPickerDialog({ dieId, onPicked, onClose, onError }: 
                   type="button"
                   disabled={busyId !== null}
                   onClick={() => void pick(asset)}
-                  title={`Insert ${asset.name} as overlay`}
+                  title={t("dialogs:picker.insertTitle", { name: asset.name })}
                   style={{
                     textAlign: "left",
                     padding: 0,
@@ -218,7 +220,7 @@ export function ImageLibraryPickerDialog({ dieId, onPicked, onClose, onError }: 
                         whiteSpace: "nowrap"
                       }}
                     >
-                      {busyId === asset.id ? "Inserting…" : asset.name}
+                      {busyId === asset.id ? t("dialogs:picker.inserting") : asset.name}
                     </div>
                     <div className="m" style={{ fontSize: 9.5, color: "var(--ink3)" }}>
                       {asset.width} × {asset.height}

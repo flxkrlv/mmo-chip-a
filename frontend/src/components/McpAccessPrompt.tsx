@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { setMcpAccess, useInvalidateMcp, useMcpAccess } from "../api/mcp";
+import { useI18n } from "../i18n/useI18n";
 
 /**
  * App-wide prompt for MCP clients asking for a die nobody approved yet. The
@@ -32,6 +33,7 @@ export function McpAccessPrompt() {
 
 function PendingCard({ dieId, dieName, clientName }: { dieId: string; dieName: string; clientName: string | null }) {
   const invalidate = useInvalidateMcp(dieId);
+  const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const decide = async (state: "approved" | "denied") => {
@@ -49,7 +51,7 @@ function PendingCard({ dieId, dieName, clientName }: { dieId: string; dieName: s
   return (
     <div
       role="alertdialog"
-      aria-label="MCP access request"
+      aria-label={t("dialogs:mcp.aria")}
       style={{
         background: "var(--panel)",
         border: "1px solid var(--l2, var(--l1))",
@@ -61,11 +63,13 @@ function PendingCard({ dieId, dieName, clientName }: { dieId: string; dieName: s
       }}
     >
       <div className="u" style={{ fontSize: 10, marginBottom: 4 }}>
-        MCP access request
+        {t("dialogs:mcp.label")}
       </div>
       <div style={{ marginBottom: 8 }}>
-        <b>{clientName ?? "An MCP client"}</b> wants to use the die <b>{dieName}</b>. It could then read it, and
-        write whatever that die's MCP tab allows.
+        {t("dialogs:mcp.message", {
+          client: clientName ?? t("dialogs:mcp.clientFallback"),
+          die: dieName
+        })}
       </div>
       {err && (
         <div className="m" style={{ fontSize: 10.5, color: "var(--danger, #e36854)", marginBottom: 6 }}>
@@ -74,10 +78,10 @@ function PendingCard({ dieId, dieName, clientName }: { dieId: string; dieName: s
       )}
       <div className="row" style={{ gap: 6, justifyContent: "flex-end" }}>
         <button type="button" className="btn" disabled={busy} onClick={() => void decide("denied")}>
-          Deny
+          {t("dialogs:mcp.deny")}
         </button>
         <button type="button" className="btn accent" disabled={busy} onClick={() => void decide("approved")}>
-          Approve
+          {t("dialogs:mcp.approve")}
         </button>
       </div>
     </div>

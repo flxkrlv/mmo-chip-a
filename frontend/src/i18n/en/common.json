@@ -1,0 +1,28 @@
+{
+  "actions": {
+    "cancel": "Cancel",
+    "ok": "OK",
+    "close": "Close",
+    "delete": "Delete",
+    "rename": "Rename",
+    "save": "Save",
+    "apply": "Apply",
+    "clear": "Clear",
+    "add": "Add",
+    "retry": "retry",
+    "download": "Download",
+    "refresh": "Refresh",
+    "remove": "Remove",
+    "working": "working…",
+    "loading": "loading…",
+    "dismiss": "Dismiss",
+    "saving": "saving...",
+    "deleting": "deleting…",
+    "new": "New",
+    "reset": "Reset",
+    "inverse": "Inverse"
+  },
+  "language": {
+    "label": "Language"
+  }
+}

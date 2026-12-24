@@ -6,23 +6,32 @@ import { useAuth } from "../../state/auth";
 import { useSession } from "../../state/session";
 import { isDesktopApp, WindowControls } from "../../desktop/desktop";
 import { OnlineUsersPanel } from "./OnlineUsersPanel";
+import { LanguageSelect } from "../LanguageSelect";
+import { useI18n } from "../../i18n/useI18n";
+import type { TranslationKey } from "../../i18n";
 
 // `die` controls how the active die is carried into the tab's URL:
 //   "none"  — never (Library is the chooser)
 //   "param" — path param (/die/:dieId)
 //   "query" — ?die=<id> (other phases; harmless if unused yet)
 // `hotkey` mirrors NAV_HOTKEYS (handled in App.tsx) for the tab tooltip.
-const PHASE_TABS = [
-  { path: "/", label: "Library", end: true, die: "none" as const },
-  { path: "/die", label: "Die viewer", die: "param" as const, hotkey: "Shift+1" },
-  { path: "/merge", label: "Merge cells", die: "query" as const, hotkey: "Shift+2" },
-  { path: "/re", label: "RE cell", die: "query" as const, hotkey: "Shift+3" },
-  { path: "/code", label: "Code", die: "query" as const, hotkey: "Shift+4" },
-  { path: "/analog-netlist", label: "Netlist (Analog)", die: "query" as const, hotkey: "Shift+5" },
-  { path: "/spice-sim", label: "Spice Sim", die: "query" as const },
-  { path: "/ic-package", label: "Pin planner", die: "query" as const },
-  { path: "/images", label: "Images", die: "query" as const, hotkey: "Shift+6" },
-  { path: "/workspace", label: "Workspace", die: "query" as const, hotkey: "Shift+7" }
+const PHASE_TABS: Array<{
+  path: string;
+  labelKey: TranslationKey;
+  end?: boolean;
+  die: "none" | "param" | "query";
+  hotkey?: string;
+}> = [
+  { path: "/", labelKey: "shell:tabs.library", end: true, die: "none" },
+  { path: "/die", labelKey: "shell:tabs.dieViewer", die: "param", hotkey: "Shift+1" },
+  { path: "/merge", labelKey: "shell:tabs.mergeCells", die: "query", hotkey: "Shift+2" },
+  { path: "/re", labelKey: "shell:tabs.reCell", die: "query", hotkey: "Shift+3" },
+  { path: "/code", labelKey: "shell:tabs.code", die: "query", hotkey: "Shift+4" },
+  { path: "/analog-netlist", labelKey: "shell:tabs.netlistAnalog", die: "query", hotkey: "Shift+5" },
+  { path: "/spice-sim", labelKey: "shell:tabs.spiceSim", die: "query" },
+  { path: "/ic-package", labelKey: "shell:tabs.pinPlanner", die: "query" },
+  { path: "/images", labelKey: "shell:tabs.images", die: "query", hotkey: "Shift+6" },
+  { path: "/workspace", labelKey: "shell:tabs.workspace", die: "query", hotkey: "Shift+7" }
 ];
 
 function tabTarget(
@@ -49,6 +58,7 @@ export function TopBar({ breadcrumb, meta, savedAgo, onUndo, onRedo, canUndo, ca
   const dieId = useSession((s) => s.dieId);
   const { username, clearAuth } = useAuth();
   const navigate = useNavigate();
+  const { t } = useI18n();
   const [showUserMenu, setShowUserMenu] = useState(false);
 
   const handleLogout = useCallback(() => {
@@ -84,17 +94,20 @@ export function TopBar({ breadcrumb, meta, savedAgo, onUndo, onRedo, canUndo, ca
       </div>
       <Divider />
       <nav className="row" style={{ gap: 0 }}>
-        {PHASE_TABS.map((t) => (
-          <NavLink
-            key={t.path}
-            to={tabTarget(t, dieId)}
-            end={t.end}
-            title={"hotkey" in t ? withShortcut(t.label, t.hotkey) : undefined}
-            className={({ isActive }) => "tab" + (isActive ? " on" : "")}
-          >
-            {t.label}
-          </NavLink>
-        ))}
+        {PHASE_TABS.map((tab) => {
+          const label = t(tab.labelKey);
+          return (
+            <NavLink
+              key={tab.path}
+              to={tabTarget(tab, dieId)}
+              end={tab.end}
+              title={tab.hotkey ? withShortcut(label, tab.hotkey) : undefined}
+              className={({ isActive }) => "tab" + (isActive ? " on" : "")}
+            >
+              {label}
+            </NavLink>
+          );
+        })}
       </nav>
       {(breadcrumb || meta) && (
         <>
@@ -121,7 +134,7 @@ export function TopBar({ breadcrumb, meta, savedAgo, onUndo, onRedo, canUndo, ca
         <>
           <button
             className="btn ghost"
-            title="Undo (Ctrl+Z)"
+            title={t("shell:tooltips.undo")}
             onClick={onUndo}
             disabled={!onUndo || canUndo === false}
           >
@@ -129,7 +142,7 @@ export function TopBar({ breadcrumb, meta, savedAgo, onUndo, onRedo, canUndo, ca
           </button>
           <button
             className="btn ghost"
-            title="Redo (Ctrl+Shift+Z)"
+            title={t("shell:tooltips.redo")}
             onClick={onRedo}
             disabled={!onRedo || canRedo === false}
           >
@@ -146,9 +159,10 @@ export function TopBar({ breadcrumb, meta, savedAgo, onUndo, onRedo, canUndo, ca
         </>
       )}
 
+      <LanguageSelect compact />
       <button
         className="btn ghost"
-        title="Project settings (Ctrl+,)"
+        title={t("shell:tooltips.projectSettings")}
         onClick={() => window.dispatchEvent(new CustomEvent("toggle-settings"))}
         style={{ fontSize: 12, color: "var(--ink3)" }}
       >
@@ -156,7 +170,7 @@ export function TopBar({ breadcrumb, meta, savedAgo, onUndo, onRedo, canUndo, ca
       </button>
       <button
         className="btn ghost"
-        title="Keyboard shortcuts (Ctrl+/)"
+        title={t("shell:tooltips.keyboardShortcuts")}
         onClick={() => window.dispatchEvent(new CustomEvent("toggle-shortcuts"))}
         style={{ fontSize: 12, fontWeight: 600, color: "var(--ink3)" }}
       >
@@ -173,7 +187,7 @@ export function TopBar({ breadcrumb, meta, savedAgo, onUndo, onRedo, canUndo, ca
             className="btn ghost"
             onClick={() => setShowUserMenu((v) => !v)}
             style={{ fontSize: 11, fontWeight: 500, gap: 4, display: "flex", alignItems: "center" }}
-            title={`Signed in as ${username}`}
+            title={t("shell:tooltips.signedInAs", { username })}
           >
             <span style={{
               display: "inline-flex",
@@ -213,18 +227,18 @@ export function TopBar({ breadcrumb, meta, savedAgo, onUndo, onRedo, canUndo, ca
                   overflow: "hidden"
                 }}
               >
-                <div
-                  onClick={handleLogout}
-                  style={{
-                    padding: "6px 12px",
-                    fontSize: 11.5,
-                    cursor: "pointer",
-                    color: "var(--bad)"
-                  }}
-                  className="hover-bg"
-                >
-                  Sign out
-                </div>
+                  <div
+                    onClick={handleLogout}
+                    style={{
+                      padding: "6px 12px",
+                      fontSize: 11.5,
+                      cursor: "pointer",
+                      color: "var(--bad)"
+                    }}
+                    className="hover-bg"
+                  >
+                    {t("shell:signOut")}
+                  </div>
               </div>
             </>
           )}
