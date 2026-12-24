@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { BrandMark, Ic } from "../../icons";
 import { withShortcut } from "../../lib/hotkeys";
 import { useAuth } from "../../state/auth";
@@ -20,6 +20,8 @@ const PHASE_TABS: Array<{
   end?: boolean;
   die: "none" | "param" | "query";
   hotkey?: string;
+  /** Extra pathnames that keep this top-level tab active. */
+  match?: string[];
 }> = [
   { path: "/", labelKey: "shell:tabs.library", end: true, die: "none" },
   { path: "/die", labelKey: "shell:tabs.dieViewer", die: "param", hotkey: "Shift+1" },
@@ -29,8 +31,7 @@ const PHASE_TABS: Array<{
   { path: "/analog-netlist", labelKey: "shell:tabs.netlistAnalog", die: "query", hotkey: "Shift+5" },
   { path: "/spice-sim", labelKey: "shell:tabs.spiceSim", die: "query" },
   { path: "/ic-package", labelKey: "shell:tabs.pinPlanner", die: "query" },
-  { path: "/images", labelKey: "shell:tabs.images", die: "query", hotkey: "Shift+6" },
-  { path: "/workspace", labelKey: "shell:tabs.workspace", die: "query", hotkey: "Shift+7" }
+  { path: "/images", labelKey: "shell:tabs.images", die: "query", hotkey: "Shift+6", match: ["/images", "/workspace"] }
 ];
 
 function tabTarget(
@@ -57,6 +58,7 @@ export function TopBar({ breadcrumb, meta, savedAgo, onUndo, onRedo, canUndo, ca
   const dieId = useSession((s) => s.dieId);
   const { username, clearAuth } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const { t } = useI18n();
   const [showUserMenu, setShowUserMenu] = useState(false);
 
@@ -95,13 +97,15 @@ export function TopBar({ breadcrumb, meta, savedAgo, onUndo, onRedo, canUndo, ca
       <nav className="row" style={{ gap: 0 }}>
         {PHASE_TABS.map((tab) => {
           const label = t(tab.labelKey);
+          const matched = tab.match?.includes(location.pathname) ?? false;
+          const target = matched ? `${location.pathname}${location.search}` : tabTarget(tab, dieId);
           return (
             <NavLink
               key={tab.path}
-              to={tabTarget(tab, dieId)}
+              to={target}
               end={tab.end}
               title={tab.hotkey ? withShortcut(label, tab.hotkey) : undefined}
-              className={({ isActive }) => "tab" + (isActive ? " on" : "")}
+              className={({ isActive }) => "tab" + (isActive || matched ? " on" : "")}
             >
               {label}
             </NavLink>

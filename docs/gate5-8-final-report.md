@@ -74,6 +74,9 @@ docs-only commit on the same branch. Untracked audit/session noise
   draggable pivot, Shift axis lock, Ctrl/Meta 15° rotation snap); primary drag edits the layer,
   canvas pan is middle-mouse or Space+left; one undo entry per drag; helper tests and EN/RU
   hints updated.
+- Post-Gate-8 navigation grouping: one `Images` TopBar tab matches both `/images` and
+  `/workspace`; shared `ImagesWorkspaceTabs` subnav switches between them while preserving
+  `?die=`. Both route paths, `Shift+6`/`Shift+7`, and existing deep links remain valid.
 - Server-side non-destructive renderer for registered PNG copy and Photo Stitch job manager
   (premultiplied bilinear sampling, row/column/manual placement, overlap/feather/max edge/
   background, progress phases, cancellation, bounded working-set fallback, `fullResolution`
@@ -131,7 +134,7 @@ Final verification run at the end of Gate 8, re-run after the post-Gate-8 GUI fo
 | Check | Command | Result |
 |---|---|---|
 | TypeScript (frontend) | `npx tsc --noEmit -p frontend/tsconfig.json` | clean |
-| Frontend tests | `npm test -w frontend` | **98 files / 773 tests pass** |
+| Frontend tests | `npm test -w frontend` | **99 files / 774 tests pass** |
 | Backend tests | `$env:JWT_SECRET=''; npm test -w backend` | **345 tests: 338 pass, 7 pre-existing skips, 0 fail** |
 | Backend build | `npm run build -w backend` | clean |
 | Frontend build | `npm run build -w frontend` | clean; only pre-existing >500 kB chunk-size warnings |
@@ -142,7 +145,8 @@ Coverage includes:
 
 - Frontend: all existing route/component suites plus Gate 5 export/import, Gate 6 image
   library API, Gate 7 workspace math/history/preview/API (35 tests) + post-Gate-8 transform
-  gizmo helper (9 tests), Gate 8 i18n (9 tests) and language persistence (1 test).
+  gizmo helper (9 tests) + grouped Images/Workspace nav (1 test), Gate 8 i18n (9 tests) and
+  language persistence (1 test).
 - Backend: existing app/API/WS/project/import/tiles/ML/ERC/netlist/GDSII/MCP/CLI tests plus
   Gate 5 settings (7 tests), Gate 6 image library (8 tests) + extended projectIO ZIP
   round-trip/validation/legacy tests, Gate 7 registration (3) and stitch (5) tests.
@@ -230,7 +234,7 @@ Manual GUI acceptance path:
    not in TopBar or Login.
 2. Open a project → `Images` (`Shift+6`): upload images into Project scope, test filter/
    sort/collection, detail modal, delete protection (409 when referenced).
-3. `Workspace` (`Shift+7`) with project: Registration mode — choose reference/moving, drag the
+3. `Workspace` (`Shift+7`, or the `Workspace` sub-tab of the single `Images` top tab) with project: Registration mode — choose reference/moving, drag the
    moving layer body, scale from handles, rotate with the round handle (Ctrl 15°), drag the yellow
    pivot, Shift axis lock, middle-mouse/Space+left pan, wheel zoom; edit transform/nudge/undo/redo,
    add control points and Fit, Auto-register, switch comparison modes, Save session, Save
@@ -283,7 +287,7 @@ the existing narrow right-panel behavior at 1440 px.
 
 ## 12. Manual acceptance checklist (copy/paste)
 
-- [ ] Builds: backend + frontend clean; frontend tests 98/773; backend 345 (338 pass/7 skip/0 fail); `tsc --noEmit` clean.
+- [ ] Builds: backend + frontend clean; frontend tests 99/774; backend 345 (338 pass/7 skip/0 fail); `tsc --noEmit` clean.
 - [ ] Gate 5: Settings modal 6 tabs; ETag 304, 409 conflict, WS sync between two tabs; export preview/apply/reset; secret never exported.
 - [ ] Gate 6: `/images` project/global scope upload, dedup, collection create/delete, search/filter/sort, detail modal, 409 delete protection, ZIP round-trip, overlay picker from library, ThumbCard composite + presence badge.
 - [ ] Gate 7: Registration numeric/nudge/undo/redo/control points/Fit/Auto-register low-confidence; canvas gizmo drag/scale handles/rotate handle/pivot, Shift axis lock, Ctrl 15° snap, middle-mouse/Space+left pan, one undo per drag; save/reload session; rendered copy archived untouched originals; Stitch row/col/manual progress/cancel/result; ZIP preserves sessions.

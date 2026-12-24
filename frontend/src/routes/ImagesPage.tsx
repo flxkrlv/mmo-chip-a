@@ -25,6 +25,7 @@ import {
 } from "../api/imageLibrary";
 import { useDies } from "../api/dies";
 import { AppShell } from "../components/shell/AppShell";
+import { ImagesWorkspaceTabs } from "../components/ImagesWorkspaceTabs";
 import { StatusBar } from "../components/shell/StatusBar";
 import { Ic } from "../icons";
 import { usePageStatus } from "../lib/useUserStatus";
@@ -242,6 +243,7 @@ export function ImagesPage() {
 
   return (
     <AppShell breadcrumb={t("images:breadcrumb")} meta={effectiveScope === "project" ? dieName ?? dieId ?? undefined : t("images:scope.global")}>
+      <ImagesWorkspaceTabs active="library" dieId={dieId} />
       <div
         onDragOver={(event) => {
           event.preventDefault();

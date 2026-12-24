@@ -11,7 +11,8 @@ i18n (Gate 8, next commit).
 ## 1. What ships
 
 - **Route `/workspace`** (lazy-loaded, AuthGate, project required via `?die=` or active session
-  `dieId`); tab "Workspace" in `TopBar`, hotkey `Shift+7`, `NAV_HOTKEYS["7"] = 9`. Without a
+  `dieId`); grouped under the single TopBar "Images" tab via the shared Images/Workspace subnav,
+  hotkey `Shift+7`, `NAV_HOTKEYS["7"] = 9`. Without a
   project the page shows a gate pointing to the Library.
 - **Unified mode page**: Registration and Stitch (Paint intentionally not built).
   - Registration: source picker from project/global library, reference/moving roles, numeric
@@ -243,5 +244,8 @@ pushed, merged or counted as Gate 9.
   ~260 ms) plus unit tests for determinism/low-confidence/mismatch and QOI/PNG decode; not yet
   validated against real microscope photo pairs.
 - Verification after wiring: `npx tsc --noEmit -p frontend/tsconfig.json` clean, frontend tests
-  98 files / 773 tests pass, `npm run build -w frontend` clean (pre-existing chunk-size warnings
+  99 files / 774 tests pass, `npm run build -w frontend` clean (pre-existing chunk-size warnings
   only).
+- Navigation grouping: `TopBar` now has one `Images` tab matching both `/images` and `/workspace`;
+  `ImagesWorkspaceTabs` renders the in-page `Images` / `Workspace` switch on both routes while
+  preserving `?die=`. Both routes, `Shift+6`/`Shift+7` and existing links stay unchanged.

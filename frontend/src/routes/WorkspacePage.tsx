@@ -30,6 +30,7 @@ import {
 import { useDies } from "../api/dies";
 import { useDialog } from "../components/Dialog";
 import { NumberField } from "../components/NumberField";
+import { ImagesWorkspaceTabs } from "../components/ImagesWorkspaceTabs";
 import { AppShell } from "../components/shell/AppShell";
 import { StatusBar } from "../components/shell/StatusBar";
 import { useToast } from "../components/Toast";
@@ -1451,6 +1452,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
       canUndo={canUndo}
       canRedo={canRedo}
     >
+      <ImagesWorkspaceTabs active="workspace" dieId={dieId} />
       <div style={{ display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: 0 }}>
         {/* Toolbar */}
         <div
