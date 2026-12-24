@@ -69,6 +69,11 @@ docs-only commit on the same branch. Untracked audit/session noise
   control points (add/remove/edit/fit with RMS), deterministic NCC auto-registration with
   score/low-confidence result, comparison modes Overlay/Side-by-side/Difference, opacity;
   undo/redo history and saved sessions (`image-workspace/sessions.json`, ZIP-persisted).
+- Post-Gate-8 GUI follow-up: Inkscape-style canvas transform gizmo on the selected moving layer
+  (selector frame, 8 uniform scale handles with opposite-anchor scaling, rotation handle,
+  draggable pivot, Shift axis lock, Ctrl/Meta 15° rotation snap); primary drag edits the layer,
+  canvas pan is middle-mouse or Space+left; one undo entry per drag; helper tests and EN/RU
+  hints updated.
 - Server-side non-destructive renderer for registered PNG copy and Photo Stitch job manager
   (premultiplied bilinear sampling, row/column/manual placement, overlap/feather/max edge/
   background, progress phases, cancellation, bounded working-set fallback, `fullResolution`
@@ -120,12 +125,13 @@ docs-only commit on the same branch. Untracked audit/session noise
 
 ## 5. Verification and regression results
 
-Final verification run at the end of Gate 8 (after all code edits; no code changed afterward):
+Final verification run at the end of Gate 8, re-run after the post-Gate-8 GUI follow-up
+(transform gizmo + Settings-only language selector; backend unchanged):
 
 | Check | Command | Result |
 |---|---|---|
 | TypeScript (frontend) | `npx tsc --noEmit -p frontend/tsconfig.json` | clean |
-| Frontend tests | `npm test -w frontend` | **97 files / 765 tests pass** |
+| Frontend tests | `npm test -w frontend` | **98 files / 773 tests pass** |
 | Backend tests | `$env:JWT_SECRET=''; npm test -w backend` | **345 tests: 338 pass, 7 pre-existing skips, 0 fail** |
 | Backend build | `npm run build -w backend` | clean |
 | Frontend build | `npm run build -w frontend` | clean; only pre-existing >500 kB chunk-size warnings |
@@ -135,8 +141,8 @@ Existing suites remain green and unweakened (only pre-existing type errors in
 Coverage includes:
 
 - Frontend: all existing route/component suites plus Gate 5 export/import, Gate 6 image
-  library API, Gate 7 workspace math/history/preview/API (35 tests), Gate 8 i18n (9 tests) and
-  language persistence (1 test).
+  library API, Gate 7 workspace math/history/preview/API (35 tests) + post-Gate-8 transform
+  gizmo helper (9 tests), Gate 8 i18n (9 tests) and language persistence (1 test).
 - Backend: existing app/API/WS/project/import/tiles/ML/ERC/netlist/GDSII/MCP/CLI tests plus
   Gate 5 settings (7 tests), Gate 6 image library (8 tests) + extended projectIO ZIP
   round-trip/validation/legacy tests, Gate 7 registration (3) and stitch (5) tests.
@@ -173,9 +179,10 @@ Coverage includes:
 - Registration auto-alignment searches rotation ±10° and scale 0.98–1.02; larger differences
   require manual control points or numeric editing. Low-texture inputs are flagged
   `lowConfidence`, not auto-applied.
-- Stitch manual layout is numeric/transform based (no drag-handle canvas editing); sources
-  over 4096 use the scaled fallback unless `fullResolution` is enabled; result JPEG q90 is
-  lossy by design while registered copy is PNG.
+- Stitch manual layout is numeric/transform based (no drag-handle canvas editing); Registration
+  has the canvas gizmo for the moving layer, using uniform scale because the shared transform
+  schema stores one `scale` value. Sources over 4096 use the scaled fallback unless
+  `fullResolution` is enabled; result JPEG q90 is lossy by design while registered copy is PNG.
 - i18n: `ShortcutsPanel` reference tables, `SheetRConfigPanel` and `CapDensityConfigPanel`
   remain English technical subpanels; raw server job/error payload strings are passed through.
   Only EN/RU dictionaries ship complete; other languages register with English fallback.
@@ -223,10 +230,12 @@ Manual GUI acceptance path:
    not in TopBar or Login.
 2. Open a project → `Images` (`Shift+6`): upload images into Project scope, test filter/
    sort/collection, detail modal, delete protection (409 when referenced).
-3. `Workspace` (`Shift+7`) with project: Registration mode — choose reference/moving, edit
-   transform/nudge/undo/redo, add control points and Fit, Auto-register, switch comparison
-   modes, Save session, Save registered copy; Photo Stitch mode — row/col/manual, overlap/
-   feather/max edge, Run stitch/Cancel, check result appears in project library.
+3. `Workspace` (`Shift+7`) with project: Registration mode — choose reference/moving, drag the
+   moving layer body, scale from handles, rotate with the round handle (Ctrl 15°), drag the yellow
+   pivot, Shift axis lock, middle-mouse/Space+left pan, wheel zoom; edit transform/nudge/undo/redo,
+   add control points and Fit, Auto-register, switch comparison modes, Save session, Save
+   registered copy; Photo Stitch mode — row/col/manual, overlap/feather/max edge, Run
+   stitch/Cancel, check result appears in project library.
 4. Export project ZIP and re-import into a fresh project: confirm settings + image library +
    workspace sessions survive and legacy ZIP still imports.
 5. Open Die Viewer (`Shift+1`/die card): settings modal tabs, overlay picker from library,
@@ -274,10 +283,10 @@ the existing narrow right-panel behavior at 1440 px.
 
 ## 12. Manual acceptance checklist (copy/paste)
 
-- [ ] Builds: backend + frontend clean; frontend tests 97/765; backend 345 (338 pass/7 skip/0 fail); `tsc --noEmit` clean.
+- [ ] Builds: backend + frontend clean; frontend tests 98/773; backend 345 (338 pass/7 skip/0 fail); `tsc --noEmit` clean.
 - [ ] Gate 5: Settings modal 6 tabs; ETag 304, 409 conflict, WS sync between two tabs; export preview/apply/reset; secret never exported.
 - [ ] Gate 6: `/images` project/global scope upload, dedup, collection create/delete, search/filter/sort, detail modal, 409 delete protection, ZIP round-trip, overlay picker from library, ThumbCard composite + presence badge.
-- [ ] Gate 7: Registration numeric/nudge/undo/redo/control points/Fit/Auto-register low-confidence; save/reload session; rendered copy archived untouched originals; Stitch row/col/manual progress/cancel/result; ZIP preserves sessions.
+- [ ] Gate 7: Registration numeric/nudge/undo/redo/control points/Fit/Auto-register low-confidence; canvas gizmo drag/scale handles/rotate handle/pivot, Shift axis lock, Ctrl 15° snap, middle-mouse/Space+left pan, one undo per drag; save/reload session; rendered copy archived untouched originals; Stitch row/col/manual progress/cancel/result; ZIP preserves sessions.
 - [ ] Gate 8: Language select in Settings → Appearance only switches live EN↔RU, persists reload, invalid fallback, settings export/import carries `language`, all four EN/RU × Light/Dark views reviewed.
 - [ ] Regression: legacy project/ZIP import, Die Viewer, Cell RE, AnalogLib, Merge Cells, Multi-layer Preview, Grid/Snap, Circle/Text, Undo/Redo, WS/Presence, ERC, N2N, Extraction, GDSII, NetlistDraw, API/CLI/MCP, Light/Dark remain green.
 - [ ] Confirm Gate 9 (admin/RBAC/roles) is out of scope and unchanged.

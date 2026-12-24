@@ -58,10 +58,22 @@ import {
   setManualStitchItem,
   stitchPreviewLayout,
   transformFromAutoResult,
+  viewportToNative,
   zoomWorkspaceViewportAt,
   type DrawablePreviewImage,
   type WorkspaceViewport
 } from "../lib/workspacePreview";
+import {
+  computeTransformGizmoGeometry,
+  cursorForGizmoHit,
+  drawTransformGizmo,
+  hitTestTransformGizmo,
+  moveTransformByScreenDelta,
+  pivotTransformToLocal,
+  rotateTransformByPointer,
+  scaleTransformToPointer,
+  type GizmoScaleHandle
+} from "../lib/workspaceTransformGizmo";
 import {
   WORKSPACE_DEFAULT_BACKGROUND,
   WORKSPACE_MAX_OUTPUT_EDGE,
@@ -76,6 +88,7 @@ import {
   type WorkspaceAutoResult,
   type WorkspaceControlPoint,
   type WorkspaceMode,
+  type WorkspacePoint,
   type WorkspaceSession,
   type WorkspaceSource,
   type WorkspaceStitchConfig,
@@ -85,6 +98,41 @@ import {
 const MAX_CONTROL_POINTS = 512;
 const LIBRARY_PAGE_LIMIT = 200;
 const PREVIEW_FALLBACK_DIM = 512;
+const GIZMO_ACCENT = "#4da3ff";
+const GIZMO_PIVOT = "#ffc857";
+
+type CanvasDrag =
+  | { kind: "pan"; pointerId: number; lastX: number; lastY: number }
+  | {
+      kind: "move";
+      pointerId: number;
+      start: WorkspaceTransform;
+      startX: number;
+      startY: number;
+      viewport: WorkspaceViewport;
+    }
+  | {
+      kind: "scale";
+      pointerId: number;
+      start: WorkspaceTransform;
+      handle: GizmoScaleHandle;
+      width: number;
+      height: number;
+      viewport: WorkspaceViewport;
+    }
+  | {
+      kind: "rotate";
+      pointerId: number;
+      start: WorkspaceTransform;
+      startPointer: WorkspacePoint;
+      viewport: WorkspaceViewport;
+    }
+  | {
+      kind: "pivot";
+      pointerId: number;
+      start: WorkspaceTransform;
+      viewport: WorkspaceViewport;
+    };
 
 function SectionTitle({ children }: { children: ReactNode }) {
   return (
@@ -291,9 +339,16 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<{ pointerId: number; lastX: number; lastY: number } | null>(null);
+  const dragRef = useRef<CanvasDrag | null>(null);
+  const transformRef = useRef(transform);
   const sourceSeqRef = useRef(0);
   const cpSeqRef = useRef(0);
+  const [spaceHeld, setSpaceHeld] = useState(false);
+  const [canvasCursor, setCanvasCursor] = useState("default");
+
+  useEffect(() => {
+    transformRef.current = transform;
+  }, [transform]);
 
   const referenceSource = useMemo(
     () => sources.find((source) => source.id === referenceId) ?? null,
@@ -308,6 +363,22 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     () => stitchPreviewLayout(sources, stitch),
     [sources, stitch]
   );
+
+  const gizmoDims = useMemo(() => {
+    if (!moveSource) return null;
+    const drawable = images.get(moveSource.id);
+    return drawable ? { width: drawable.width, height: drawable.height } : null;
+  }, [images, moveSource]);
+
+  const gizmoGeometry = useMemo(() => {
+    if (mode !== "registration" || previewMode === "sxs" || !gizmoDims) return null;
+    return computeTransformGizmoGeometry(
+      gizmoDims.width,
+      gizmoDims.height,
+      transform,
+      viewport
+    );
+  }, [gizmoDims, mode, previewMode, transform, viewport]);
 
   const fitContent = useMemo(() => {
     if (mode === "registration") {
@@ -445,6 +516,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
       const normalized = normalizeTransform(next);
       if (transformsEqual(transform, normalized)) return;
       setHistory((current) => pushWorkspaceHistory(current, transform, normalized));
+      transformRef.current = normalized;
       setTransform(normalized);
       if (markManual) setMethod("manual");
     },
@@ -458,6 +530,14 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     [applyTransformEdit, transform]
   );
 
+  // Live pointer edits update the preview without pushing history; the drag
+  // gesture commits one history entry on pointerup.
+  const applyLiveTransform = useCallback((next: WorkspaceTransform) => {
+    const normalized = normalizeTransform(next);
+    transformRef.current = normalized;
+    setTransform(normalized);
+  }, []);
+
   const canUndo = history.past.length > 0;
   const canRedo = history.future.length > 0;
 
@@ -465,6 +545,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     const result = undoWorkspaceHistory(history, transform);
     if (!result) return;
     setHistory(result.history);
+    transformRef.current = result.transform;
     setTransform(result.transform);
     setMethod("manual");
   }, [history, transform]);
@@ -473,6 +554,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     const result = redoWorkspaceHistory(history, transform);
     if (!result) return;
     setHistory(result.history);
+    transformRef.current = result.transform;
     setTransform(result.transform);
     setMethod("manual");
   }, [history, transform]);
@@ -975,6 +1057,13 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
         moving: moveSource ? images.get(moveSource.id) ?? null : null,
         transform
       });
+      if (gizmoGeometry && previewMode !== "sxs") {
+        drawTransformGizmo(ctx, gizmoGeometry, {
+          dpr,
+          accent: GIZMO_ACCENT,
+          pivotColor: GIZMO_PIVOT
+        });
+      }
       return;
     }
     if (previewLayout.ok) {
@@ -1004,7 +1093,8 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     images,
     canvasSize,
     previewLayout,
-    stitch.background
+    stitch.background,
+    gizmoGeometry
   ]);
 
   // ---- Wheel zoom (non-passive) ----
@@ -1027,6 +1117,13 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (shouldIgnoreShortcut(event)) return;
+      if (event.code === "Space") {
+        const target = event.target as HTMLElement | null;
+        if (target?.closest?.("button, a, [role='button']")) return;
+        event.preventDefault();
+        if (!event.repeat) setSpaceHeld(true);
+        return;
+      }
       const mod = event.metaKey || event.ctrlKey;
       if (mod && !event.altKey) {
         const key = eventKey(event);
@@ -1065,9 +1162,24 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
           break;
       }
     };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.code === "Space") setSpaceHeld(false);
+    };
+    const onBlur = () => setSpaceHeld(false);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+    };
   }, [mode, nudge, redo, undo]);
+
+  // Reset the hover cursor when the preview mode changes.
+  useEffect(() => {
+    setCanvasCursor(mode === "registration" && previewMode !== "sxs" ? "default" : "grab");
+  }, [mode, previewMode]);
 
   // ---- Stitch polling ----
   const activeJobId = stitchJob && (stitchJob.status === "queued" || stitchJob.status === "running")
@@ -1134,41 +1246,173 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeJobId, activeJobStatus, dieId]);
 
-  // ---- Pointer pan handlers ----
+  // ---- Canvas pointer tools: layer gizmo + non-primary pan ----
   const onPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLCanvasElement>) => {
+      const canvas = event.currentTarget;
+      const rect = canvas.getBoundingClientRect();
+      const cssPoint = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+      const panIntent = event.button === 1 || (event.button === 0 && spaceHeld);
+      if (panIntent) {
+        event.preventDefault();
+        canvas.focus({ preventScroll: true });
+        canvas.setPointerCapture(event.pointerId);
+        dragRef.current = {
+          kind: "pan",
+          pointerId: event.pointerId,
+          lastX: event.clientX,
+          lastY: event.clientY
+        };
+        setCanvasCursor("grabbing");
+        return;
+      }
       if (event.button !== 0) return;
-      if (mode === "registration" && previewMode === "sxs") return;
-      event.currentTarget.setPointerCapture(event.pointerId);
-      dragRef.current = {
-        pointerId: event.pointerId,
-        lastX: event.clientX,
-        lastY: event.clientY
-      };
+      canvas.focus({ preventScroll: true });
+      if (mode !== "registration" || previewMode === "sxs" || !gizmoDims) return;
+      const start = transformRef.current;
+      const geometry = computeTransformGizmoGeometry(
+        gizmoDims.width,
+        gizmoDims.height,
+        start,
+        viewport
+      );
+      const hit = hitTestTransformGizmo(cssPoint, geometry);
+      if (!hit) return;
+      event.preventDefault();
+      canvas.setPointerCapture(event.pointerId);
+      if (hit.kind === "body") {
+        dragRef.current = {
+          kind: "move",
+          pointerId: event.pointerId,
+          start,
+          startX: event.clientX,
+          startY: event.clientY,
+          viewport
+        };
+        setCanvasCursor("move");
+      } else if (hit.kind === "handle") {
+        dragRef.current = {
+          kind: "scale",
+          pointerId: event.pointerId,
+          start,
+          handle: hit.handle,
+          width: gizmoDims.width,
+          height: gizmoDims.height,
+          viewport
+        };
+      } else if (hit.kind === "rotate") {
+        dragRef.current = {
+          kind: "rotate",
+          pointerId: event.pointerId,
+          start,
+          startPointer: viewportToNative(cssPoint, viewport),
+          viewport
+        };
+        setCanvasCursor("grabbing");
+      } else {
+        dragRef.current = {
+          kind: "pivot",
+          pointerId: event.pointerId,
+          start,
+          viewport
+        };
+        setCanvasCursor("crosshair");
+      }
     },
-    [mode, previewMode]
+    [gizmoDims, mode, previewMode, spaceHeld, viewport]
   );
 
-  const onPointerMove = useCallback((event: ReactPointerEvent<HTMLCanvasElement>) => {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    const dx = event.clientX - drag.lastX;
-    const dy = event.clientY - drag.lastY;
-    drag.lastX = event.clientX;
-    drag.lastY = event.clientY;
-    setViewport((current) => panWorkspaceViewport(current, dx, dy));
-  }, []);
+  const onPointerMove = useCallback(
+    (event: ReactPointerEvent<HTMLCanvasElement>) => {
+      const drag = dragRef.current;
+      if (!drag || drag.pointerId !== event.pointerId) {
+        if (mode === "registration" && previewMode !== "sxs" && gizmoDims) {
+          const rect = event.currentTarget.getBoundingClientRect();
+          const point = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+          const geometry = computeTransformGizmoGeometry(
+            gizmoDims.width,
+            gizmoDims.height,
+            transformRef.current,
+            viewport
+          );
+          const hit = hitTestTransformGizmo(point, geometry);
+          const current = transformRef.current;
+          const nextCursor = cursorForGizmoHit(
+            hit,
+            current.rotationDeg,
+            current.flipX,
+            current.flipY
+          );
+          setCanvasCursor((cursor) => (cursor === nextCursor ? cursor : nextCursor));
+        }
+        return;
+      }
+      if (drag.kind === "pan") {
+        const dx = event.clientX - drag.lastX;
+        const dy = event.clientY - drag.lastY;
+        drag.lastX = event.clientX;
+        drag.lastY = event.clientY;
+        setViewport((current) => panWorkspaceViewport(current, dx, dy));
+        return;
+      }
+      const rect = event.currentTarget.getBoundingClientRect();
+      const cssPoint = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+      const pointerNative = viewportToNative(cssPoint, drag.viewport);
+      if (drag.kind === "move") {
+        applyLiveTransform(
+          moveTransformByScreenDelta(
+            drag.start,
+            event.clientX - drag.startX,
+            event.clientY - drag.startY,
+            drag.viewport,
+            event.shiftKey
+          )
+        );
+      } else if (drag.kind === "scale") {
+        applyLiveTransform(
+          scaleTransformToPointer(
+            drag.start,
+            drag.handle,
+            drag.width,
+            drag.height,
+            pointerNative
+          )
+        );
+      } else if (drag.kind === "rotate") {
+        const snapDeg = event.ctrlKey || event.metaKey ? 15 : 0;
+        applyLiveTransform(
+          rotateTransformByPointer(drag.start, drag.startPointer, pointerNative, snapDeg)
+        );
+      } else {
+        applyLiveTransform(pivotTransformToLocal(drag.start, pointerNative));
+      }
+    },
+    [applyLiveTransform, gizmoDims, mode, previewMode, viewport]
+  );
 
-  const onPointerUp = useCallback((event: ReactPointerEvent<HTMLCanvasElement>) => {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    dragRef.current = null;
-    try {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    } catch {
-      // Pointer capture may already be gone after cancel/blur.
-    }
-  }, []);
+  const onPointerUp = useCallback(
+    (event: ReactPointerEvent<HTMLCanvasElement>) => {
+      const drag = dragRef.current;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      dragRef.current = null;
+      try {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      } catch {
+        // Pointer capture may already be gone after cancel/blur.
+      }
+      if (drag.kind !== "pan") {
+        const end = transformRef.current;
+        if (!transformsEqual(drag.start, end)) {
+          setHistory((current) => pushWorkspaceHistory(current, drag.start, end));
+          setMethod("manual");
+        }
+      }
+      setCanvasCursor(
+        spaceHeld ? "grab" : mode === "registration" && previewMode !== "sxs" ? "default" : "grab"
+      );
+    },
+    [mode, previewMode, spaceHeld]
+  );
 
   const stitchRunning = stitchJob !== null && (stitchJob.status === "queued" || stitchJob.status === "running");
 
@@ -1701,19 +1945,23 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
             >
               <canvas
                 ref={canvasRef}
+                tabIndex={-1}
                 aria-label={t("workspace:preview.aria")}
                 style={{
                   width: "100%",
                   height: "100%",
                   display: "block",
-                  cursor:
-                    mode === "registration" && previewMode === "sxs" ? "default" : "grab",
+                  outline: "none",
+                  cursor: spaceHeld ? "grab" : canvasCursor,
                   touchAction: "none"
                 }}
                 onPointerDown={onPointerDown}
                 onPointerMove={onPointerMove}
                 onPointerUp={onPointerUp}
                 onPointerCancel={onPointerUp}
+                onMouseDown={(event) => {
+                  if (event.button === 1) event.preventDefault();
+                }}
                 onDoubleClick={() => setFitNonce((n) => n + 1)}
               />
 

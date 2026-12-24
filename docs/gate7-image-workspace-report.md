@@ -22,8 +22,11 @@ i18n (Gate 8, next commit).
   - Stitch: ordered session sources, layout row/col/manual, overlap px, feather px, output max
     edge, background, full-resolution toggle, per-input manual transforms, render job with
     phase/progress/message, cancel, result strip with download and open-library links.
-  - Canvas: pan/wheel zoom/double-click fit, reference and moving layers, transform overlays,
-    control-point markers, stitch preview with result display.
+  - Canvas: Inkscape-style transform gizmo on the moving layer (selector frame, 8 uniform scale
+    handles anchored on the opposite handle, rotation handle, draggable pivot), wheel zoom,
+    double-click fit, middle-mouse or Space+left pan; reference and moving layers,
+    control-point markers, stitch preview with result display. Primary drag no longer pans the
+    canvas: it edits the selected moving layer in Registration overlay/difference modes.
   - Keyboard: arrows nudge `±1 px`, Shift+arrows `±10 px`, `Ctrl+Z` undo, `Ctrl+Shift+Z`/`Ctrl+Y`
     redo; bounded 100-entry undo/redo history per session.
 - **Saved sessions** in `<projectDir>/image-workspace/sessions.json`: sanitized on read/write
@@ -160,8 +163,10 @@ Fixture: 640×480 synthetic reference + moving generated as `ref(T(q))`, truth
 - Automatic registration searches angle `±10°` and scale `0.98..1.02`; larger rotations/scales
   need manual control points or numeric editing. Low-texture images may score low and are flagged
   (`lowConfidence`) rather than auto-applied.
-- Stitch manual layout uses explicit numeric item transforms; no interactive drag-handle editing
-  beyond the numeric/transform controls and keyboard nudge.
+- Stitch manual layout uses explicit numeric item transforms; canvas drag-handle editing currently
+  operates on the Registration moving layer (Stitch layout is a separate multi-source placement
+  model). The transform model is similarity (uniform scale + rotation + mirror); scale handles
+  preserve aspect ratio because the shared transform schema stores one `scale` value.
 - Sources larger than 4096 use the scaled fallback by default; `fullResolution` within the output
   limits reads native pixels. Preview canvas is capped at 2048 edge; server render is exact.
 - JPEG stitch output is lossy q90 by design; registered copy renders as PNG.
@@ -202,3 +207,41 @@ Capture data and commands use only repo-local tools and the ignored `.out/` dire
 
 Local commit on `integration/analog-re-wip` (Gate 7), not pushed or merged. Commit hash is recorded
 in the final Gate 5–8 report / `git log`.
+
+## 11. Post-Gate-8 GUI follow-up — Inkscape-style layer transform gizmo
+
+Local follow-up on `integration/analog-re-wip` after the Gate 8 language-selector cleanup; not
+pushed, merged or counted as Gate 9.
+
+- New pure helper `frontend/src/lib/workspaceTransformGizmo.ts`:
+  - geometry: transformed moving-image quad, 8 scale handles, top-centre rotation handle
+    (28 CSS px stem), pivot crosshair, all in canvas CSS pixels;
+  - hit testing: rotation/pivot first, then corners, then edges, then body;
+  - edits: `moveTransformByScreenDelta` (divides by viewport scale, Shift constrains to one axis),
+    `rotateTransformByPointer` (pivot-relative, Ctrl/Meta snaps to 15°),
+    `scaleTransformToPointer` (uniform scale about the opposite handle anchor),
+    `pivotTransformToLocal`/`setTransformPivot` (moves the rotation centre while keeping the
+    image stationary), `inverseTransformPoint`;
+  - drawing: selector frame, white square scale handles with accent border, rotation stem and
+    handle, yellow pivot.
+- `frontend/src/routes/WorkspacePage.tsx`: Registration overlay/difference canvas renders the
+  gizmo and routes primary drags to layer move/scale/rotate/pivot instead of panning. Each drag
+  updates the preview live and pushes one undo history entry on pointerup; mode/role/transform
+  changes keep using the existing history paths. Middle-mouse drag or Space+left drag pans in all
+  preview modes; wheel zoom and double-click fit remain. Cursor feedback follows handle
+  orientation (including mirror flips). Stitch preview and side-by-side mode have no gizmo.
+- EN/RU workspace preview hints updated for the new interaction; i18n parity stays at 583 keys
+  per language.
+- Tests: `frontend/src/lib/workspaceTransformGizmo.test.ts` (9 tests) covers geometry, handle
+  anchors, hit-test priority, rotated/flipped cursors, move scaling/axis lock, rotation + snap,
+  anchor-preserving scale, pivot stationarity and inverse round-trip.
+- Automatic registration: unchanged deterministic server-side grayscale NCC coarse-to-fine
+  (8/4/2/1 translation pyramid, coarse angle ±10° in 0.5° steps with uniform scale 0.98–1.02 in
+  0.01 steps, half-resolution local refinement, full-resolution polish, lowConfidence threshold
+  0.2). Validated only on the synthetic 640×480 fixture (truth dx=13.4, dy=-7.2, rot=2.5°,
+  scale=1.015 → measured 13.4375, -7.25, 2.5°, 1.0155, score 0.99869, 5/5 identical, median
+  ~260 ms) plus unit tests for determinism/low-confidence/mismatch and QOI/PNG decode; not yet
+  validated against real microscope photo pairs.
+- Verification after wiring: `npx tsc --noEmit -p frontend/tsconfig.json` clean, frontend tests
+  98 files / 773 tests pass, `npm run build -w frontend` clean (pre-existing chunk-size warnings
+  only).
