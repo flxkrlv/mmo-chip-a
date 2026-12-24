@@ -25,6 +25,13 @@ import type { OverlayTileProgress, OverlayTileSourceProgress } from "shared";
 import { resolveLayerPurpose } from "shared/layerPurpose";
 import { buildLevels } from "../dieImport/importer.js";
 import { resolveProjectDir } from "../projectLayout.js";
+import { readDieRecord } from "../store.js";
+import {
+  archiveImageToProjectLibrary,
+  globalLibraryDir,
+  projectLibraryDir,
+  readLibraryAsset
+} from "../imageLibrary.js";
 import {
   decodedQoiToPyramidalTiff,
   encodeQoiFromSharp,
@@ -86,6 +93,8 @@ export interface OverlayImageManifest {
   updatedAt: string;
   /** Explicit user choice; null/absent means "auto-detect from the name". */
   purpose?: string | null;
+  /** Project image-library asset this source was uploaded from / archived as. */
+  libraryAssetId?: string;
 }
 
 interface OverlayImageListItem extends Omit<OverlayImageManifest, "originalPath" | "purpose"> {
@@ -306,6 +315,15 @@ export async function importOverlayImage(params: {
     tileFormat = params.tileFormat ?? (hasAlpha ? "png" : "jpg");
   }
 
+  // Archive the untouched upload into the project image library. Best effort:
+  // a library hiccup never fails the overlay import.
+  const archived = await archiveImageToProjectLibrary(
+    params.dataRoot,
+    params.dieId,
+    params.filePath,
+    params.originalFilename
+  );
+
   const id = crypto.randomUUID().replace(/-/g, "");
   const dir = await sourceDir(params.dataRoot, params.dieId, id);
   await fs.mkdir(dir, { recursive: true });
@@ -345,6 +363,7 @@ export async function importOverlayImage(params: {
     createdAt: now,
     updatedAt: now
   };
+  if (archived) manifest.libraryAssetId = archived.id;
   await writeManifest(params.dataRoot, params.dieId, manifest);
   if (bmpPng) {
     await fs.rm(params.filePath, { force: true }).catch(() => {});
@@ -1264,6 +1283,59 @@ export function createOverlayImagesRouter(config: { dataRoot: string }) {
       }
     }
   );
+
+  // Insert an existing image-library asset (global or project scope) as a new
+  // overlay source. The original bytes pass through the normal overlay import
+  // pipeline and are archived into the project library for ZIP portability.
+  router.post("/api/dies/:dieId/overlay-images/from-library", async (request, response, next) => {
+    let tempFile: string | null = null;
+    try {
+      const dieId = String(request.params.dieId);
+      if (!SAFE_ID.test(dieId)) {
+        response.status(400).json({ error: "Invalid project id" });
+        return;
+      }
+      const body = (request.body ?? {}) as Record<string, unknown>;
+      const assetId = typeof body.assetId === "string" ? body.assetId : "";
+      const scope = body.scope === "global" ? "global" : "project";
+      const requestedName = typeof body.name === "string" ? body.name.trim().slice(0, 160) : "";
+      if (!(await readDieRecord(config.dataRoot, dieId).then(() => true, () => false))) {
+        response.status(404).json({ error: "Project not found" });
+        return;
+      }
+      const root = scope === "global" ? globalLibraryDir(config.dataRoot) : await projectLibraryDir(config.dataRoot, dieId);
+      const found = await readLibraryAsset(root, assetId);
+      if (!found) {
+        response.status(404).json({ error: "Library image not found" });
+        return;
+      }
+      const ext = path.extname(found.filePath) || ".png";
+      tempFile = path.join(config.dataRoot, "tmp", `from-library-${crypto.randomUUID()}${ext}`);
+      await fs.mkdir(path.dirname(tempFile), { recursive: true });
+      await fs.copyFile(found.filePath, tempFile);
+      const stat = await fs.stat(tempFile);
+      const originalFilename = requestedName
+        ? `${requestedName.replace(/\.[^.]+$/, "")}${path.extname(found.asset.originalFilename) || ext}`
+        : found.asset.originalFilename;
+      const manifest = await importOverlayImage({
+        dataRoot: config.dataRoot,
+        dieId,
+        filePath: tempFile,
+        originalFilename,
+        mimeType: `image/${found.format === "jpeg" ? "jpeg" : found.format}`,
+        size: stat.size
+      });
+      tempFile = null;
+      response.status(201).json({ image: toListItem(manifest) });
+    } catch (error) {
+      if (tempFile) await fs.rm(tempFile, { force: true }).catch(() => undefined);
+      if (error instanceof UnsupportedOverlayFormatError) {
+        response.status(400).json({ error: OVERLAY_FORMAT_ERROR });
+        return;
+      }
+      next(error);
+    }
+  });
 
   router.patch("/api/dies/:dieId/overlay-images/:id", async (request, response, next) => {
     try {

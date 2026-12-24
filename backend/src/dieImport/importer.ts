@@ -3,6 +3,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
 import { writeDieRecord } from "../store.js";
+import { archiveImageToProjectLibrary } from "../imageLibrary.js";
 import { ensurePreviewImage } from "../imagePreview.js";
 import {
   bmpToPngFromFile,
@@ -226,6 +227,22 @@ export async function importDieShot(params: {
   });
 
   await writeDieRecord(params.dataRoot, record);
+
+  // Keep the untouched base upload in the project image library. Best effort:
+  // the temp upload is preferred over the converted working TIFF.
+  try {
+    const sourceForLibrary = await fs
+      .access(params.filePath)
+      .then(() => params.filePath, () => originalPath);
+    await archiveImageToProjectLibrary(
+      params.dataRoot,
+      record.id,
+      sourceForLibrary,
+      params.originalFilename
+    );
+  } catch (error) {
+    params.logger?.(`image library archive skipped: ${(error as Error).message}`);
+  }
 
   // Pre-generate the cached IC Package preview so the first page load is
   // instant.  Non-fatal: the route regenerates it on demand if this fails.

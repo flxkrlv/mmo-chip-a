@@ -11,6 +11,7 @@ import { createHealthRouter } from "./api/health.js";
 import { createJobsRouter } from "./api/jobs.js";
 import { createMLRouter } from "./api/ml.js";
 import { createOverlayImagesRouter } from "./api/overlayImages.js";
+import { createImageLibraryRouter } from "./imageLibrary.js";
 import { createMLExportRouter } from "./api/mlExport.js";
 import { createAnalogExportRouter } from "./api/analogExport.js";
 import { createLvsRouter } from "./api/lvs.js";
@@ -74,7 +75,8 @@ export function createApp(config: {
       if (
         path.startsWith("/auth/") ||
         path.startsWith("/health/") ||
-        path.startsWith("/dies/") // tile images, original image, overlays loaded via <img>
+        path.startsWith("/dies/") || // tile images, original image, overlays loaded via <img>
+        path.startsWith("/image-library/") // library thumb/preview/original loaded via <img>
       ) {
         return next();
       }
@@ -119,6 +121,7 @@ export function createApp(config: {
   );
   app.use(createLvsRouter({ dataRoot: config.dataRoot }));
   app.use(createOverlayImagesRouter({ dataRoot: config.dataRoot }));
+  app.use(createImageLibraryRouter({ dataRoot: config.dataRoot }));
   const predictor = createMLPredictor({
     mlSidecarUrl: config.mlSidecarUrl,
     dataRoot: config.dataRoot,

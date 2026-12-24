@@ -32,6 +32,8 @@ export interface OverlayImageSource {
   suggestedPurpose?: string | null;
   purposeEditable?: boolean;
   legacy?: boolean;
+  /** Project image-library asset this source was archived from. */
+  libraryAssetId?: string;
 }
 
 interface OverlayImagesListResponse {

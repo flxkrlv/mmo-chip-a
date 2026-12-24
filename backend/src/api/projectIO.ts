@@ -30,6 +30,14 @@ import { listDieRecords, readDieRecord, writeDieRecord, writeJsonAtomic } from "
 import { prepareFolderProject, resolveProjectDir, unregisterFolderShortcut } from "../projectLayout.js";
 import { convertToPyramidalTiff } from "../dieImport/importer.js";
 import { qoiToPyramidalTiff } from "../qoiImage.js";
+import {
+  archiveImageToProjectLibrary,
+  parseLibraryAssetFileName,
+  readImageLibraryIndex,
+  sanitizeImportedImageLibraryIndex
+} from "../imageLibrary.js";
+import type { ImageLibraryIndex } from "../imageLibrary.js";
+import type { ImageLibraryFormat } from "shared/imageLibrary";
 import type { createTileScheduler } from "../tileScheduler.js";
 import type { DieRecord } from "../types.js";
 
@@ -145,6 +153,37 @@ async function appendCompactOverlayImages(
   }
 }
 
+const LIBRARY_ORIGINAL_NAME = /^[a-f0-9]{64}\.(?:png|jpg|webp|tif|qoi)$/;
+
+async function appendProjectImageLibrary(archive: Archiver, dieDir: string): Promise<void> {
+  const root = path.join(dieDir, "image-library");
+  if (!(await fileExists(path.join(root, "index.json")))) return;
+  const index = await readImageLibraryIndex(root);
+  // Re-sanitize on export so stale/missing records never leave the machine.
+  const present = new Map<string, ImageLibraryFormat>();
+  const filesToSend: string[] = [];
+  const entries = await fs.readdir(root).catch(() => [] as string[]);
+  for (const asset of index.assets) {
+    const match = entries.find((name) => {
+      const parsed = parseLibraryAssetFileName(name);
+      return parsed?.id === asset.id;
+    });
+    if (!match) continue;
+    const parsed = parseLibraryAssetFileName(match);
+    if (!parsed) continue;
+    present.set(asset.id, parsed.format);
+    filesToSend.push(match);
+  }
+  const sanitized = sanitizeImportedImageLibraryIndex(
+    { collections: index.collections, assets: index.assets },
+    present
+  );
+  archive.append(JSON.stringify(sanitized, null, 2), { name: "image-library/index.json" });
+  for (const name of filesToSend) {
+    archive.file(path.join(root, name), { name: `image-library/${name}` });
+  }
+}
+
 // ═════════════════════════════════════════════════════════════════════
 // Error
 // ═════════════════════════════════════════════════════════════════════
@@ -232,6 +271,18 @@ async function queueExport(
     if (body.analogNames) archive.append(body.analogNames, { name: "analog-names.json" });
   });
 
+  // 7b. Project settings (Gate 5) — portable project-scoped settings document.
+  await measure("settings.json", async () => {
+    const p = path.join(dieDir, "settings.json");
+    if (await fileExists(p)) archive.file(p, { name: "settings.json" });
+  });
+
+  // 7c. Project image library (Gate 6) — originals + index only; derivative
+  // thumbnails/previews are regenerated lazily on the target machine.
+  await measure("image-library/", async () => {
+    await appendProjectImageLibrary(archive, dieDir);
+  });
+
   // 8. Full mode extras — iterate manually for size logging
   if (mode === "full") {
     await measure("original/ die image", async () => {
@@ -287,12 +338,15 @@ async function handleImport(
   const stagingRoot = path.join(dataRoot, "tmp", `project-import-${Date.now()}-${Math.random().toString(16).slice(2)}`);
   const stagedDieDir = path.join(stagingRoot, "die");
   const stagedOverlayDir = path.join(stagingRoot, "overlay-images");
+  const stagedLibraryDir = path.join(stagingRoot, "image-library");
   const stagedExtrasDir = path.join(stagingRoot, "extras");
   let targetDieId = "";
   let dieDir = "";
   let overlayDir = "";
+  let libraryDir = "";
   let dieMoved = false;
   let overlayMoved = false;
+  let libraryMoved = false;
 
   try {
     if (archive.entries.length > MAX_PROJECT_ENTRY_COUNT) {
@@ -322,9 +376,11 @@ async function handleImport(
       targetName = prepared.name;
       dieDir = prepared.dir;
       overlayDir = path.join(prepared.dir, "overlay-images");
+      libraryDir = path.join(prepared.dir, "image-library");
     } else {
       dieDir = path.join(dataRoot, "dies", targetDieId);
       overlayDir = path.join(dataRoot, "overlay-images", targetDieId);
+      libraryDir = path.join(dieDir, "image-library");
       if (await fileExists(dieDir)) {
         throw new ProjectIOError(
           409,
@@ -360,6 +416,9 @@ async function handleImport(
 
     const seenSingleEntries = new Set<string>(["metadata.json"]);
     const importedOverlays = new Map<string, { manifest?: string; original?: { name: string; path: string } }>();
+    const importedLibraryFiles = new Map<string, ImageLibraryFormat>();
+    let libraryIndexEntry: string | null = null;
+    let hasLibraryEntries = false;
     let restoredOriginalRelative: string | null = null;
 
     for (const entry of archive.entries) {
@@ -369,6 +428,7 @@ async function handleImport(
         entry.entryName === "annotations.json" ||
         entry.entryName === "spice_config.json" ||
         entry.entryName === "analog-devices.json" ||
+        entry.entryName === "settings.json" ||
         entry.entryName === "preferences.json" ||
         entry.entryName === "device-registry.json" ||
         entry.entryName === "analog-names.json"
@@ -380,7 +440,8 @@ async function handleImport(
         const target =
           entry.entryName === "annotations.json" ||
           entry.entryName === "spice_config.json" ||
-          entry.entryName === "analog-devices.json"
+          entry.entryName === "analog-devices.json" ||
+          entry.entryName === "settings.json"
             ? path.join(stagedDieDir, entry.entryName)
             : path.join(stagedExtrasDir, entry.entryName);
         await archive.extractEntry(entry, target);
@@ -404,6 +465,32 @@ async function handleImport(
         if (!relative) continue;
         await archive.extractEntry(entry, archiveTarget(path.join(stagedDieDir, "original"), relative));
         restoredOriginalRelative ??= relative;
+        continue;
+      }
+
+      if (entry.entryName.startsWith("image-library/")) {
+        const relative = archiveRelativePath(entry.entryName, "image-library/");
+        if (!relative) continue;
+        if (relative.includes("/")) {
+          throw new ProjectIOError(400, `Invalid image library archive entry: ${entry.entryName}`);
+        }
+        hasLibraryEntries = true;
+        const parsed = parseLibraryAssetFileName(relative);
+        if (relative === "index.json") {
+          if (libraryIndexEntry) {
+            throw new ProjectIOError(400, "Duplicate ZIP entry: image-library/index.json");
+          }
+          libraryIndexEntry = archiveTarget(stagedLibraryDir, "index.json");
+          await archive.extractEntry(entry, libraryIndexEntry);
+        } else if (parsed) {
+          if (importedLibraryFiles.has(relative)) {
+            throw new ProjectIOError(400, `Duplicate image library entry: ${relative}`);
+          }
+          importedLibraryFiles.set(relative, parsed.format);
+          await archive.extractEntry(entry, archiveTarget(stagedLibraryDir, relative));
+        } else {
+          throw new ProjectIOError(400, `Invalid image library archive entry: ${entry.entryName}`);
+        }
         continue;
       }
 
@@ -537,6 +624,32 @@ async function handleImport(
       reboundManifests.push(reboundManifest);
     }
 
+    // Validate and rewrite the imported image library index against the
+    // originals actually extracted. Orphan entries are dropped; originals
+    // without an index fail closed.
+    const libraryPresent = new Map<string, ImageLibraryFormat>();
+    for (const [fileName, format] of importedLibraryFiles) {
+      const parsed = parseLibraryAssetFileName(fileName);
+      if (parsed) libraryPresent.set(parsed.id, format);
+    }
+    if (hasLibraryEntries && !libraryIndexEntry) {
+      throw new ProjectIOError(400, "Image library archive entry missing index.json");
+    }
+    if (libraryIndexEntry) {
+      const indexText = (await readStagedText(libraryIndexEntry)) ?? "";
+      let rawIndex: unknown;
+      try {
+        rawIndex = JSON.parse(indexText);
+      } catch {
+        throw new ProjectIOError(400, "Invalid image library index.json");
+      }
+      if (!rawIndex || typeof rawIndex !== "object" || Array.isArray(rawIndex)) {
+        throw new ProjectIOError(400, "Invalid image library index.json");
+      }
+      const sanitized: ImageLibraryIndex = sanitizeImportedImageLibraryIndex(rawIndex, libraryPresent);
+      await fs.writeFile(libraryIndexEntry, `${JSON.stringify(sanitized, null, 2)}\n`, "utf8");
+    }
+
     const preferences = await readStagedText(path.join(stagedExtrasDir, "preferences.json"));
     const deviceRegistry = await readStagedText(path.join(stagedExtrasDir, "device-registry.json"));
     const analogNames = await readStagedText(path.join(stagedExtrasDir, "analog-names.json"));
@@ -550,6 +663,11 @@ async function handleImport(
         await moveDirectoryContents(stagedOverlayDir, overlayDir);
         overlayMoved = true;
       }
+      if (libraryIndexEntry && libraryDir) {
+        await ensureDir(libraryDir);
+        await moveDirectoryContents(stagedLibraryDir, libraryDir);
+        libraryMoved = true;
+      }
       dieMoved = true;
     } else {
       await moveEntry(stagedDieDir, dieDir);
@@ -559,8 +677,31 @@ async function handleImport(
         await moveEntry(stagedOverlayDir, overlayDir);
         overlayMoved = true;
       }
+      if (libraryIndexEntry && libraryDir) {
+        await moveEntry(stagedLibraryDir, libraryDir);
+        libraryMoved = true;
+      }
     }
     await writeDieRecord(dataRoot, updatedMeta);
+
+    // Archive the bundle's restored base original into the project image
+    // library so an imported ZIP carries the same untouched base original it
+    // was exported with. Best effort.
+    if (restoredOriginalRelative && updatedMeta.originalPath) {
+      try {
+        const baseFinal = path.join(dieDir, "original", path.basename(updatedMeta.originalPath));
+        if (await fileExists(baseFinal)) {
+          await archiveImageToProjectLibrary(
+            dataRoot,
+            targetDieId,
+            baseFinal,
+            updatedMeta.originalFilename || path.basename(baseFinal)
+          );
+        }
+      } catch (error) {
+        console.warn(`[project-import] image library base archive skipped: ${(error as Error).message}`);
+      }
+    }
     // A project ZIP creates the same base-image record as an ordinary import.
     // Enqueue its complete base pyramid only after both data directories and metadata
     // have been atomically moved into their final locations.
@@ -582,10 +723,12 @@ async function handleImport(
       // and unregister the shortcut so the half-created project disappears.
       if (dieMoved) await pruneProjectArtefacts(dieDir).catch(() => {});
       if (overlayMoved) await fs.rm(overlayDir, { recursive: true, force: true }).catch(() => {});
+      if (libraryMoved && libraryDir) await fs.rm(libraryDir, { recursive: true, force: true }).catch(() => {});
       await unregisterFolderShortcutSafe(dataRoot, targetDieId);
     } else {
       if (dieMoved && dieDir) await fs.rm(dieDir, { recursive: true, force: true }).catch(() => {});
       if (overlayMoved && overlayDir) await fs.rm(overlayDir, { recursive: true, force: true }).catch(() => {});
+      if (libraryMoved && !dieMoved && libraryDir) await fs.rm(libraryDir, { recursive: true, force: true }).catch(() => {});
     }
     if (error instanceof ZipStreamError) throw new ProjectIOError(400, error.message);
     throw error;
@@ -652,10 +795,10 @@ async function moveDirectoryContents(from: string, to: string): Promise<void> {
 
 /** Remove the loose project artefacts we may have moved into a user folder. */
 async function pruneProjectArtefacts(dieDir: string): Promise<void> {
-  for (const artefact of ["metadata.json", "annotations.json", "spice_config.json", "analog-devices.json"]) {
+  for (const artefact of ["metadata.json", "annotations.json", "spice_config.json", "analog-devices.json", "settings.json"]) {
     await fs.rm(path.join(dieDir, artefact), { force: true }).catch(() => {});
   }
-  for (const dir of ["original", "tiles", "export", "comment-images", "overlay-images"]) {
+  for (const dir of ["original", "tiles", "export", "comment-images", "overlay-images", "image-library"]) {
     await fs.rm(path.join(dieDir, dir), { recursive: true, force: true }).catch(() => {});
   }
   // Leave project.json in place? No — the project was never created successfully.

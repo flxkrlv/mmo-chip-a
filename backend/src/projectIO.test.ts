@@ -526,3 +526,155 @@ test("Unicode project names survive ZIP export filename and re-import", async ()
   ) as DieRecord;
   assert.equal(metadata.name, copyName);
 });
+
+test("project export/import carries settings.json and the project image library originals", async () => {
+  const dataRoot = await createRoot();
+  const dieId = "library-export";
+  await writeMinimalDie(dataRoot, dieId);
+  const dieDir = path.join(dataRoot, "dies", dieId);
+
+  // Project-scoped settings document (Gate 5).
+  const settingsDoc = { rev: 3, updatedAt: "2026-12-24T00:00:00.000Z", updatedBy: "u1", settings: { grid: { snap: false } } };
+  await fs.writeFile(path.join(dieDir, "settings.json"), JSON.stringify(settingsDoc, null, 2));
+
+  // Project image library: one real original + one orphan index entry + a derivative that must NOT travel.
+  const libraryDir = path.join(dieDir, "image-library");
+  await fs.mkdir(libraryDir, { recursive: true });
+  const assetId = "a".repeat(64);
+  const orphanId = "b".repeat(64);
+  const originalBytes = Buffer.from("untouched-original-bytes");
+  await fs.writeFile(path.join(libraryDir, `${assetId}.png`), originalBytes);
+  await fs.writeFile(path.join(libraryDir, `${assetId}.thumb.jpg`), Buffer.from("derivative"));
+  await fs.writeFile(
+    path.join(libraryDir, "index.json"),
+    JSON.stringify({
+      version: 1,
+      collections: [
+        { id: "all", name: "All", createdAt: "1970-01-01T00:00:00.000Z" },
+        { id: "col-deadbug", name: "Deadbug", createdAt: "2026-12-24T00:00:00.000Z" }
+      ],
+      assets: [
+        {
+          id: assetId,
+          name: "Base photo",
+          originalFilename: "base.png",
+          format: "png",
+          width: 8,
+          height: 6,
+          size: originalBytes.length,
+          createdAt: "2026-12-24T00:00:00.000Z",
+          updatedAt: "2026-12-24T00:00:00.000Z",
+          collections: ["all", "col-deadbug"]
+        },
+        {
+          id: orphanId,
+          name: "Missing original",
+          originalFilename: "missing.png",
+          format: "png",
+          width: 4,
+          height: 4,
+          size: 10,
+          createdAt: "2026-12-24T00:00:00.000Z",
+          updatedAt: "2026-12-24T00:00:00.000Z",
+          collections: ["all"]
+        }
+      ]
+    })
+  );
+
+  const exportResponse = await request(projectApp(dataRoot))
+    .post(`/api/dies/${dieId}/export-project`)
+    .send({ mode: "light" })
+    .buffer(true)
+    .parse((res, callback) => {
+      const chunks: Buffer[] = [];
+      res.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
+      res.on("end", () => callback(null, Buffer.concat(chunks)));
+    });
+  assert.equal(exportResponse.status, 200);
+
+  const zip = new AdmZip(exportResponse.body as Buffer);
+  const names = zip.getEntries().map((entry) => entry.entryName).sort();
+  assert.ok(names.includes("settings.json"));
+  assert.ok(names.includes("image-library/index.json"));
+  assert.ok(names.includes(`image-library/${assetId}.png`));
+  assert.equal(names.includes(`image-library/${assetId}.thumb.jpg`), false);
+  assert.equal(names.includes(`image-library/${orphanId}.png`), false);
+  const exportedIndex = JSON.parse(zip.readAsText("image-library/index.json")) as {
+    assets: Array<{ id: string; collections: string[] }>;
+  };
+  assert.deepEqual(exportedIndex.assets.map((asset) => asset.id), [assetId]);
+
+  const importResponse = await request(projectApp(dataRoot))
+    .post("/api/dies/import-project")
+    .query({ name: "Copied library project" })
+    .attach("file", zip.toBuffer(), { filename: "library.zip", contentType: "application/zip" });
+  assert.equal(importResponse.status, 200);
+  const importedId = importResponse.body.dieId as string;
+  const importedDir = path.join(dataRoot, "dies", importedId);
+
+  const importedSettings = JSON.parse(await fs.readFile(path.join(importedDir, "settings.json"), "utf8"));
+  assert.deepEqual(importedSettings, settingsDoc);
+  const importedIndex = JSON.parse(
+    await fs.readFile(path.join(importedDir, "image-library", "index.json"), "utf8")
+  ) as {
+    collections: Array<{ id: string; name: string }>;
+    assets: Array<{ id: string; format: string; collections: string[] }>;
+  };
+  assert.equal(importedIndex.collections.some((c) => c.id === "col-deadbug" && c.name === "Deadbug"), true);
+  assert.equal(importedIndex.assets.length, 1);
+  assert.equal(importedIndex.assets[0].id, assetId);
+  assert.equal(importedIndex.assets[0].format, "png");
+  assert.deepEqual(importedIndex.assets[0].collections, ["all", "col-deadbug"]);
+  const restoredOriginal = await fs.readFile(path.join(importedDir, "image-library", `${assetId}.png`));
+  assert.deepEqual(restoredOriginal, originalBytes);
+  assert.equal(
+    await fs.access(path.join(importedDir, "image-library", `${assetId}.thumb.jpg`)).then(() => true, () => false),
+    false
+  );
+});
+
+test("project import rejects unsafe or orphan image library entries", async () => {
+  const dataRoot = await createRoot();
+  const baseMeta = {
+    id: "lib-bad-zip",
+    name: "Bad library zip",
+    originalFilename: "die.png",
+    originalPath: "",
+    width: 1,
+    height: 1,
+    tileSize: 256,
+    tileFormat: "png",
+    maxZoomLevel: 0,
+    levels: [],
+    createdAt: "2026-08-15T00:00:00.000Z",
+    updatedAt: "2026-08-15T00:00:00.000Z"
+  };
+
+  // Traversal / unknown filename inside image-library/.
+  const badNameZip = new AdmZip();
+  badNameZip.addFile("metadata.json", Buffer.from(JSON.stringify(baseMeta)));
+  badNameZip.addFile("image-library/index.json", Buffer.from(JSON.stringify({ version: 1, collections: [], assets: [] })));
+  badNameZip.addFile("image-library/evil.sh", Buffer.from("nope"));
+  const badNameResponse = await request(projectApp(dataRoot))
+    .post("/api/dies/import-project")
+    .attach("file", badNameZip.toBuffer(), { filename: "bad-name.zip", contentType: "application/zip" });
+  assert.equal(badNameResponse.status, 400);
+  assert.match(badNameResponse.body.error, /Invalid image library archive entry/);
+
+  // Originals without an index fail closed.
+  const noIndexZip = new AdmZip();
+  noIndexZip.addFile("metadata.json", Buffer.from(JSON.stringify(baseMeta)));
+  noIndexZip.addFile(`image-library/${"c".repeat(64)}.png`, Buffer.from("bytes"));
+  const noIndexResponse = await request(projectApp(dataRoot))
+    .post("/api/dies/import-project")
+    .attach("file", noIndexZip.toBuffer(), { filename: "no-index.zip", contentType: "application/zip" });
+  assert.equal(noIndexResponse.status, 400);
+  assert.match(noIndexResponse.body.error, /index\.json/);
+
+  // Nothing leaked into the data root.
+  assert.equal(
+    await fs.access(path.join(dataRoot, "dies", "lib-bad-zip")).then(() => true, () => false),
+    false
+  );
+});

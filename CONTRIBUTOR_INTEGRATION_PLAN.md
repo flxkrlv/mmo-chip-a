@@ -1,8 +1,8 @@
 # План избирательной интеграции contrib-кода MMO-CHIP-A (Gate 0)
 
-- **Дата:** 2026-12-22 (обновлено 2026-12-24: Gate 4/F031 принят и запушен `f2c6b5e`; Gate 5 завершён локально; Gate 6–8 в работе)
-- **Статус:** Gate 0–4 завершены и приняты (Gate 0.1 baseline, Gate 1 F030/F033/F018/F051, Gate 2 все пакеты, Gate 3 F057/F019/F017/F029, Gate 4 F031 минимальный light/dark на всех canvas-редакторах). Gate 5 выполнен: инвентаризация tiers, per-tier persistence/ETag/409/WS-sync, user settings export/import v2, вкладочный SettingsPanel; отчёт `docs/gate5-settings-report.md`. Gate 6 (Image Library, composite preview, DIE/ZIP-совместимость), Gate 7 (Image Workspace: Registration/Stitch) и Gate 8 (i18n EN/RU) выполняются следующими отдельными коммитами. Gate 9 (администрирование) не начат.
-- **Текущий этап:** работа на `integration/analog-re-wip` от принятого `f2c6b5e`; Gate 5 закоммичен локально, push/merge не выполнялись. Итоговые отчёты: `docs/gate2-final-report.md`, `docs/gate3-final-report.md`, `docs/gate4-theme-report.md`, `docs/gate5-settings-report.md`; локальная демонстрация: `docs/gate2-local-demo.md`; baseline: `docs/gate3-performance-baseline.md`.
+- **Дата:** 2026-12-22 (обновлено 2026-12-24: Gate 4/F031 принят и запушен `f2c6b5e`; Gate 5 завершён локально; Gate 6 завершён локально; Gate 7–8 в работе)
+- **Статус:** Gate 0–4 завершены и приняты (Gate 0.1 baseline, Gate 1 F030/F033/F018/F051, Gate 2 все пакеты, Gate 3 F057/F019/F017/F029, Gate 4 F031 минимальный light/dark на всех canvas-редакторах). Gate 5 выполнен: инвентаризация tiers, per-tier persistence/ETag/409/WS-sync, user settings export/import v2, вкладочный SettingsPanel; отчёт `docs/gate5-settings-report.md`. Gate 6 выполнен локально: Image Library (global + project scope, SHA-256 dedup, collections, usage/409, BMP→PNG), composite preview с детерминированным кешем, DIE/ZIP-совместимость (`settings.json` + `image-library/` в ZIP, overlay from-library), страница `/images` и выбор из библиотеки в Die Viewer, ThumbCard composite + presence badge; отчёт `docs/gate6-image-library-report.md`. Gate 7 (Image Workspace: Registration/Stitch) и Gate 8 (i18n EN/RU) выполняются следующими отдельными коммитами. Gate 9 (администрирование) не начат.
+- **Текущий этап:** работа на `integration/analog-re-wip` от принятого `f2c6b5e`; Gate 5 и Gate 6 закоммичены локально, push/merge не выполнялись. Итоговые отчёты: `docs/gate2-final-report.md`, `docs/gate3-final-report.md`, `docs/gate4-theme-report.md`, `docs/gate5-settings-report.md`, `docs/gate6-image-library-report.md`; локальная демонстрация: `docs/gate2-local-demo.md`; baseline: `docs/gate3-performance-baseline.md`.
 - **Ветка:** `integration/analog-re-wip` (текущая рабочая ветка Gate 3, отведена от `analog-re-wip`)
 - **Базовый HEAD:** `9e4b07613a2e5278dc0e942b197a0cf33937f02c`
 - **Версия проекта:** `2.0.0`
@@ -159,7 +159,7 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 | Отклонено (Rejected) | 15 | F004–F008, F014, F015, F034, F050, F054–F056, F059–F061 |
 | Уже существует | 1 | GDSII Export |
 
-Статусы в таблице: `Pending` — ожидает выполнения; `Approved` — пакет утверждён к реализации; `In Progress` — выполняется; `Deferred` — отложено на неопределённый срок; `Rejected` — отклонено; `Already Exists` — уже реализовано в текущем репозитории. Gate 0–5 завершены; Gate 5 (settings) закоммичен локально; Gate 6–8 выполняются локально; Gate 9 не начат.
+Статусы в таблице: `Pending` — ожидает выполнения; `Approved` — пакет утверждён к реализации; `In Progress` — выполняется; `Deferred` — отложено на неопределённый срок; `Rejected` — отклонено; `Already Exists` — уже реализовано в текущем репозитории. Gate 0–5 завершены; Gate 5 (settings) и Gate 6 (Image Library) закоммичены локально; Gate 7–8 выполняются локально; Gate 9 не начат.
 
 ---
 
@@ -210,7 +210,7 @@ Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 | F041 | Порядок слоёв и конвейер аннотаций | ADOPT | Отложено: не входит в утверждённые гейты; затрагивает z-order | Deferred | — | — | Не переносить |
 | F042 | Overlay transform/crop + tile retry/backoff | ADAPT | Отложено: бэклог; высокий риск регрессии multi-layer preview | Deferred | — | — | Не переносить |
 | F043 | Image Paint Dialog | ADAPT | Отложено: бэклог; зависит от Stitch/UI-контейнера | Deferred | — | — | Не переносить |
-| F044 | Photo Stitch Editor + StitchPage | DEFER | Частично PASS только для исследования: код зависит от F015, тестов нет | Pending | — | — | Gate 5 — только research/design; код и маршруты не переносить |
+| F044 | Photo Stitch Editor + StitchPage | ADAPT | Частично PASS: F015 отклонён, поэтому код контрибьютора не копируется; в Gate 7 адаптируется только non-destructive `stitchRender` в Image Workspace (сервер, лимиты, прогресс/отмена, архив в project library, без image-only DIE) | In Progress (Gate 7) | — | планируются fixture-тесты точности/времени/памяти и UI-проверки; research/design — `docs/IMAGE_WORKSPACE_DESIGN.md` | Только адаптация идей Stitch; Paint Dialog (F043) остаётся Deferred; маршруты/код контрибьютора не переносятся целиком |
 | F045 | Общие numeric/tooltip-виджеты | ADOPT | PASS: автономные компоненты, встраиваются в текущие CSS-токены; `AppTooltip` исключён как глобальная визуальная замена | Done | коммит G2.3 в текущей ветке | `numericInputs.test.ts` (парсинг `.`/`,`, неполные черновики, clamp), `numericWheel.test.ts` (шаг, границы, округление 1e-6); frontend 77 файлов/632 теста, backend 201 pass/1 skip, build и fixture round-trip зелёные | Без визуального редизайна; `useNumericWheelStepping` подключён глобально, `NumericInput` — в ширине резистора Cell RE |
 | F046 | SettingsPanel: темы, фон, сетка, net labels, импорт | ADAPT | Отложено: зависит от F009–F013, F031, F032 | Deferred | — | — | Не переносить панель целиком |
 | F047 | OutlineTree: поиск, группы, RE-слои, удаление | ADAPT | Отложено: бэклог; монолитный компонент, зависит от многих фич | Deferred | — | — | Не переносить |

@@ -11,6 +11,7 @@
     "./spiceNetlist": "./src/spiceNetlist.ts",
     "./spiceModels": "./src/spiceModels.ts",
     "./settings": "./src/settings.ts",
+    "./imageLibrary": "./src/imageLibrary.ts",
     "./qoi": "./src/qoi.ts"
   }
 }

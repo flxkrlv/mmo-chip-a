@@ -4,6 +4,7 @@ import path from "node:path";
 import { Router, type Request, type Response } from "express";
 import { getOverlayCropSource } from "./overlayImages.js";
 import { ensurePreviewImage } from "../imagePreview.js";
+import { ensureDiePreview } from "../diePreview.js";
 import { resolveCellType } from "../cellLibrary.js";
 import { readAnnotations, readDieRecord } from "../store.js";
 import { resolveProjectDir } from "../projectLayout.js";
@@ -327,22 +328,19 @@ export function createTilesRouter(config: {
     try {
       const { dieId } = request.params;
       assertSafeId(dieId);
-      const { dir: projectDir } = await resolveProjectDir(config.dataRoot, dieId);
-      const originalDir = path.join(projectDir, "original");
-      const files = await fs.readdir(originalDir);
-      if (files.length === 0) {
+      const record = await readDieRecord(config.dataRoot, dieId);
+      const { dir: projectDir, overlayDir } = await resolveProjectDir(config.dataRoot, dieId);
+      const previewPath = await ensureDiePreview({
+        dataRoot: config.dataRoot,
+        dieId,
+        record,
+        projectDir,
+        overlayDir
+      });
+      if (!previewPath) {
         response.status(404).json({ error: "Image not found" });
         return;
       }
-      const sourcePath = path.join(originalDir, files[0]);
-      const previewPath = await ensurePreviewImage({
-        sourcePath,
-        cachePath: path.join(
-          projectDir,
-          "previews",
-          `${path.parse(files[0]).name}.4096.jpg`
-        )
-      });
       response.setHeader("Cache-Control", "public, max-age=86400");
       response.type("image/jpeg");
       response.sendFile(previewPath);

@@ -167,6 +167,7 @@ export const NAV_HOTKEYS: Record<string, number> = {
   "3": 3,  // Shift+3 → RE cell
   "4": 4,  // Shift+4 → Code
   "5": 5,  // Shift+5 → Netlist (Analog)
+  "6": 8,  // Shift+6 → Images
 };
 
 // ── Die-viewer metal hotkeys (bare digits 1..N) ──────────────

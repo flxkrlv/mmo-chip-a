@@ -38,6 +38,7 @@ import { NetColorPickerBody } from "./NetColorPickerBody";
 import { OtherDieBadge } from "../cellLibrary/OtherDieBadge";
 import { floorplanDisplayName, floorplanNameInline } from "../../lib/floorplanName";
 import { updateOverlayPurpose } from "../../api/overlayImages";
+import { ImageLibraryPickerDialog } from "./ImageLibraryPickerDialog";
 
 // Re-export so existing imports keep working.
 export { ANNOTATION_KIND_VALUES as ANNOTATION_KINDS };
@@ -269,6 +270,7 @@ export function OutlineTree({ annotations, onFocus, baseImages = [], deviceLabel
     },
     [addTiledLayer, dieId]
   );
+  const [libraryPickerOpen, setLibraryPickerOpen] = useState(false);
   const [loadingTestImages, setLoadingTestImages] = useState(false);
   const onLoadFromServer = useCallback(() => {
     if (!dieId || loadingTestImages) return;
@@ -1060,6 +1062,22 @@ export function OutlineTree({ annotations, onFocus, baseImages = [], deviceLabel
             }
             onSelect={onLoadFromServer}
           />
+          <TreeRow
+            depth={1}
+            icon={Ic.libraryCell}
+            label={<span style={{ color: "var(--ink2)" }}>Add from Library…</span>}
+            onSelect={() => {
+              if (dieId) setLibraryPickerOpen(true);
+            }}
+          />
+          {libraryPickerOpen && dieId && (
+            <ImageLibraryPickerDialog
+              dieId={dieId}
+              onPicked={(image) => addTiledLayer(image)}
+              onClose={() => setLibraryPickerOpen(false)}
+              onError={(message, detail) => toast.error(message, detail)}
+            />
+          )}
           <input
             ref={serverFileInputRef}
             type="file"

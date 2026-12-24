@@ -8,13 +8,13 @@ import { formatBytes, formatPercent, formatPixels, formatTileProgress } from "..
 import { formatTileEta } from "../../lib/tileEta";
 import { useToast } from "../Toast";
 import { useDialog } from "../Dialog";
+import { useOnlineUsers } from "../../state/onlineUsers";
 
 function thumbnailUrl(die: DieSummary): string {
-  // QOI tiles cannot be shown in an <img>; the cached JPEG preview serves the
-  // same pixels for the library card.
-  return die.tileFormat === "qoi"
-    ? `/api/dies/${die.id}/image`
-    : `/api/dies/${die.id}/tiles/0/0/0`;
+  // Composite preview: the base at native size plus every overlay source in a
+  // fixed order, cached server-side and keyed by content identity. Versioned
+  // by updatedAt so uploads/deletes bust the browser cache.
+  return `/api/dies/${encodeURIComponent(die.id)}/image?v=${encodeURIComponent(die.updatedAt)}`;
 }
 
 type Props =
@@ -41,6 +41,10 @@ export function ThumbCard(props: Props) {
   const [showTileInfo, setShowTileInfo] = useState(false);
   const [showRelocate, setShowRelocate] = useState(false);
   const tileInfo = useDieTileInfo(props.kind === "die" ? props.die.id : undefined, showTileInfo);
+  const onlineUsers = useOnlineUsers((s) => s.users);
+  const viewers = props.kind === "die"
+    ? onlineUsers.filter((user) => user.dieId === props.die.id)
+    : [];
 
   const inner = (
     <>
@@ -60,6 +64,7 @@ export function ThumbCard(props: Props) {
         }
         imageUrl={props.kind === "die" ? thumbnailUrl(props.die) : undefined}
         inferenceProgress={inferenceProgress}
+        viewers={viewers}
       />
       <div style={{ padding: "8px 10px" }}>
         <div
@@ -486,7 +491,8 @@ function Thumbnail({
   progress,
   caption,
   imageUrl,
-  inferenceProgress
+  inferenceProgress,
+  viewers = []
 }: {
   kind: "ready" | "tiling" | "paused" | "importing";
   progress?: number;
@@ -494,6 +500,8 @@ function Thumbnail({
   imageUrl?: string;
   /** 0..100 when a die-wide ML inference job is running, else undefined. */
   inferenceProgress?: number;
+  /** Users currently present on this die (existing WS presence; RBAC deferred). */
+  viewers?: Array<{ userId: string; username: string }>;
 }) {
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -540,6 +548,35 @@ function Thumbnail({
             }}
           />
           INFERENCE {Math.round(inferenceProgress)}%
+        </div>
+      )}
+      {viewers.length > 0 && (
+        <div
+          title={`Online: ${viewers.map((v) => v.username).join(", ")}`}
+          style={{
+            position: "absolute",
+            top: 6,
+            right: 6,
+            zIndex: 2,
+            display: "flex",
+            alignItems: "center",
+            gap: 4,
+            background: "rgba(0,0,0,0.72)",
+            color: "#fff",
+            fontSize: 9.5,
+            padding: "3px 6px",
+            borderRadius: 9
+          }}
+        >
+          <span
+            style={{
+              width: 6,
+              height: 6,
+              borderRadius: "50%",
+              background: "var(--ok, #4ade80)"
+            }}
+          />
+          {viewers.length}
         </div>
       )}
       {showImage && (

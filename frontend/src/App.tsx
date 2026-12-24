@@ -42,6 +42,9 @@ const SpiceSimulationPage = lazy(() =>
 const LoginPage = lazy(() =>
   import("./routes/LoginPage").then((m) => ({ default: m.LoginPage }))
 );
+const ImagesPage = lazy(() =>
+  import("./routes/ImagesPage").then((m) => ({ default: m.ImagesPage }))
+);
 
 function RouteFallback() {
   return (
@@ -74,6 +77,7 @@ const TAB_ROUTES: Array<{ path: string; die: "none" | "param" | "query" }> = [
   { path: "/analog-netlist", die: "query" },
   { path: "/spice-sim", die: "query" },
   { path: "/ic-package", die: "query" },
+  { path: "/images", die: "query" },
 ];
 
 function tabTarget(index: number, dieId: string | null): string {
@@ -299,6 +303,14 @@ export default function App() {
           element={
             <AuthGate>
               <IcPackagePage />
+            </AuthGate>
+          }
+        />
+        <Route
+          path="/images"
+          element={
+            <AuthGate>
+              <ImagesPage />
             </AuthGate>
           }
         />
