@@ -2,7 +2,7 @@
 
 **Статус:** утверждено с уточнениями. Код G2.4 ещё не изменён.
 **База:** `75e82f9` (`integration/analog-re-wip`).
-**Связанный план:** `CONTRIBUTOR_INTEGRATION_PLAN.md`, Gate 2, пакет 2.4.
+**Связанный план:** `docs/archive/CONTRIBUTOR_INTEGRATION_PLAN.md`, Gate 2, пакет 2.4.
 
 ## 1. Цель и границы
 
@@ -99,7 +99,7 @@ G2.4 закрывает только **F038 — точечный draft UX в Die
 
 - Unit: `color.test.ts`, prefs `rulerColor` (default `#ffd966`, invalid setter, old prefs), pure readout logic / DOM smoke.
 - Регрессия: `npm test -w frontend`, `npx tsc --noEmit -p frontend/tsconfig.json`, `npm run build`, `npm test -w backend`, fixture regeneration/ZIP round-trip, Die Viewer/Cell RE/Merge Cells smoke, сравнение netlist/ERC/N2N/GDS вывода на fixture.
-- `CONTRIBUTOR_INTEGRATION_PLAN.md` обновляется после выполнения.
+- `docs/archive/CONTRIBUTOR_INTEGRATION_PLAN.md` обновляется после выполнения.
 
 ## 6. Утверждённые решения
 

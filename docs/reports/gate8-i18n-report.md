@@ -178,7 +178,7 @@ changing runtime assertions.
 - Tests: `frontend/src/i18n/i18n.test.ts` (new),
   `frontend/src/state/preferences.language.test.ts` (new),
   `frontend/src/lib/imageWorkspaceMath.test.ts` (type assertions only).
-- Docs/plan: `docs/gate8-i18n-report.md`, `CONTRIBUTOR_INTEGRATION_PLAN.md`.
+- Docs/plan: `docs/reports/gate8-i18n-report.md`, `docs/archive/CONTRIBUTOR_INTEGRATION_PLAN.md`.
 - Ignored local artifacts: `testdata/performance/.out/gate8/` (screenshots, logs,
   temporary demo copy/config/shoot script).
 - Excluded untracked noise: `CONTRIBUTOR_CODE_AUDIT.md`,

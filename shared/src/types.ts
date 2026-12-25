@@ -1000,7 +1000,7 @@ export interface VectorizeParams {
   widthMax: number;
   /** Trace decoder: "runs" = pixel-skeleton runs decoder (default);
    *  "octilinear" = 0/45/90 deg-only centrelines via WL octilinear snap
-   *  (see docs/VECTOR_SKELETON.md). */
+   *  (see docs/design/VECTOR_SKELETON.md). */
   decoder: "runs" | "octilinear";
   /** Max deviation of a snapped octilinear line from the raw axis (px).
    *  0 = auto: max(0.75, widthMin/2) — drift no further than half the

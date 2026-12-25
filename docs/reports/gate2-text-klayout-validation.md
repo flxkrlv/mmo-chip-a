@@ -2,7 +2,7 @@
 
 **Tool:** KLayout 0.29.0 (`klayout_app.exe -b -z -r`), `pya` API.
 The originally noted 0.26.7 was not installed on this machine; 0.29.0 was used
-for the mandatory `docs/gate2-circle-text-proposal.md` §4.7 check. The raw
+for the mandatory `docs/reports/gate2-circle-text-proposal.md` §4.7 check. The raw
 binary assertions in the same script check the GDSII record stream directly,
 independent of KLayout version.
 

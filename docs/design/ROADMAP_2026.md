@@ -262,7 +262,7 @@ if (isMetal || isVia || wire.layer === 'contact') { ... }
 
 ### Шаг 2.12 — ERC: per-via dangling detection ✅ (2026-07-16)
 
-**Актуальная реализация:** `frontend/src/lib/erc/rules.ts`, см. [ERC](erc.md).
+**Актуальная реализация:** `frontend/src/lib/erc/rules.ts`, см. [ERC](../guides/erc.md).
 
 **Что:**
 - Замена перебора всех via-определений на поиск конкретного via по `ann.layer`

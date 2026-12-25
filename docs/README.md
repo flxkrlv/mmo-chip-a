@@ -1,0 +1,64 @@
+# Documentation
+
+Start with the user guide and the build guide for your target.
+
+## Core
+
+| Document | Description |
+| --- | --- |
+| [User guide](user-guide.md) | Tools, hotkeys, photo stitch/align, projects, simulation, diagnostics |
+| [Руководство пользователя](user-guide.ru.md) | Russian translation of the user guide |
+| [MCP server](mcp.md) | HTTP MCP endpoint, tools, approval and write gates |
+| [Tauri 2 build (main)](TAURI_BUILD.md) | Windows/Linux desktop builds, bundled runtime, GUI ML sidecar installer |
+| [Tauri migration design](TAURI_MIGRATION_DESIGN.md) | Desktop shell architecture and security model (Gate 10) |
+| [Electron build (legacy)](DESKTOP_BUILD.md) | Legacy Electron desktop shell |
+
+## Guides
+
+- [Analog device detection](guides/analog-devices.md)
+- [Analog library](guides/ANALOG_LIB.md)
+- [MOS transistor detection](guides/mos_detection.md)
+- [ERC](guides/erc.md) · [Netlist warnings](guides/netlist_warnings.md)
+- [LVS / N2N](guides/lvs-plan.md) · [LVS patterns](guides/lvs_patterns.md)
+- [Contour cell detection](guides/contour_cell_detection.md)
+- [QOI image support](guides/QOI.md)
+- [Training on Linux + Intel Arc](guides/training-xpu.md)
+
+## Design and plans
+
+- [Roadmap 2026](design/ROADMAP_2026.md)
+- [Image workspace design](design/IMAGE_WORKSPACE_DESIGN.md)
+- [Vectorization notes](design/VECTOR_SKELETON.md)
+- [Interactive schematic engine](design/interactive-schematic-engine-plan.md)
+- [BunnyGS / neteditorlite integration](design/bunnygs-neteditorlite-integration-plan.md)
+- [LLM circuit assistant, phase 1](design/assistant-phase1.md)
+- [Phase 2 plan](design/PHASE2_PLAN.md)
+- [Persistent level images](design/PERSISTENT_LEVEL_IMAGES_PLAN.md)
+- [Upstream sync plan](design/UPSTREAM_SYNC_PLAN.md)
+- [ML plan](design/ml_plan.md) · [ML implementation plan](design/ml_implementation_plan.md)
+
+## Reports
+
+- [GDSII core audit (Gate 0)](reports/gdsii-core-audit.md)
+- Gate 2: [final report](reports/gate2-final-report.md) · [circle/text proposal](reports/gate2-circle-text-proposal.md) · [geometry proposal](reports/gate2-geometry-proposal.md) · [KLayout validation](reports/gate2-text-klayout-validation.md) · [local demo](reports/gate2-local-demo.md)
+- Gate 3: [final report](reports/gate3-final-report.md) · [performance baseline](reports/gate3-performance-baseline.md)
+- Gate 4: [theme report](reports/gate4-theme-report.md)
+- Gate 5–8: [combined report](reports/gate5-8-final-report.md) · [settings](reports/gate5-settings-report.md) · [image library](reports/gate6-image-library-report.md) · [image workspace](reports/gate7-image-workspace-report.md) · [i18n](reports/gate8-i18n-report.md)
+- Gate 10: [final report](reports/gate10-final-report.md) · [Electron vs Tauri benchmark](reports/gate10-benchmark-report.md)
+
+## Releases
+
+- [v1.9-alpha](releases/RELEASE_v1.9-alpha.md)
+- [v2.0](releases/RELEASE_v2.0.md)
+- [v2.1.0](releases/RELEASE_v2.1.0.md)
+- [Tiled overlay changelog (2026-08-14)](releases/CHANGELOG_2026-08-14_TILED_OVERLAY_RELEASE.md)
+
+## Reference and assets
+
+- [Reference code and notes](reference/README.md)
+- `assets/` — documentation images.
+
+## Archive
+
+- [Archived docs](archive/) — old plans, contributor integration plan, README drafts.
+- [Repository archive](../archive/README.md) — old agent notes, opencode plans, training scripts.

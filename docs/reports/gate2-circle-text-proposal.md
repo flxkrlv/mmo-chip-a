@@ -1,8 +1,8 @@
 # Gate 2.5–2.6 — техническое предложение (утверждено с уточнениями): Circle Tool в Cell RE и Text Tool + native GDSII TEXT
 
-**Статус:** утверждено с уточнениями. Пакеты G2.5 и G2.6 завершены (`8e899f7`, коммит G2.6 в текущей ветке); KLayout-валидация — `docs/gate2-text-klayout-validation.md`.
+**Статус:** утверждено с уточнениями. Пакеты G2.5 и G2.6 завершены (`8e899f7`, коммит G2.6 в текущей ветке); KLayout-валидация — `docs/reports/gate2-text-klayout-validation.md`.
 **База:** `75e82f9` (`integration/analog-re-wip`).
-**Связанные документы:** `CONTRIBUTOR_INTEGRATION_PLAN.md`, `docs/gdsii-core-audit.md`, `docs/gate2-geometry-proposal.md`.
+**Связанные документы:** `docs/archive/CONTRIBUTOR_INTEGRATION_PLAN.md`, `docs/reports/gdsii-core-audit.md`, `docs/reports/gate2-geometry-proposal.md`.
 
 ## 1. Цель и границы
 
@@ -33,7 +33,7 @@
 - `backend/src/api/annotations.ts`: generic `PUT /api/dies/:dieId/cell-types/:ctId` принимает полный `CellType`.
 - `frontend/src/components/dieViewer/useAnalogDrawTool.ts`, `DieViewerPage.tsx`: проверить фактическое наличие non-uniform scale workflow до реализации G2.5; `analogLayers` дормантны.
 - `frontend/src/components/dieViewer/InspectorPanel.tsx`: проверить, какой числовой редактор уже доступен для shape-свойств в Cell RE/Die Viewer, чтобы использовать существующий механизм для радиуса.
-- `docs/gdsii-core-audit.md`: ранее TEXT был вне Gate 1 из-за отклонённой contributor-модели; в G2.6 решение обновляется для native GDSII TEXT.
+- `docs/reports/gdsii-core-audit.md`: ранее TEXT был вне Gate 1 из-за отклонённой contributor-модели; в G2.6 решение обновляется для native GDSII TEXT.
 
 ## 3. G2.5 — Circle Tool в Cell RE
 
@@ -252,7 +252,7 @@ ENDEL
 
 ### 4.8 Документация и совместимость
 
-- Обновить `docs/gdsii-core-audit.md`: native GDSII TEXT утверждён и реализован; contributor `gdsText:`-маркеры и связанные UI/модель по-прежнему отклонены.
+- Обновить `docs/reports/gdsii-core-audit.md`: native GDSII TEXT утверждён и реализован; contributor `gdsText:`-маркеры и связанные UI/модель по-прежнему отклонены.
 - Backend generic `cell-types` route сохраняет `texts`; добавить round-trip тест (PUT→GET/файл проекта) и fixture round-trip с Circle+Text.
 - Extraction: `texts` не читается нигде; тесты «только текст → 0 shapes/devices/nets» и «текст рядом с diffusion не меняет netlist/ERC/N2N»; сравнение electrical outputs до/после.
 - Старые проекты без `texts` и без `LayerCircle`-изменений открываются без миграции.
@@ -298,4 +298,4 @@ ENDEL
 - [x] G2.6 Die Viewer: без инструмента создания/редактирования; `CellType.texts` рендерятся в placed instances с position/scale/rotation/mirror, layer visibility, zoom/pan, performance; никакого отдельного DieAnnotations text storage.
 - [x] G2.6 GDS: native TEXT в существующих `gdsWriter.ts`/`gdsExport.ts`, записи TEXT/LAYER/TEXTTYPE/PRESENTATION/STRANS/MAG/ANGLE/XY/STRING/ENDEL; `TEXTTYPE` из `GdsLayerMap.datatype`; STRANS всегда явно даже при mirror=false/angle=0; проверить порядок записей и MAG semantics в KLayout; не обещать одинаковую physical glyph height во всех viewers, различать nominal size/font display height/cap height/actual bbox; без независимой `heightPx`; проверить scale-once и orientation/mirror Y-down↔Y-up.
 - [x] G2.6 KLayout 0.26.7 обязательная проверка до коммита по полному списку §4.7; без проверки не коммитить.
-- [x] Обновить `docs/gdsii-core-audit.md` (native TEXT принят, contributor markers rejected).
+- [x] Обновить `docs/reports/gdsii-core-audit.md` (native TEXT принят, contributor markers rejected).

@@ -184,5 +184,5 @@ Planned commits, one per independent package:
 5. F057 only if warranted by re-profiling (rAF coalescing); otherwise document
    recorded decision and keep code unchanged.
 6. Re-run benchmark (`small`, `large`, `wires`, 3 repeats) and capture
-   before/after table in `docs/gate3-final-report.md`; note unconfirmed gains
+   before/after table in `docs/reports/gate3-final-report.md`; note unconfirmed gains
    and deferred items.

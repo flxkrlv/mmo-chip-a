@@ -28,7 +28,7 @@ ml/.venv/bin/python ml/train.py \
 Or use the convenience script:
 
 ```bash
-bash train_last_export.sh
+bash archive/training/train_last_export.sh
 ```
 
 ## Key parameters

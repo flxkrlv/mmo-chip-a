@@ -134,7 +134,7 @@ Highlights:
   security, data, runtime, packaging, rejected alternatives, limitations.
 - `docs/TAURI_BUILD.md`: build commands, prerequisites, toolchain note,
   runtime pin table, packaging layout, modes, user data, CI, limitations.
-- `docs/gate10-benchmark-report.md`: methodology, raw medians/ranges, memory,
+- `docs/reports/gate10-benchmark-report.md`: methodology, raw medians/ranges, memory,
   artifact sizes, regressions, recommendation.
 - `README.md` and `README.ru.md`: Tauri section, docs links, loopback note.
 - `docs/DESKTOP_BUILD.md`: Tauri pointer and shared data-lock note; Electron
@@ -166,7 +166,7 @@ Test logs and electrical outputs are local under `desktop-tauri/build/`
 (gitignored). No test was weakened or skipped to make the gate pass; the 7
 skipped backend tests are pre-existing.
 
-## 5. Benchmark summary (details in `docs/gate10-benchmark-report.md`)
+## 5. Benchmark summary (details in `docs/reports/gate10-benchmark-report.md`)
 
 Host: win32 x64, Windows 10.0.26100, 12 CPUs, 31.9 GB RAM. Electron vs Tauri
 medians:

@@ -359,11 +359,11 @@ axis-aligned bounds of the transformed image rect.
   undo/redo/nudge, preview geometry and snapshot building.
 - Bench script: `testdata/performance/gate7-workspace-bench.mjs`, outputs under gitignored
   `testdata/performance/.out/gate7/` (`summary.json` + synthetic PNG fixtures).
-- Latest full regression results and commit hashes: `docs/gate7-image-workspace-report.md`.
+- Latest full regression results and commit hashes: `docs/reports/gate7-image-workspace-report.md`.
 
 ## 10. Gate 8 i18n (outline, implemented separately)
 
 - `i18next` + `react-i18next`-style namespaced dictionaries under
   `frontend/src/i18n/<lang>/<namespace>.json`; EN fallback, full RU parity; interpolation and
   pluralization; typed keys; missing-key detection; language persisted as a user preference and
-  switchable live; technical identifiers stay literal. Details: `docs/gate8-i18n-report.md`.
+  switchable live; technical identifiers stay literal. Details: `docs/reports/gate8-i18n-report.md`.

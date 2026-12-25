@@ -110,7 +110,7 @@ Set the scale with a double-click on the ruler or right-click → **Set scale fr
 
 Overlay layer settings (visibility, opacity, offset) are saved per die in local storage. **Upload to Server** saves images to the die folder for automatic reload. Deleting an overlay on the server removes it for everyone using the project.
 
-Large images: pyramidal and tiled TIFF, including SubIFD/OME-TIFF and SVS, serve zoomed-out views from stored levels and decode only the needed region at high resolution. PNG and JPEG originals are converted at import (and on project ZIP import) to tiled LZW pyramidal TIFF; TIFF originals stay byte-for-byte. QOI originals import directly (`tileFormat=jpg|png|qoi`); QOI originals are converted once at import to a lossless tiled pyramidal TIFF. `npm run import-die -w backend -- my-die.png` imports from the command line; `npm run qoi:demo -w backend` runs the QOI demo. Tile generation resumes after a backend restart and skips existing tiles. See [QOI](QOI.md).
+Large images: pyramidal and tiled TIFF, including SubIFD/OME-TIFF and SVS, serve zoomed-out views from stored levels and decode only the needed region at high resolution. PNG and JPEG originals are converted at import (and on project ZIP import) to tiled LZW pyramidal TIFF; TIFF originals stay byte-for-byte. QOI originals import directly (`tileFormat=jpg|png|qoi`); QOI originals are converted once at import to a lossless tiled pyramidal TIFF. `npm run import-die -w backend -- my-die.png` imports from the command line; `npm run qoi:demo -w backend` runs the QOI demo. Tile generation resumes after a backend restart and skips existing tiles. See [QOI](guides/QOI.md).
 
 ## Cell operations and device registry
 
@@ -163,7 +163,7 @@ Double-click a cell in the Die Viewer to open it in RE Cell on the `RE Cell` tab
 3. Clipper2 splits the diffusion at every gate crossing. Each gate crossing produces a separate MOS device with `fingers = 1` and `multiplier = 1`; multiple gates are not aggregated into one multi-finger device.
 4. Drain and source segments cut from the same diffusion are kept separate, so they do not get shorted together. Contacts on the two sides of a gate connect to the corresponding source/drain segment; drain/source regions wired together by `metal1` (or `metal2` with a via) get the same net ID.
 
-Details: [MOS detection](mos_detection.md).
+Details: [MOS detection](guides/mos_detection.md).
 
 ### BJT (NPN / PNP / lateral PNP)
 
@@ -336,7 +336,7 @@ The **RNL** tab exports SPICE+RNL or Spectre+RNL through the external `analog-ca
 
 ## N2N — netlist-to-netlist comparison
 
-Open N2N from the Analog Netlist page (`Alt+4`). Netlist A starts with the project's extracted netlist and can be replaced; paste the other netlist into B. Classical LVS extracts a netlist from a physical layout and checks it against a schematic; N2N compares the two netlists supplied to it. See [comparison and compatibility notes](lvs-plan.md).
+Open N2N from the Analog Netlist page (`Alt+4`). Netlist A starts with the project's extracted netlist and can be replaced; paste the other netlist into B. Classical LVS extracts a netlist from a physical layout and checks it against a schematic; N2N compares the two netlists supplied to it. See [comparison and compatibility notes](guides/lvs-plan.md).
 
 | Engine | When |
 | --- | --- |
@@ -395,7 +395,7 @@ Both features live in the right panel of the Die Viewer and depend on the option
 - **Trace regions** — persisted rectangular or polygonal regions restrict vectorization to chosen areas; without regions the whole die is traced.
 - **Trace blockages** — persisted `rect`/`poly` blockages exclude traces inside them, including inside a trace region (blockage wins). Both are editable, undoable and styled separately in the Trace tab.
 
-Current limits: one metal layer at a time; vias are not extracted. Whole-die decoding of dense layouts can over-bridge nets. See [Vectorization](VECTOR_SKELETON.md).
+Current limits: one metal layer at a time; vias are not extracted. Whole-die decoding of dense layouts can over-bridge nets. See [Vectorization](design/VECTOR_SKELETON.md).
 
 ## Pcell library and upstream tools
 
@@ -429,4 +429,4 @@ Data leaving the machine: the configured provider receives the prompt payload. *
 - **ngspice `.step`/`.param` do not work.** Switch from WASM to server-side ngspice and set the binary path; the machine must have ngspice installed.
 - **Template matching or vectorization is greyed out.** The ML sidecar is not available. In the Tauri desktop app open **Settings → ML Sidecar**: the status shows whether the plugin is installed and Python 3.10+ is available, and **Run Install script** installs the environment.
 - **MCP client waits on the first call.** Approve the die in the GUI prompt (up to 50 s).
-- **ERC findings.** See [ERC](erc.md) and configure rules per project in ERC settings.
+- **ERC findings.** See [ERC](guides/erc.md) and configure rules per project in ERC settings.

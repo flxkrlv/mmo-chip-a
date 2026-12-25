@@ -1,7 +1,7 @@
 # Gate 3.0 performance harness
 
 Reproducible browser benchmark for the die viewer, used to produce
-`docs/gate3-performance-baseline.md`. Everything runs locally against built
+`docs/reports/gate3-performance-baseline.md`. Everything runs locally against built
 `backend/dist` + `frontend/dist`, with fixture copies under
 `testdata/performance/.out/` (gitignored). No machine-specific paths are baked
 into fixtures or scripts.

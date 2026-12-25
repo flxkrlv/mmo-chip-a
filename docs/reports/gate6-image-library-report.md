@@ -2,7 +2,7 @@
 
 Date: 2026-12-24
 Branch: `integration/analog-re-wip` (local only, not pushed)
-Scope: `docs/IMAGE_WORKSPACE_DESIGN.md`, shared/browser/backend image library, composite DIE preview, DIE/ZIP integration, `/images` UI, ThumbCard composite thumbnail + WS presence badge.
+Scope: `docs/design/IMAGE_WORKSPACE_DESIGN.md`, shared/browser/backend image library, composite DIE preview, DIE/ZIP integration, `/images` UI, ThumbCard composite thumbnail + WS presence badge.
 Deferred to later gates: Image Workspace Registration/Photo Stitch (Gate 7), full i18n (Gate 8), RBAC on library mutations (Gate 9), Paint (not started).
 
 ## 1. Storage & dedup
@@ -83,7 +83,7 @@ Global router mounted at `/api/image-library`; project mirror at `/api/dies/:die
 
 ## 7. Changed files (Gate 6)
 
-- Docs: `docs/IMAGE_WORKSPACE_DESIGN.md`, `docs/gate6-image-library-report.md`, `CONTRIBUTOR_INTEGRATION_PLAN.md`.
+- Docs: `docs/design/IMAGE_WORKSPACE_DESIGN.md`, `docs/reports/gate6-image-library-report.md`, `docs/archive/CONTRIBUTOR_INTEGRATION_PLAN.md`.
 - Shared: `shared/src/imageLibrary.ts` (new), `shared/package.json`.
 - Backend: `backend/src/imageLibrary.ts` (new), `backend/src/diePreview.ts` (new), `backend/src/imageLibrary.test.ts` (new), `backend/src/api/overlayImages.ts`, `backend/src/api/projectIO.ts`, `backend/src/api/tiles.ts`, `backend/src/app.ts`, `backend/src/dieImport/importer.ts`, `backend/src/projectIO.test.ts`, `backend/package.json`.
 - Frontend: `frontend/src/api/imageLibrary.ts` (new), `frontend/src/routes/ImagesPage.tsx` (new), `frontend/src/components/dieViewer/ImageLibraryPickerDialog.tsx` (new), `frontend/src/api/imageLibrary.test.ts` (new), `frontend/src/api/overlayImages.ts`, `frontend/src/components/dieViewer/OutlineTree.tsx`, `frontend/src/components/library/ThumbCard.tsx`, `frontend/src/App.tsx`, `frontend/src/components/shell/TopBar.tsx`, `frontend/src/lib/hotkeys.ts`.

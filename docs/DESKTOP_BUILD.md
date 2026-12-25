@@ -2,7 +2,7 @@
 
 > **Legacy.** The main desktop version is Tauri 2 in `desktop-tauri/`; see the
 > [Tauri build guide](TAURI_BUILD.md), [migration design](TAURI_MIGRATION_DESIGN.md),
-> [benchmark report](gate10-benchmark-report.md) and [final report](gate10-final-report.md).
+> [benchmark report](reports/gate10-benchmark-report.md) and [final report](reports/gate10-final-report.md).
 > Electron remains in `desktop/` as legacy and this document still describes it.
 > Both shells share the backend's `<dataRoot>/.instance.lock`, so two backends
 > cannot write the same data directory at once. Tauri local mode is

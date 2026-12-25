@@ -60,7 +60,7 @@ F035–F037 (RE-инструменты) и карандашные заметки
 - Генератор: `testdata/gdsii/textValidation.ts`; чекер: `testdata/gdsii/check_text_klayout.py`.
 - Результат: 32 native TEXT, 32 flattened instance texts; raw binary: 2 TEXT elements.
 - Покрыто: 9/9 align×valign, font 0–3, mirror, angle 0/90/180/270, несколько nominal sizes, anchors, layer/TEXTTYPE, repeated/scaled/rotated/mirrored instances, text-only structures, Circle+Text в одной Cell, порядок records boundaries → paths → texts → references.
-- Подробности и команды: `docs/gate2-text-klayout-validation.md`.
+- Подробности и команды: `docs/reports/gate2-text-klayout-validation.md`.
 - Ограничение: в системе установлен KLayout 0.29.0, а не упомянутый ранее 0.26.7; raw binary assertions в том же скрипте не зависят от версии KLayout.
 
 ### 2.5. Неизменность электрики и GDS без Text
@@ -88,8 +88,8 @@ F035–F037 (RE-инструменты) и карандашные заметки
 
 ## 4. Документация
 
-- `CONTRIBUTOR_INTEGRATION_PLAN.md` — статусы пакетов и F025.
-- `docs/gate2-circle-text-proposal.md` — утверждённая спецификация G2.5/G2.6.
-- `docs/gate2-text-klayout-validation.md` — KLayout-валидация.
-- `docs/gdsii-core-audit.md` — native TEXT принят, contributor markers rejected.
-- `docs/gate2-local-demo.md` — локальная демонстрация.
+- `docs/archive/CONTRIBUTOR_INTEGRATION_PLAN.md` — статусы пакетов и F025.
+- `docs/reports/gate2-circle-text-proposal.md` — утверждённая спецификация G2.5/G2.6.
+- `docs/reports/gate2-text-klayout-validation.md` — KLayout-валидация.
+- `docs/reports/gdsii-core-audit.md` — native TEXT принят, contributor markers rejected.
+- `docs/reports/gate2-local-demo.md` — локальная демонстрация.

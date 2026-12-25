@@ -261,8 +261,8 @@ Tests and harness:
 
 Docs:
 
-- `docs/gate4-theme-report.md` (this file)
-- `CONTRIBUTOR_INTEGRATION_PLAN.md` — Gate 4 status/results updated.
+- `docs/reports/gate4-theme-report.md` (this file)
+- `docs/archive/CONTRIBUTOR_INTEGRATION_PLAN.md` — Gate 4 status/results updated.
 
 ## 4. Acceptance criteria (updated — replaces byte-identical canvas requirement)
 

@@ -63,7 +63,7 @@ For a simpler view, collapse series or parallel resistor and capacitor networks 
 
 Use **ERC** while tracing to flag problems with wires, vias, I/O labels and analog devices. Rules are configurable per project.
 
-Once you have a netlist, **N2N** compares it with another extraction or a reference SPICE netlist. Match by name when device identifiers are stable. If the devices have been renumbered, use topology-based comparison with `vyges-lvs`. Both inputs are netlists; N2N is not a layout-versus-schematic check. See the [N2N notes](docs/lvs-plan.md) for engines and limitations.
+Once you have a netlist, **N2N** compares it with another extraction or a reference SPICE netlist. Match by name when device identifiers are stable. If the devices have been renumbered, use topology-based comparison with `vyges-lvs`. Both inputs are netlists; N2N is not a layout-versus-schematic check. See the [N2N notes](docs/guides/lvs-plan.md) for engines and limitations.
 
 ### Export and simulate
 
@@ -100,7 +100,7 @@ To run only the backend and frontend, open two terminals in the repository root.
 
 **Tauri 2 (`desktop-tauri/`) is the main desktop version.** Electron (`desktop/`) is kept as legacy.
 
-- **Tauri 2 (`desktop-tauri/`, main)** — bundled official Node.js LTS runtime runs the existing backend; NSIS installer, MSI and portable ZIP on Windows; AppImage/deb/rpm pipeline on Linux. Build locally with `npm run desktop:tauri:build:win` or `npm run desktop:tauri:build:linux`; Windows release artifacts are collected under `dist-tauri/` by `npm run desktop:tauri:portable`. The optional ML sidecar can be installed from **Settings → ML Sidecar → Run Install script**, which detects the platform and runs the bundled installer with a live log; the manual `installers/setup_ml.*` scripts remain available as a fallback. See the [Tauri build guide](docs/TAURI_BUILD.md), [migration design](docs/TAURI_MIGRATION_DESIGN.md), [Gate 10 benchmark report](docs/gate10-benchmark-report.md) and [Gate 10 final report](docs/gate10-final-report.md). Tauri local mode binds its backend to `127.0.0.1`; use `--serve` to expose it on the network. Linux bundles are wired into CI but not yet runtime-verified.
+- **Tauri 2 (`desktop-tauri/`, main)** — bundled official Node.js LTS runtime runs the existing backend; NSIS installer, MSI and portable ZIP on Windows; AppImage/deb/rpm pipeline on Linux. Build locally with `npm run desktop:tauri:build:win` or `npm run desktop:tauri:build:linux`; Windows release artifacts are collected under `dist-tauri/` by `npm run desktop:tauri:portable`. The optional ML sidecar can be installed from **Settings → ML Sidecar → Run Install script**, which detects the platform and runs the bundled installer with a live log; the manual `installers/setup_ml.*` scripts remain available as a fallback. See the [Tauri build guide](docs/TAURI_BUILD.md), [migration design](docs/TAURI_MIGRATION_DESIGN.md), [Gate 10 benchmark report](docs/reports/gate10-benchmark-report.md) and [Gate 10 final report](docs/reports/gate10-final-report.md). Tauri local mode binds its backend to `127.0.0.1`; use `--serve` to expose it on the network. Linux bundles are wired into CI but not yet runtime-verified.
 - **Electron (`desktop/`, legacy)** — covered by the [Electron desktop build guide](docs/DESKTOP_BUILD.md). Build locally with `npm run desktop:build:win` or `npm run desktop:build:linux`; artifacts are written to `desktop/build/dist/` (on Windows a zip of the unpacked app; on Linux AppImage and deb). The desktop workflow builds on `desktop-v*` tags or by manual dispatch and uploads artifacts per OS.
 
 Both shells can run as a local instance, as a shared server (`--serve`), or as
@@ -144,13 +144,13 @@ Check the image scale and process parameters before relying on extracted values.
 | Task | Guide |
 | --- | --- |
 | Learn the tools, hotkeys, Photo Stitch and Align, projects, simulation and diagnostics | [User guide](docs/user-guide.md) |
-| Draw and extract analog devices | [Analog device detection](docs/analog-devices.md) |
-| Understand how MOS devices are extracted | [MOS detection](docs/mos_detection.md) |
+| Draw and extract analog devices | [Analog device detection](docs/guides/analog-devices.md) |
+| Understand how MOS devices are extracted | [MOS detection](docs/guides/mos_detection.md) |
 | Build and run the desktop application | [Tauri build (main)](docs/TAURI_BUILD.md) · [Electron build (legacy)](docs/DESKTOP_BUILD.md) |
-| Review the Tauri shell architecture and Gate 10 results | [Migration design](docs/TAURI_MIGRATION_DESIGN.md) · [Benchmark](docs/gate10-benchmark-report.md) · [Final report](docs/gate10-final-report.md) |
-| Check connectivity and compare netlists | [ERC](docs/erc.md) · [N2N](docs/lvs-plan.md) |
-| Explore automatic wire tracing | [Vectorization](docs/VECTOR_SKELETON.md) |
-| Understand QOI tile storage | [QOI](docs/QOI.md) |
+| Review the Tauri shell architecture and Gate 10 results | [Migration design](docs/TAURI_MIGRATION_DESIGN.md) · [Benchmark](docs/reports/gate10-benchmark-report.md) · [Final report](docs/reports/gate10-final-report.md) |
+| Check connectivity and compare netlists | [ERC](docs/guides/erc.md) · [N2N](docs/guides/lvs-plan.md) |
+| Explore automatic wire tracing | [Vectorization](docs/design/VECTOR_SKELETON.md) |
+| Understand QOI tile storage | [QOI](docs/guides/QOI.md) |
 | Export schematic layouts | [Analog Canvas bridge](tools/analog-canvas/README.md) |
 | Connect automation tools | [MCP server](docs/mcp.md) |
 

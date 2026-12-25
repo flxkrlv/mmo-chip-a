@@ -98,7 +98,7 @@
 - Для Gate 4 доступен локальный KLayout 0.26.7. Проверка нового writer
   должна включать и синтетические эталоны, и визуальное сравнение
   нескольких живых проектов, как описано в
-  [техническом плане](bunnygs-neteditorlite-integration-plan.md).
+  [техническом плане](../design/bunnygs-neteditorlite-integration-plan.md).
 
 ## G2.6 — нативный GDSII TEXT (согласовано)
 

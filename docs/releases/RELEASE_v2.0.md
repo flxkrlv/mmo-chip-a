@@ -114,7 +114,7 @@
 - New **`npm run import-die -w backend -- <file>`** CLI imports a die directly
   from disk.
 - Demo/test generator: `npm run qoi:demo -w backend`; documentation in
-  [`docs/QOI.md`](QOI.md).
+  [`docs/guides/QOI.md`](../guides/QOI.md).
 
 ## Die viewer, trace regions and floorplans
 
@@ -157,7 +157,7 @@
 - README (EN and RU): updated schematic rendering, workspace, RNL workflow,
   QOI/import notes, trace regions, resource bounds, MCP tool count, hotkeys and
   repository structure.
-- Added `docs/QOI.md`; updated `docs/mcp.md` and
+- Added `docs/guides/QOI.md`; updated `docs/mcp.md` and
   `tools/analog-canvas/README.md` for stock analog-canvas setup.
 
 ## Breaking changes and upgrade notes

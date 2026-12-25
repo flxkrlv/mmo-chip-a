@@ -1,7 +1,7 @@
 /**
  * GDSII stream writer. Record framing, INT2/INT4, ASCII, REAL8 and the
  * library/BOUNDARY stream are adapted from the local contributor's MIT
- * `frontend/src/lib/export/gdsWriter.ts` (see docs/gdsii-core-audit.md).
+ * `frontend/src/lib/export/gdsWriter.ts` (see docs/reports/gdsii-core-audit.md).
  * This module works in integer database units with no project dependencies.
  */
 export interface GdsPoint {

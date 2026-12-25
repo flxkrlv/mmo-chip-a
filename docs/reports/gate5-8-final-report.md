@@ -9,10 +9,10 @@ Stop point: Gate 9 (Multi-user Administration / RBAC) has **not** been started.
 
 | Gate | Package | Commit | Report |
 |---|---|---|---|
-| Gate 5 | Settings architecture, tiered sync/ETag/409/WS, export/import v2, tabbed Settings UI | `d3403cb` | `docs/gate5-settings-report.md` |
-| Gate 6 | Image Library (global/project), composite preview, DIE/ZIP compatibility, `/images` UI | `1fc818d` | `docs/gate6-image-library-report.md` |
-| Gate 7 | Image Workspace: Registration + non-destructive Photo Stitch, sessions, jobs, benchmark | `4cadf0f` | `docs/gate7-image-workspace-report.md` |
-| Gate 8 | Lightweight in-house EN/RU i18n, persistence, settings export/import, visual verification | `fb3b18f` | `docs/gate8-i18n-report.md` |
+| Gate 5 | Settings architecture, tiered sync/ETag/409/WS, export/import v2, tabbed Settings UI | `d3403cb` | `docs/reports/gate5-settings-report.md` |
+| Gate 6 | Image Library (global/project), composite preview, DIE/ZIP compatibility, `/images` UI | `1fc818d` | `docs/reports/gate6-image-library-report.md` |
+| Gate 7 | Image Workspace: Registration + non-destructive Photo Stitch, sessions, jobs, benchmark | `4cadf0f` | `docs/reports/gate7-image-workspace-report.md` |
+| Gate 8 | Lightweight in-house EN/RU i18n, persistence, settings export/import, visual verification | `fb3b18f` | `docs/reports/gate8-i18n-report.md` |
 
 All four are separate commits on `integration/analog-re-wip`; this final report is a separate
 docs-only commit on the same branch. Untracked audit/session noise
@@ -102,7 +102,7 @@ docs-only commit on the same branch. Untracked audit/session noise
 |---|---|---|
 | **Adapted contributor ideas/code** | F009–F013 (settings tiers, global/project/user settings, overlay/WS settings), F032 (existing preference infrastructure), F044 (Photo Stitch editor concept) | Settings work was rewritten into the unified `shared/src/settings.ts` tier model and existing preference/API architecture, not copied wholesale; F032's existing prefs kept compatible. F044 was accepted only as a non-destructive server-side Stitch inside the current base-image + overlay DIE model; contributor `StitchPage` and image-only DIE data model were not transplanted. |
 | **Self-implemented for this repo** | Image Library backend/API/UI/ZIP integration, composite DIE preview and cache invalidation, `/images` page, ThumbCard composite + presence badge, Image Workspace route/UI/sessions, NCC registration, stitch job manager and renderer, workspace benchmark, EN/RU i18n runtime/dictionaries/persistence/language picker, visual capture pass | Implemented against current `DieRecord`/`DieAnnotations`/overlay/tile/annotation APIs; no contributor binary needed. |
-| **Rejected (not carried over)** | F004–F008 auth/ACL/backup/JWT changes, F014 `data/projects` flat layout, F015 image-only DIE/base-image model, F034 fixed 40000×40000 work area, plus other Rejected rows in `CONTRIBUTOR_INTEGRATION_PLAN.md` | Preserved current data model, DIE identity and electrical/extraction/UUID/annotation semantics. |
+| **Rejected (not carried over)** | F004–F008 auth/ACL/backup/JWT changes, F014 `data/projects` flat layout, F015 image-only DIE/base-image model, F034 fixed 40000×40000 work area, plus other Rejected rows in `docs/archive/CONTRIBUTOR_INTEGRATION_PLAN.md` | Preserved current data model, DIE identity and electrical/extraction/UUID/annotation semantics. |
 | **Deferred / not started** | F043 Paint dialog; F035–F037 free-form analog conductor tools; F042 overlay transform/crop + tile retry tweaks; F020–F023 ML sidecar work; F026–F028 desktop helper scripts; F041/F046/F047 remaining UI polish; Gate 9 RBAC/admin; remaining English-only i18n reference subpanels (`ShortcutsPanel` `SHORTCUT_GROUPS`, `SheetRConfigPanel`, `CapDensityConfigPanel`) | None block Gates 5–8. Gate 9 is the explicit stop point requested. |
 
 ## 4. Architecture decisions
@@ -263,7 +263,7 @@ Manual GUI acceptance path:
   Vite on port 5175; originals were not modified. Capture script and logs are in ignored
   `testdata/performance/.out/gate8/` (`shoot.mjs`, logs, temporary `demo-data/` copy, temp
   Vite config). For a clean-clone demo use `prepare-data.mjs` and/or upload
-  `docs/die-viewer-analog-workflow.png` plus a generated source image.
+  `docs/assets/die-viewer-analog-workflow.png` plus a generated source image.
 
 ## 11. Comparative screenshots (EN/RU × Light/Dark)
 

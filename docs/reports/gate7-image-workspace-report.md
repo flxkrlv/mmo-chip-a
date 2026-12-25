@@ -57,7 +57,7 @@ i18n (Gate 8, next commit).
   (max 50, finished entries pruned after 10 minutes), cooperative cancel between sources.
 - **API** under `/api/dies/:dieId/image-workspace`: sessions GET/PUT/DELETE, register POST,
   render POST, stitch POST/GET/DELETE; actual request/response shapes and errors documented in
-  `docs/IMAGE_WORKSPACE_DESIGN.md` §7.1.
+  `docs/design/IMAGE_WORKSPACE_DESIGN.md` §7.1.
 - **ZIP**: export adds `image-workspace/sessions.json` (validated/rewritten); import extracts the
   exact entry, validates and fails closed; prune/rollback covers the directory; legacy archives
   import unchanged.
@@ -203,8 +203,8 @@ NCC)` at the converged pose so periodic/spurious matches stay below the 0.2 thre
   `frontend/src/App.tsx`, `frontend/src/components/shell/TopBar.tsx`,
   `frontend/src/lib/hotkeys.ts`.
 - Tooling/docs: `testdata/performance/gate7-workspace-bench.mjs` (new),
-  `docs/IMAGE_WORKSPACE_DESIGN.md`, `docs/gate7-image-workspace-report.md`,
-  `CONTRIBUTOR_INTEGRATION_PLAN.md`.
+  `docs/design/IMAGE_WORKSPACE_DESIGN.md`, `docs/reports/gate7-image-workspace-report.md`,
+  `docs/archive/CONTRIBUTOR_INTEGRATION_PLAN.md`.
 - Excluded untracked noise: `CONTRIBUTOR_CODE_AUDIT.md`,
   `session-723cae9a-7eac-4c72-a3e4-de078878525f.md`; generated `.out/` remains ignored.
 

@@ -28,7 +28,7 @@ half the thinnest kept wire"; per-point cap never exceeds the corridor:
 min(delta, distance-to-boundary - 0.5).
 
 `oct_strict` (hard mode: rubber-band guarantee inside the eroded polygon)
-is deliberately NOT here yet — see docs/VECTOR_SKELETON.md.
+is deliberately NOT here yet — see docs/design/VECTOR_SKELETON.md.
 
 The pure polygon-medial-axis (Delaunay circumcenter) attempt is in git
 history ("sliver web"): thin-web phantom junctions cascaded under spur

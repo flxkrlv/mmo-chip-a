@@ -21,7 +21,7 @@ isolated `CHIPTOOL_DATA_ROOT`.
 
 | Package | Commit | Change | Files |
 |---|---|---|---|
-| G3.0 | `a37fd76` | Measured baseline, harness, bottleneck list, rolling decision notes | `docs/gate3-performance-baseline.md`, `testdata/performance/**` |
+| G3.0 | `a37fd76` | Measured baseline, harness, bottleneck list, rolling decision notes | `docs/reports/gate3-performance-baseline.md`, `testdata/performance/**` |
 | G3.1 / F019 | `62228a3` | Annotations GET `ETag: W/"rev-N"` + `Cache-Control: no-cache` + `If-None-Match` → `304` empty; analog-layers PUT goes through `withDieLock`/`readAnnotations`/`writeAnnotations` and `onAnnotationsChanged(dieId, rev, originClientId)`; tests | `backend/src/api/annotations.ts`, `analogExport.ts`, `app.ts`, `annotationsPersistence.test.ts`, `package.json` |
 | G3.2 / F017 | `bd54fba` | Async Brotli/gzip compression middleware (`httpCompression.ts`), q-value/wildcard `Accept-Encoding` parser, `Vary`, weak ETags for encoded representations, bounded static LRU keyed path+mtime+size+encoding; tests + measurements | `backend/src/httpCompression.ts`, `httpCompression.test.ts`, `app.ts`, `annotationsPersistence.test.ts`, `package.json` |
 | G3.3 / F029 | `3a047c0` | All 9 pages lazy-loaded via `React.lazy` + `Suspense` (`RouteFallback`); Vite `manualChunks` splits `vendor-react` / `vendor-tanstack` | `frontend/src/App.tsx`, `frontend/vite.config.ts` |

@@ -272,6 +272,6 @@ validation path for Linux bundles.
   runtime.
 - Unsigned installers; no auto-update.
 - Manual GUI acceptance remains a separate checklist item (see
-  [gate10-final-report.md](gate10-final-report.md)).
+  [gate10-final-report.md](reports/gate10-final-report.md)).
 - Full Electron-vs-Tauri die/image benchmarking needs the real `data/` fixtures
   and was not part of this run; see the benchmark report for what was measured.
