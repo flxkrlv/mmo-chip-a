@@ -1,9 +1,17 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { readFileSync } from "node:fs";
 import path from "node:path";
+
+const packageJson = JSON.parse(
+  readFileSync(new URL("./package.json", import.meta.url), "utf8"),
+) as { version?: string };
 
 export default defineConfig({
   plugins: [react()],
+  define: {
+    __APP_VERSION__: JSON.stringify(packageJson.version ?? "unknown"),
+  },
   // NetlistDraw is consumed as a package but can be rebuilt locally without
   // changing its npm version. Keep Vite's prebundle in sync with those builds.
   optimizeDeps: {

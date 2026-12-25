@@ -19,22 +19,22 @@ export function GlobalSettingsPanel() {
   return <SettingsPanel
     open={open}
     onClose={() => setOpen(false)}
-    deviceOverlayOn={false}
-    setDeviceOverlayOn={() => {}}
+    deviceOverlayOn={prefs.deviceOverlayOn}
+    setDeviceOverlayOn={prefs.setDeviceOverlayOn}
     perfHudOn={prefs.perfHudOn}
     setPerfHudOn={prefs.setPerfHudOn}
-    cellsLocked={false}
-    setCellsLocked={() => {}}
-    showTermNetIds={false}
-    setShowTermNetIds={() => {}}
-    showCellRelations={false}
-    setShowCellRelations={() => {}}
-    viaLabelsVisible={false}
-    setViaLabelsVisible={() => {}}
-    floorplanOverlayOn={false}
-    setFloorplanOverlayOn={() => {}}
-    showFloorplanIO={false}
-    setShowFloorplanIO={() => {}}
+    cellsLocked={prefs.cellsLocked}
+    setCellsLocked={prefs.setCellsLocked}
+    showTermNetIds={prefs.showTermNetIds}
+    setShowTermNetIds={prefs.setShowTermNetIds}
+    showCellRelations={prefs.showCellRelations}
+    setShowCellRelations={prefs.setShowCellRelations}
+    viaLabelsVisible={prefs.viaLabelsVisible}
+    setViaLabelsVisible={prefs.setViaLabelsVisible}
+    floorplanOverlayOn={prefs.floorplanOverlayOn}
+    setFloorplanOverlayOn={prefs.setFloorplanOverlayOn}
+    showFloorplanIO={prefs.showFloorplanIO}
+    setShowFloorplanIO={prefs.setShowFloorplanIO}
     llmProvider={prefs.llmProvider}
     setLlmProvider={prefs.setLlmProvider}
     assistantDataFlags={prefs.assistantDataFlags}

@@ -34,6 +34,7 @@ import {
   type ParsedSettingsFile,
   type PreviewStatus
 } from "../../lib/userSettingsFile";
+import { buildVersion, fetchAppVersion } from "../../lib/appVersion";
 
 type Props = {
   open: boolean;
@@ -71,7 +72,7 @@ type Props = {
   setNgspicePath: (v: string) => void;
 };
 
-type TabKey = "general" | "appearance" | "editor" | "hotkeys" | "project" | "import-export";
+type TabKey = "general" | "appearance" | "editor" | "hotkeys" | "project" | "import-export" | "about";
 
 const TABS: Array<{ key: TabKey; labelKey: TranslationKey }> = [
   { key: "general", labelKey: "settings:tabs.general" },
@@ -79,7 +80,8 @@ const TABS: Array<{ key: TabKey; labelKey: TranslationKey }> = [
   { key: "editor", labelKey: "settings:tabs.editor" },
   { key: "hotkeys", labelKey: "settings:tabs.hotkeys" },
   { key: "project", labelKey: "settings:tabs.project" },
-  { key: "import-export", labelKey: "settings:tabs.importExport" }
+  { key: "import-export", labelKey: "settings:tabs.importExport" },
+  { key: "about", labelKey: "settings:tabs.about" }
 ];
 
 const GROUP_LABEL_KEYS: Record<SettingGroup, TranslationKey> = {
@@ -104,10 +106,11 @@ const LLM_PRESETS: Record<string, { baseUrl: string; model: string }> = {
 function Toggle({ label, checked, onChange, title }: { label: string; checked: boolean; onChange: (v: boolean) => void; title?: string }) {
   return (
     <label
+      className="check"
       title={title}
       style={{
         display: "flex", alignItems: "center", gap: 8,
-        padding: "4px 0", cursor: "pointer"
+        padding: "4px 0", marginLeft: 0, cursor: "pointer"
       }}
     >
       <input
@@ -116,7 +119,7 @@ function Toggle({ label, checked, onChange, title }: { label: string; checked: b
         onChange={(e) => onChange(e.target.checked)}
         style={{ margin: 0 }}
       />
-      <span style={{ fontSize: 11, color: "var(--ink2)" }}>{label}</span>
+      <span style={{ fontSize: 11 }}>{label}</span>
     </label>
   );
 }
@@ -621,6 +624,80 @@ function ProjectTab() {
   );
 }
 
+const REPO_BASE = "https://github.com/flxkrlv/mmo-chip-a";
+
+const ABOUT_LINKS: Array<{ labelKey: TranslationKey; url: string }> = [
+  { labelKey: "settings:about.repository", url: REPO_BASE },
+  { labelKey: "settings:about.documentation", url: `${REPO_BASE}/tree/main/docs` },
+  { labelKey: "settings:about.userGuide", url: `${REPO_BASE}/blob/main/docs/user-guide.md` },
+  { labelKey: "settings:about.mcp", url: `${REPO_BASE}/blob/main/docs/mcp.md` },
+  { labelKey: "settings:about.tauriBuild", url: `${REPO_BASE}/blob/main/docs/TAURI_BUILD.md` }
+];
+
+function AboutTab() {
+  const { t } = useI18n();
+  const [version, setVersion] = useState(buildVersion);
+  useEffect(() => {
+    let cancelled = false;
+    void fetchAppVersion().then((value) => {
+      if (!cancelled) setVersion(value);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return (
+    <>
+      <div style={{ marginBottom: 16 }}>
+        <div style={sectionTitleStyle}>{t("settings:about.section")}</div>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "4px 0" }}>
+          <span style={{ fontSize: 12, color: "var(--ink)", fontWeight: 600 }}>MMO-CHIP-A</span>
+          <div style={{ flex: 1 }} />
+          <span style={{ fontSize: 11, color: "var(--ink3)" }}>{t("settings:about.version")}</span>
+          <code
+            style={{
+              fontFamily: "var(--mono)",
+              fontSize: 11,
+              color: "var(--ink)",
+              padding: "1px 6px",
+              border: "1px solid var(--l2)",
+              borderRadius: 4,
+              background: "var(--l1)"
+            }}
+          >
+            {version}
+          </code>
+        </div>
+      </div>
+      <div>
+        <div style={sectionTitleStyle}>{t("settings:about.links")}</div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+          {ABOUT_LINKS.map((link) => (
+            <a
+              key={link.labelKey}
+              href={link.url}
+              target="_blank"
+              rel="noreferrer noopener"
+              style={{
+                fontSize: 11,
+                color: "var(--accent)",
+                padding: "4px 0",
+                cursor: "pointer"
+              }}
+            >
+              {t(link.labelKey)}
+            </a>
+          ))}
+        </div>
+        <div style={{ fontSize: 10, color: "var(--ink3)", marginTop: 6 }}>
+          {t("settings:about.linksNote")}
+        </div>
+      </div>
+    </>
+  );
+}
+
 function HotkeysTab() {
   return (
     <div
@@ -725,9 +802,10 @@ function ImportExportTab() {
           {groups.map((group) => (
             <label
               key={group}
+              className="check"
               style={{
                 display: "flex", alignItems: "center", gap: 5,
-                fontSize: 11, color: "var(--ink2)", cursor: "pointer"
+                marginLeft: 0, fontSize: 11, color: "var(--ink2)", cursor: "pointer"
               }}
             >
               <input
@@ -838,19 +916,22 @@ function ImportExportTab() {
                       fontSize: 10
                     }}
                   >
-                    <input
-                      type="checkbox"
-                      disabled={entry.status !== "valid"}
-                      checked={entry.status === "valid" && selectedKeys.has(entry.key)}
-                      onChange={() =>
-                        setSelectedKeys((prev) => {
-                          const next = new Set(prev);
-                          if (next.has(entry.key)) next.delete(entry.key);
-                          else next.add(entry.key);
-                          return next;
-                        })
-                      }
-                    />
+                    <span className="check" style={{ marginLeft: 0 }}>
+                      <input
+                        type="checkbox"
+                        aria-label={entry.key}
+                        disabled={entry.status !== "valid"}
+                        checked={entry.status === "valid" && selectedKeys.has(entry.key)}
+                        onChange={() =>
+                          setSelectedKeys((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(entry.key)) next.delete(entry.key);
+                            else next.add(entry.key);
+                            return next;
+                          })
+                        }
+                      />
+                    </span>
                     <span style={{ fontFamily: "var(--mono)", color: "var(--ink)", minWidth: 140 }}>
                       {entry.key}
                     </span>
@@ -1124,6 +1205,7 @@ export function SettingsPanel({
           {tab === "hotkeys" && <HotkeysTab />}
           {tab === "project" && <ProjectTab />}
           {tab === "import-export" && <ImportExportTab />}
+          {tab === "about" && <AboutTab />}
         </div>
       </div>
     </div>

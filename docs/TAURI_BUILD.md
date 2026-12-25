@@ -107,6 +107,47 @@ resources/runtime/        bundled Node.js 24.24.0 LTS
 installers/               optional ML sidecar install scripts
 ```
 
+## Downloads, About, ML sidecar and MCP
+
+The main window installs a WebView2 `on_download` handler (`src-tauri/src/download.rs`).
+Anchor/Blob exports from the web app - die screenshots and PNG/SVG/JSON schematic
+exports, GDSII, settings JSON, image library downloads and so on - are saved to
+the OS Downloads folder (`%USERPROFILE%\Downloads` on Windows,
+`$XDG_DOWNLOAD_DIR` / `~/Downloads` on Linux) with a sanitized filename and
+automatic `name (1).ext` deduplication. Same-origin `http(s)`, same-origin
+`blob:` and `data:` URLs are allowed; other origins and schemes are refused.
+Each accepted download logs `download: <url> -> <path>` and
+`download finished ...` in `logs/mmo-chip.log`. Browser builds are unchanged.
+
+Settings → **About** shows the running app version plus repository,
+documentation, user-guide, MCP and Tauri-build links (opened in the default
+browser). The version comes from the native shell's `desktop_info().version`,
+falling back to `/api/health` (`{ ok: true, version }`) and then the
+compile-time frontend version. The health endpoint is additive for existing
+clients.
+
+**ML sidecar is an optional plugin, not bundled ready-to-run.** Staging copies
+`ml/sidecar.py` sources and `installers/setup_ml.{bat,ps1,sh}` but no Python
+venv, so a fresh install has `mlSidecar: false` and ML features answer
+"sidecar unreachable". To install it, run `setup_ml.bat` (or
+`setup_ml.ps1`/`setup_ml.sh`) from next to `mmo-chip.exe`; it creates
+`resources/app/ml/.venv` with Python and torch. On the next launch in local or
+`--serve` mode the shell starts the sidecar and probes `/health` in the
+background (up to 10 minutes for the first torch import). `--connect` and
+`--dev-vite` never start it. Without the plugin the shell still probes an
+already-running sidecar on `127.0.0.1:8001` (or the port in
+`CHIPTOOL_ML_SIDECAR_URL`), so an external install can answer. Reinstalling or
+replacing the app folder wipes `.venv`; re-run the installer afterwards.
+
+**MCP is the same backend endpoint, not a separate Electron feature.** The
+backend serves `POST /mcp` and `/api/mcp/*` in every mode. In Tauri local mode
+the default backend port is `3101` (`MMOCHECK_PORT` overrides it and the shell
+may pick the next free port if occupied), so the endpoint is
+`http://127.0.0.1:<backend-port>/mcp` — shown in the die viewer's **MCP** tab
+and logged as `chiptool backend listening on ...` at startup. `--serve` uses
+the same endpoint on the selected port. There is no separate Electron-only MCP
+implementation; `opencode.json`'s `mmo-chip-desktop` entry points at `:3101`.
+
 ## Windows packaging
 
 `npm run desktop:tauri:build:win` produces under

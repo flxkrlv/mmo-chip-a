@@ -8,7 +8,8 @@
     "editor": "Редактор",
     "hotkeys": "Горячие клавиши",
     "project": "Проект",
-    "importExport": "Импорт / Экспорт"
+    "importExport": "Импорт / Экспорт",
+    "about": "О приложении"
   },
   "groups": {
     "appearance": "Оформление",
@@ -134,5 +135,16 @@
     "floorplanOverlay": "Наложение плана кристалла",
     "floorplanIO": "Ввод/вывод плана",
     "reCell": "Настройки RE-ячейки"
+  },
+  "about": {
+    "section": "Приложение",
+    "version": "Версия",
+    "links": "Ссылки",
+    "repository": "Репозиторий GitHub",
+    "documentation": "Документация",
+    "userGuide": "Руководство пользователя",
+    "mcp": "MCP-сервер",
+    "tauriBuild": "Сборка Tauri",
+    "linksNote": "Ссылки открываются в браузере по умолчанию."
   }
 }

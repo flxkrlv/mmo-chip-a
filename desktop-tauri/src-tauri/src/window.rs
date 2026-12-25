@@ -10,6 +10,8 @@ use std::thread;
 use std::time::Duration;
 
 use tauri::webview::{Color, NewWindowResponse, PageLoadEvent};
+
+use crate::download;
 use tauri::{
   AppHandle, Manager, PhysicalPosition, PhysicalSize, State, Url, WebviewUrl, WebviewWindow,
   WebviewWindowBuilder, WindowEvent,
@@ -113,6 +115,11 @@ pub fn create_main_window(app: &AppHandle) -> Result<WebviewWindow, String> {
   let saved_position = saved.x.zip(saved.y);
   let bridge_enabled = state.bridge_enabled;
   let allowed_origin = state.origin.clone();
+  let download_origin_handler = state.origin.clone();
+  let downloads_dir = app
+    .path()
+    .download_dir()
+    .unwrap_or_else(|_| state.user_data.join("downloads"));
   let webview_data = state.user_data.join("webview");
 
   log(&format!(
@@ -133,6 +140,9 @@ pub fn create_main_window(app: &AppHandle) -> Result<WebviewWindow, String> {
     .zoom_hotkeys_enabled(false)
     .data_directory(webview_data)
     .on_navigation(move |url| security::allow_navigation(&allowed_origin, url))
+    .on_download(move |_webview, event| {
+      download::handle_download(event, &download_origin_handler, &downloads_dir)
+    })
     .on_new_window(|url, _features| {
       // Electron: http(s) window.open targets go to the real browser; every
       // in-app new window is denied.

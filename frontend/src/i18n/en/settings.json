@@ -8,7 +8,8 @@
     "editor": "Editor",
     "hotkeys": "Hotkeys",
     "project": "Project",
-    "importExport": "Import / Export"
+    "importExport": "Import / Export",
+    "about": "About"
   },
   "groups": {
     "appearance": "Appearance",
@@ -134,5 +135,16 @@
     "floorplanOverlay": "Floorplan overlay",
     "floorplanIO": "Floorplan I/O",
     "reCell": "RE Cell Settings"
+  },
+  "about": {
+    "section": "Application",
+    "version": "Version",
+    "links": "Links",
+    "repository": "GitHub repository",
+    "documentation": "Documentation",
+    "userGuide": "User guide",
+    "mcp": "MCP server",
+    "tauriBuild": "Tauri desktop build",
+    "linksNote": "Links open in your default browser."
   }
 }

@@ -20,6 +20,7 @@ mod backend;
 mod bridge;
 mod cli;
 mod dialog;
+mod download;
 mod logging;
 mod paths;
 mod process;
