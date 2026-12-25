@@ -21,6 +21,12 @@ import { listDieRecords, readDieRecord, writeJsonAtomic } from "./store.js";
 import { bmpToPng, isBmp } from "./image/bmp.js";
 import { resolveProjectDir } from "./projectLayout.js";
 import {
+  createLibraryTileManifest,
+  ensureLibraryTile,
+  invalidateLibraryTiles,
+  LibraryTileGoneError
+} from "./imageLibraryTiles.js";
+import {
   IMAGE_LIBRARY_DEFAULT_COLLECTION,
   type ImageLibraryAsset,
   type ImageLibraryCollection,
@@ -669,6 +675,7 @@ export async function deleteLibraryAsset(root: string, id: string): Promise<bool
     }
     await fs.rm(path.join(root, `${id}.thumb.jpg`), { force: true }).catch(() => undefined);
     await fs.rm(path.join(root, `${id}.preview.jpg`), { force: true }).catch(() => undefined);
+    await invalidateLibraryTiles(root, id);
     await writeImageLibraryIndex(root, {
       version: 1,
       collections: index.collections,
@@ -1053,6 +1060,64 @@ export function createImageLibraryRouter(config: { dataRoot: string }) {
     response.sendFile(derivative);
   }
 
+  async function handleTileManifest(root: LibraryRoot, request: import("express").Request, response: Response) {
+    const id = String(request.params.id);
+    if (!ASSET_ID_PATTERN.test(id)) {
+      response.status(400).json({ error: "Invalid image id" });
+      return;
+    }
+    const found = await readLibraryAsset(root.root, id);
+    if (!found) {
+      response.status(404).json({ error: "Image not found" });
+      return;
+    }
+    response.setHeader("Cache-Control", "public, max-age=3600");
+    response.json(createLibraryTileManifest(found.asset));
+  }
+
+  async function handleTile(root: LibraryRoot, request: import("express").Request, response: Response) {
+    const id = String(request.params.id);
+    const z = String(request.params.z ?? "");
+    const x = String(request.params.x ?? "");
+    const y = String(request.params.y ?? "");
+    if (!ASSET_ID_PATTERN.test(id) || !/^\d+$/.test(z) || !/^\d+$/.test(x) || !/^\d+$/.test(y)) {
+      response.status(400).json({ error: "Invalid tile coordinates" });
+      return;
+    }
+    const found = await readLibraryAsset(root.root, id);
+    if (!found) {
+      response.status(404).json({ error: "Image not found" });
+      return;
+    }
+    const priorityRaw = Number(request.query.p ?? 0);
+    try {
+      const tile = await ensureLibraryTile({
+        root: root.root,
+        resolved: found,
+        z: Number(z),
+        x: Number(x),
+        y: Number(y),
+        priority: Number.isFinite(priorityRaw) ? priorityRaw : 0
+      });
+      response.setHeader("Cache-Control", "private, max-age=31536000, immutable");
+      response.setHeader("X-Tile-Cache", tile.cache);
+      response.setHeader("X-Tile-Queue-Ms", String(tile.queueMs));
+      response.setHeader("X-Tile-Generation-Ms", String(tile.generationMs));
+      response.type("image/png");
+      response.sendFile(tile.tilePath);
+    } catch (error) {
+      if (error instanceof LibraryTileGoneError) {
+        response.status(404).json({ error: "Image not found" });
+        return;
+      }
+      if (error instanceof Error && /Tile (coordinates|outside)/.test(error.message)) {
+        response.status(404).json({ error: "Tile not found" });
+        return;
+      }
+      throw error;
+    }
+  }
+
   async function handlePatch(
     root: LibraryRoot,
     request: import("express").Request,
@@ -1213,6 +1278,22 @@ export function createImageLibraryRouter(config: { dataRoot: string }) {
     }
   });
 
+  router.get("/api/image-library/:id/tiles/manifest", async (request, response, next) => {
+    try {
+      await handleTileManifest(globalRoot(), request, response);
+    } catch (error) {
+      sendError(response, error, next);
+    }
+  });
+
+  router.get("/api/image-library/:id/tiles/:z/:x/:y", async (request, response, next) => {
+    try {
+      await handleTile(globalRoot(), request, response);
+    } catch (error) {
+      sendError(response, error, next);
+    }
+  });
+
   router.get("/api/image-library/:id/usage", async (request, response, next) => {
     try {
       await handleUsage(globalRoot(), request, response);
@@ -1326,6 +1407,26 @@ export function createImageLibraryRouter(config: { dataRoot: string }) {
       const root = await resolveScopeOr404(String(request.params.dieId), response);
       if (!root) return;
       await handleGetAsset(root, request, response, "original");
+    } catch (error) {
+      sendError(response, error, next);
+    }
+  });
+
+  router.get("/api/dies/:dieId/image-library/:id/tiles/manifest", async (request, response, next) => {
+    try {
+      const root = await resolveScopeOr404(String(request.params.dieId), response);
+      if (!root) return;
+      await handleTileManifest(root, request, response);
+    } catch (error) {
+      sendError(response, error, next);
+    }
+  });
+
+  router.get("/api/dies/:dieId/image-library/:id/tiles/:z/:x/:y", async (request, response, next) => {
+    try {
+      const root = await resolveScopeOr404(String(request.params.dieId), response);
+      if (!root) return;
+      await handleTile(root, request, response);
     } catch (error) {
       sendError(response, error, next);
     }

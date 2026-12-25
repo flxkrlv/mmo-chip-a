@@ -1,10 +1,11 @@
 # Gate 7 — Image Workspace: Registration + Non-destructive Photo Stitch
 
-Date: 2026-12-24
-Branch: `integration/analog-re-wip` (local only, not pushed/merged)
+Date: 2026-12-25
+Branch: `integration/analog-re-wip`
 Scope: `/workspace` Registration + Photo Stitch, saved sessions, deterministic automatic
 registration, control-point fitting, history/nudge, comparison modes, server-side renderer and
-stitch job manager, ZIP session persistence, reproducible measurement tooling.
+stitch job manager, ZIP session persistence, reproducible measurement tooling, tiled zoom detail
+for large images, full-turn/0.5–2.0× auto registration with bounded queues.
 Deferred: Paint (F043), contributor `StitchPage`/image-only DIE model (F015), RBAC (Gate 9), full
 i18n (Gate 8, next commit).
 
@@ -38,9 +39,17 @@ i18n (Gate 8, next commit).
   affine matrix/inverse/bounds, control-point fitting (1 pair translation; 2 similarity; 3+
   Procrustes with RMS), angle normalization, stitch config normalization/layout computation,
   limits/constants/defaults, session path helper.
-- **Automatic registration** (`backend/src/imageRegistration.ts`): deterministic grayscale NCC
-  with translation pyramid, coarse-to-fine angle/scale search, final polish, low-confidence flag,
-  per-source decode through `sharp` and shared QOI reader; returns native-resolution transform.
+- **Automatic registration** (`backend/src/imageRegistration.ts`): deterministic blurred-intensity
+  NCC over a full 360° turn (3° coarse step) and scale 0.5–2.0× (0.1 coarse step), centroid
+  translation initialisation, translation-grid refinement of raw coarse peaks, NMS on refined
+  poses, coarse → medium → full local refinement, blurred final confidence, low-confidence flag,
+  per-source decode through `sharp` and shared QOI reader; returns native-resolution transform;
+  bounded FIFO job queue and input-pixel/memory limits.
+- **Tiled zoom detail** (`backend/src/imageLibraryTiles.ts`, `frontend/src/lib/workspaceTiles.ts`):
+  lazy 512 px PNG pyramid per library asset (`<root>/tiles/<assetId>/pyramid.tif` + cached
+  tiles), manifest/tile GET routes for global and project scope, frontend LRU cache (≤96 tiles),
+  shared `overlayTileQueue`, progressive coarse→fine drawing over the preview, preview fallback
+  and no tile requests below 1280 device px of preview coverage.
 - **Non-destructive renderer** (`backend/src/imageWorkspace.ts`): premultiplied bilinear
   sampling through `T^-1`, transparent/colored canvas creation, registered PNG archive
   `<baseName>.registered.png`, stitched JPEG q90 archive `<session name>.stitched.jpg`, strict
@@ -65,8 +74,8 @@ i18n (Gate 8, next commit).
 - **Self-implemented**: all shared transform/fit/stitch geometry, automatic registration
   algorithm, backend renderer/compositor/job manager, session store/API, ZIP persistence
   integration, `/workspace` page and preview helpers, tests and benchmark script.
-- **Not built / deferred**: Image Paint Dialog (F043), region/tiled rendering beyond the
-  documented 4096 preview fallback (max edge 16384 sources are supported; explicit
+- **Not built / deferred**: Image Paint Dialog (F043), region-delimited server-side rendering
+  beyond the documented 4096 preview fallback (max edge 16384 sources are supported; explicit
   `fullResolution` within output limits is supported), contributor route structure, Gate 9 RBAC.
 
 ## 3. Architecture decisions
@@ -76,8 +85,14 @@ i18n (Gate 8, next commit).
   coordinates. Pivot defaults to the moving image centre and is stored numerically.
 - Control-point fit pivot is the **moving centroid** (documented and tested), so translation
   solves the centroid mapping exactly and `dx/dy` compose naturally with rotation/scale.
-- Automatic registration uses NCC (invariant to mean/variance) without external ML/native
-  dependencies, keeping deterministic results and portable builds.
+- Automatic registration uses blurred-intensity NCC over a full-turn / 0.5–2.0× sweep; blur
+  widens the correlation basin so the coarse grid can hand the pose to finer levels, and the
+  reported confidence is strongly blurred intensity NCC at the converged pose. No external
+  ML/native dependencies, deterministic results, portable builds.
+- Tiled detail is a second rendering surface over the existing preview: the preview always paints
+  as fallback and the tile drawer overlays cached 512 px tiles for the visible native region,
+  requesting the pyramid level that keeps tile pixels near device density (ratio 1.35). Tile data
+  lives beside the library index under `tiles/`, never inside project ZIPs.
 - Stitch row/col feather ramps over `min(featherPx, overlapPx)` on the leading edge of each
   subsequent input; manual layout has no feather and normalizes item transforms.
 - Sources larger than 4096 are loaded through an in-memory 4096-edge fallback unless
@@ -106,12 +121,26 @@ Fixture: 640×480 synthetic reference + moving generated as `ref(T(q))`, truth
 | scale | 1.015 | 1.0155 | +0.0005 |
 | NCC score | — | 0.99869 | — |
 
+With the blurred-intensity feature and blurred confidence the same fixture measured
+`dx=13.57, dy=-7.38, rot=2.52°, scale=1.0185`, score ≈ 0.994, 5/5 identical, not low confidence.
+
 - Determinism: 5/5 runs returned identical numbers; score 0.99869 (> 0.9), not low confidence.
 - Elapsed: runs 309, 260, 259, 260, 261 ms → median 260 ms (includes PNG decode/working-scale
   load; `lowConfidence` false).
 - Process RSS: ~106.8 MB before → ~134.7 MB after registration (+27.9 MB in this script run).
 - Accuracy thresholds in `imageRegistration.test.ts` (translation ≤1 px, rotation ≤0.5°, scale
   ≤0.01) pass by a wide margin.
+
+Full-turn / scale test (`backend/src/imageRegistration.test.ts`): truth rotation 171°,
+scale 1.25, `dx=-22.5, dy=14.75` recovered outside the old narrow window; periodic-pattern
+mismatch stays below the 0.2 low-confidence threshold.
+
+Real large-image check (local benchmark asset, not committed): reference 12201×5896 PNG vs a
+1.15× upscaled copy rotated 37° CW and centre-extracted back to 12201×5896. Measured in ~4.86 s
+wall, process RSS ~143 MB: `dx=21.45, dy=4.77, rot=-36.48°, scale=0.8745, score=0.9768`,
+`lowConfidence=false` (expected rot −37°, scale 0.8696, dx/dy ≈ 0; rotation error ~0.52°).
+The small 1220×590 variant measured `dx=1.2, dy=0.7, rot=-36.48°, scale=0.872, score=0.9786`
+in ~0.6 s.
 
 ### 4.2 Stitch timing and memory
 
@@ -128,16 +157,15 @@ Fixture: 640×480 synthetic reference + moving generated as `ref(T(q))`, truth
 
 ## 5. Verification
 
-- `npm test -w backend` with `$env:JWT_SECRET=''`: **345 tests, 338 pass, 7 pre-existing skips,
-  0 fail** (~16.3 s); includes `imageRegistration.test.ts` (3/3) and `imageStitch.test.ts` (5/5)
-  in the full run.
-- `npm test -w frontend`: **95 files / 755 tests pass** (~9.5 s), including the new Gate 7 suite
-  (35 tests across `lib/imageWorkspaceMath.test.ts`, `api/imageWorkspace.test.ts`,
-  `lib/workspaceHistory.test.ts`, `lib/workspacePreview.test.ts`).
-- `npx tsc --noEmit -p frontend/tsconfig.json`: clean.
+- `npm test -w backend` with `$env:JWT_SECRET=''`: **350 tests, 343 pass, 7 pre-existing skips,
+  0 fail** (~12.2 s); includes `imageRegistration.test.ts` (6/6),
+  `imageLibraryTiles.test.ts` (2/2), `imageStitch.test.ts` (5/5) and the tiles tests.
+- `npm test -w frontend`: **100 files / 785 tests pass** (~5.5 s), including the Gate 7 suite
+  (`lib/workspaceTiles.test.ts` 10, `lib/workspacePreview.test.ts` tile integration,
+  `lib/imageWorkspaceMath.test.ts`, `api/imageWorkspace.test.ts`, `lib/workspaceHistory.test.ts`).
+- `npx tsc --noEmit -p backend/tsconfig.json` and `-p frontend/tsconfig.json`: clean.
 - `npm run build -w backend`: clean.
-- `npm run build -w frontend`: clean; only pre-existing >500 kB chunk-size warnings; `WorkspacePage`
-  chunk ~51.3 kB / ~15.2 kB gzip.
+- `npm run build -w frontend`: clean; only pre-existing >500 kB chunk-size warnings.
 - ZIP/session compatibility is covered by the extended `projectIO.test.ts` and workspace session
   API tests in the full backend run; legacy project import checks remain green.
 - No existing tests were weakened; no backend/app logic was changed to satisfy new tests.
@@ -146,13 +174,18 @@ Fixture: 640×480 synthetic reference + moving generated as `ref(T(q))`, truth
 
 - Shared: `shared/src/imageWorkspace.ts` (new), `shared/package.json`.
 - Backend: `backend/src/imageRegistration.ts` + `.test.ts` (new), `backend/src/imageWorkspace.ts`
-  + `imageStitch.test.ts` (new), `backend/src/api/projectIO.ts`, `backend/src/app.ts`,
-  `backend/package.json`.
+  + `imageStitch.test.ts` (new), `backend/src/imageLibrary.ts` (tile manifest/tile routes +
+  invalidation), `backend/src/imageLibraryTiles.ts` + `.test.ts` (new),
+  `backend/src/api/projectIO.ts`, `backend/src/app.ts`, `backend/package.json`.
 - Frontend: `frontend/src/routes/WorkspacePage.tsx` (new), `frontend/src/api/imageWorkspace.ts` +
-  `.test.ts` (new), `frontend/src/lib/workspacePreview.ts` + `.test.ts` (new),
+  `.test.ts` (new), `frontend/src/api/imageLibrary.ts` (tile API types/URLs),
+  `frontend/src/lib/workspaceTiles.ts` + `.test.ts` (new),
+  `frontend/src/lib/workspacePreview.ts` + `.test.ts` (new, tile layer/scratch compositing),
   `frontend/src/lib/workspaceHistory.ts` + `.test.ts` (new),
-  `frontend/src/lib/imageWorkspaceMath.test.ts` (new), `frontend/src/App.tsx`,
-  `frontend/src/components/shell/TopBar.tsx`, `frontend/src/lib/hotkeys.ts`.
+  `frontend/src/lib/imageWorkspaceMath.test.ts` (new),
+  `frontend/src/i18n/en/workspace.json`, `frontend/src/i18n/ru/workspace.json`,
+  `frontend/src/App.tsx`, `frontend/src/components/shell/TopBar.tsx`,
+  `frontend/src/lib/hotkeys.ts`.
 - Tooling/docs: `testdata/performance/gate7-workspace-bench.mjs` (new),
   `docs/IMAGE_WORKSPACE_DESIGN.md`, `docs/gate7-image-workspace-report.md`,
   `CONTRIBUTOR_INTEGRATION_PLAN.md`.
@@ -161,15 +194,25 @@ Fixture: 640×480 synthetic reference + moving generated as `ref(T(q))`, truth
 
 ## 7. Limitations
 
-- Automatic registration searches angle `±10°` and scale `0.98..1.02`; larger rotations/scales
-  need manual control points or numeric editing. Low-texture images may score low and are flagged
-  (`lowConfidence`) rather than auto-applied.
+- Automatic registration searches a full 360° turn (3° coarse step) and scale `0.5..2.0`
+  (0.1 coarse step) using blurred-intensity NCC; the coarse grid is refined, NMS is applied to
+  refined poses, then the top candidates are polished at medium/full resolution. Low-texture or
+  periodic images can still score low and are flagged (`lowConfidence < 0.2`) rather than
+  auto-applied. Inputs above `REGISTRATION_MAX_INPUT_PIXELS` (default 160 M px) are rejected, the
+  working image edge is capped at 1024 px, and heavy decodes run through a FIFO queue with
+  concurrency 1 (env `IMAGE_REGISTRATION_CONCURRENCY=1..2`).
 - Stitch manual layout uses explicit numeric item transforms; canvas drag-handle editing currently
   operates on the Registration moving layer (Stitch layout is a separate multi-source placement
   model). The transform model is similarity (uniform scale + rotation + mirror); scale handles
   preserve aspect ratio because the shared transform schema stores one `scale` value.
 - Sources larger than 4096 use the scaled fallback by default; `fullResolution` within the output
   limits reads native pixels. Preview canvas is capped at 2048 edge; server render is exact.
+- On zoomed Workspace views, detail comes from 512 px PNG tiles built lazily per library asset;
+  below 1280 device px of preview coverage the preview is used and no tiles are requested. Tile
+  pyramids/cached tiles live under `<libraryRoot>/tiles/` and are not included in project ZIPs.
+  Tile generation is bounded by a single global pyramid-build slot and a small cut pool (default
+  2, env `LIBRARY_TILE_CONCURRENCY`). `sharp.cache({files:0})` is set so Windows does not keep
+  `pyramid.tif` handles open during invalidation.
 - JPEG stitch output is lossy q90 by design; registered copy renders as PNG.
 - Paint and Gate 9 RBAC/admin are not part of this gate.
 
@@ -236,16 +279,86 @@ pushed, merged or counted as Gate 9.
 - Tests: `frontend/src/lib/workspaceTransformGizmo.test.ts` (9 tests) covers geometry, handle
   anchors, hit-test priority, rotated/flipped cursors, move scaling/axis lock, rotation + snap,
   anchor-preserving scale, pivot stationarity and inverse round-trip.
-- Automatic registration: unchanged deterministic server-side grayscale NCC coarse-to-fine
-  (8/4/2/1 translation pyramid, coarse angle ±10° in 0.5° steps with uniform scale 0.98–1.02 in
-  0.01 steps, half-resolution local refinement, full-resolution polish, lowConfidence threshold
-  0.2). Validated only on the synthetic 640×480 fixture (truth dx=13.4, dy=-7.2, rot=2.5°,
-  scale=1.015 → measured 13.4375, -7.25, 2.5°, 1.0155, score 0.99869, 5/5 identical, median
-  ~260 ms) plus unit tests for determinism/low-confidence/mismatch and QOI/PNG decode; not yet
-  validated against real microscope photo pairs.
+- Automatic registration: since replaced by the full-turn blurred-intensity NCC search described
+  in §12 (old ±10° / 0.98–1.02 window is gone; §7 keeps current limits).
 - Verification after wiring: `npx tsc --noEmit -p frontend/tsconfig.json` clean, frontend tests
   99 files / 774 tests pass, `npm run build -w frontend` clean (pre-existing chunk-size warnings
   only).
 - Navigation grouping: `TopBar` now has one `Images` tab matching both `/images` and `/workspace`;
   `ImagesWorkspaceTabs` renders the in-page `Images` / `Workspace` switch on both routes while
   preserving `?die=`. Both routes, `Shift+6`/`Shift+7` and existing links stay unchanged.
+
+## 12. Post-Gate-7 follow-up — tiled zoom detail + full-turn auto registration
+
+Local follow-up on `integration/analog-re-wip`; no electrical/extraction/geometry model, API
+shape, CLI, MCP, ZIP format or similarity transform model changed. UI EN label is `Align`, RU is
+`Совмещение`; `WorkspaceMode="registration"` is unchanged.
+
+### 12.1 Backend tile pyramid
+
+- `backend/src/imageLibraryTiles.ts` builds a lazy 512 px PNG pyramid per library asset on first
+  request: `<libraryRoot>/tiles/<assetId>/pyramid.tif` (lossless tiled TIFF) plus
+  `<libraryRoot>/tiles/<assetId>/<z>/<x>_<y>.png` cut from stored levels.
+- Manifest: `width/height/tileSize/tileFormat/maxZoomLevel/levels` via
+  `buildLevels(width, height, 512, maxZoomLevel)`.
+- Bounded work: one global pyramid-build slot, shared cut pool (default 2, env
+  `LIBRARY_TILE_CONCURRENCY` 1..4), deduplicated pending work, epoch bump in
+  `invalidateLibraryTiles` so deleted assets cannot resurrect tiles. `sharp.cache({files:0})`
+  avoids Windows `EBUSY` on `pyramid.tif`; invalidation retries deletion with backoff.
+- Routes in `backend/src/imageLibrary.ts`: global
+  `/api/image-library/:id/tiles/manifest` and `/tiles/:z/:x/:y`; project
+  `/api/dies/:dieId/image-library/:id/tiles/manifest` and `/tiles/:z/:x/:y`; tile responses carry
+  `X-Tile-Cache` (`disk|generated`), `X-Tile-Queue-Ms`, `X-Tile-Generation-Ms`.
+- Live check: project manifest 200, tile 200 (`cache=disk`), 75 cached PNG tiles for the large
+  local asset; global scope returns 404 for an asset stored in project scope (expected).
+
+### 12.2 Frontend tile layer
+
+- `frontend/src/lib/workspaceTiles.ts`: `WorkspaceTileManager`/`WorkspaceTileDrawer` over the
+  shared `overlayTileQueue` (6 concurrent), one process-wide LRU bitmap cache ≤96 tiles, visible
+  native rect computed through the optional similarity transform (handles registration rotation/
+  scale/flip), level selection via `pickWorkspaceTileLevel` (coarsest level with
+  `level.scale * deviceScale <= 1.35`, else finest), per-source manifest caching, cancel/retry of
+  stale requests, progressive coarse→fine drawing.
+- `frontend/src/lib/workspacePreview.ts`: `drawRegistrationPreview` accepts an optional
+  `tiles` drawer and draws cached tiles over the preview fallback; overlay/side-by-side/diff keep
+  working; alpha < 1 and non-`source-over` compositing use one reusable scratch canvas.
+- `frontend/src/routes/WorkspacePage.tsx`: owns a `WorkspaceTileManager`, feeds session sources,
+  redraws on `subscribe` via a tick; below `WORKSPACE_PREVIEW_COVERAGE_LIMIT = 1280` device px of
+  preview coverage no tiles are requested.
+- API/types in `frontend/src/api/imageLibrary.ts`; EN/RU label updates in
+  `frontend/src/i18n/{en,ru}/workspace.json`.
+- Tests: `frontend/src/lib/workspaceTiles.test.ts` (10 tests: manifest/level pick, visible rect
+  with transform, LRU ≤96, queue/fallback/no-manifest), `frontend/src/lib/workspacePreview.test.ts`
+  (21 total, includes tile drawer layers for reference and transformed moving image).
+
+### 12.3 Automatic registration rewrite
+
+- `backend/src/imageRegistration.ts`:
+  - Full-turn rotation sweep (0–360°, default 3° coarse step) × scale 0.5–2.0 (default 0.1 step).
+  - Blurred-intensity NCC feature (`blurBox` radius 2 on coarse/medium, 1 on full) instead of
+    Sobel gradient; centroid-based translation initialisation.
+  - Raw coarse pool (12) refined with a translation grid (±8 coarse px step 2, then ±2 step 0.5),
+    sorted, then NMS on refined poses (5° angle, 0.08 scale) → top 4 candidates; top 2 go to
+    medium-level refinement; final full-level polish.
+  - Reported confidence = intensity NCC on strongly blurred (`blurBox(...,3)`) full-resolution
+    copies at the converged pose; `lowConfidence = score < 0.2`.
+  - Resource bounds: `REGISTRATION_MAX_INPUT_PIXELS` default 160 M px enforced through
+    `assertRegistrationInputSize` and `sharp` `limitInputPixels`; working edge capped at
+    `REGISTRATION_MAX_EDGE = 1024`; `RegistrationTaskQueue` FIFO serialises heavy jobs (default
+    concurrency 1, env `IMAGE_REGISTRATION_CONCURRENCY=1..2`); `registrationQueueStats()`;
+    `RegistrationError` for invalid/oversized inputs; QOI validated via
+    `readQoiHeaderFromFile`.
+- Tests (`backend/src/imageRegistration.test.ts`, 6/6): synthetic transform + determinism,
+  low-confidence periodic patterns + input bounds/scale cap, full-turn rotated/scaled pair, FIFO
+  queue ordering, input bounds rejection, PNG/QOI grayscale load. `backend/package.json` test
+  script runs the explicit backend test list including `imageLibraryTiles.test.ts`.
+- Real large-image check: see §4.1 (12201×5896 pair, ~4.86 s, score 0.9768).
+
+### 12.4 Verification (this follow-up)
+
+- `npm test -w frontend`: 100 files / 785 tests pass.
+- `$env:JWT_SECRET=''; npm test -w backend`: 350 tests, 343 pass, 7 pre-existing skips, 0 fail.
+- `npx tsc --noEmit -p backend/tsconfig.json` and `-p frontend/tsconfig.json`: clean.
+- `npm run build -w backend` and `-w frontend`: clean (only pre-existing frontend chunk warnings).
+- Changed files listed in §6; diagnostic scripts under `data/tmp/` are ignored and not committed.

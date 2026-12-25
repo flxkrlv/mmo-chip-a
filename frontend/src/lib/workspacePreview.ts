@@ -15,6 +15,7 @@ import {
   type WorkspaceStitchItem,
   type WorkspaceTransform
 } from "shared/imageWorkspace";
+import type { WorkspaceTileDrawer } from "./workspaceTiles";
 
 export interface WorkspaceViewport {
   scale: number;
@@ -267,6 +268,112 @@ export interface RegistrationDrawOptions {
   reference: DrawablePreviewImage | null;
   moving: DrawablePreviewImage | null;
   transform: WorkspaceTransform;
+  /** Optional lazy tile layer; cached tiles sharpen the preview above 100%. */
+  tiles?: WorkspaceTileDrawer | null;
+  referenceId?: string | null;
+  movingId?: string | null;
+}
+
+interface ClipRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+interface PaintLayerOptions {
+  cssWidth: number;
+  cssHeight: number;
+  dpr: number;
+  viewport: WorkspaceViewport;
+  image: DrawablePreviewImage | null;
+  sourceId?: string | null;
+  transform?: WorkspaceTransform;
+  alpha: number;
+  clip?: ClipRect;
+  tiles?: WorkspaceTileDrawer | null;
+}
+
+// One reusable full-canvas scratch surface for layers whose alpha or blend
+// mode would otherwise mix cached tiles with the fallback preview twice.
+let scratchCanvas: HTMLCanvasElement | null = null;
+
+function scratchContextFor(
+  pixelWidth: number,
+  pixelHeight: number
+): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null {
+  if (typeof document === "undefined") return null;
+  if (!scratchCanvas) scratchCanvas = document.createElement("canvas");
+  if (scratchCanvas.width !== pixelWidth) scratchCanvas.width = pixelWidth;
+  if (scratchCanvas.height !== pixelHeight) scratchCanvas.height = pixelHeight;
+  const ctx = scratchCanvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = "source-over";
+  ctx.clearRect(0, 0, pixelWidth, pixelHeight);
+  return { canvas: scratchCanvas, ctx };
+}
+
+function paintLayer(ctx: CanvasRenderingContext2D, options: PaintLayerOptions): void {
+  const { image, sourceId, viewport, dpr, cssWidth, cssHeight, clip, tiles, transform } = options;
+  const width = image?.width ?? 0;
+  const height = image?.height ?? 0;
+  if (!(width > 0) || !(height > 0)) return;
+  if (clip) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(clip.x, clip.y, clip.width, clip.height);
+    ctx.clip();
+  }
+  if (image) drawImageNative(ctx, image, viewport, dpr, options.alpha, transform);
+  if (tiles && sourceId) {
+    tiles.draw(ctx, {
+      sourceId,
+      width,
+      height,
+      cssWidth,
+      cssHeight,
+      dpr,
+      viewport,
+      transform: transform ?? null,
+      alpha: options.alpha,
+      clip
+    });
+  }
+  if (clip) ctx.restore();
+}
+
+/**
+ * Paint a layer and composite it with alpha/operation. Uses the scratch
+ * surface so preview + tiles form one layer instead of mixing twice.
+ */
+function paintLayerComposited(
+  ctx: CanvasRenderingContext2D,
+  options: PaintLayerOptions,
+  alpha: number,
+  operation: CanvasRenderingContext2D["globalCompositeOperation"] = "source-over"
+): void {
+  const clipped = Math.max(0, Math.min(1, alpha));
+  const needsScratch = clipped < 1 - 1e-6 || operation !== "source-over";
+  if (!needsScratch) {
+    paintLayer(ctx, { ...options, alpha: 1 });
+    return;
+  }
+  const pixelWidth = Math.max(1, Math.round(options.cssWidth * options.dpr));
+  const pixelHeight = Math.max(1, Math.round(options.cssHeight * options.dpr));
+  const scratch = scratchContextFor(pixelWidth, pixelHeight);
+  if (!scratch) {
+    paintLayer(ctx, { ...options, alpha: clipped, clip: undefined });
+    return;
+  }
+  paintLayer(scratch.ctx, { ...options, alpha: 1, clip: undefined });
+  ctx.save();
+  ctx.setTransform(options.dpr, 0, 0, options.dpr, 0, 0);
+  ctx.globalAlpha = clipped;
+  ctx.globalCompositeOperation = operation;
+  ctx.drawImage(scratch.canvas, 0, 0, options.cssWidth, options.cssHeight);
+  ctx.restore();
 }
 
 function applyViewportToContext(
@@ -347,13 +454,26 @@ export function sideBySideLayout(
   return { left, right, splitX, rightOriginX: splitX + gap / 2, rightWidth: panelWidth };
 }
 
-/** Draw the Registration preview for the current mode/viewport. */
+/** Draw the Align (registration) preview for the current mode/viewport. */
 export function drawRegistrationPreview(
   ctx: CanvasRenderingContext2D,
   options: RegistrationDrawOptions
 ): void {
-  const { cssWidth, cssHeight, dpr, viewport, mode, background, reference, moving, transform } = options;
+  const {
+    cssWidth,
+    cssHeight,
+    dpr,
+    viewport,
+    mode,
+    background,
+    reference,
+    moving,
+    transform,
+    tiles
+  } = options;
   const blend = Math.max(0, Math.min(1, options.blend));
+  const referenceId = options.referenceId ?? null;
+  const movingId = options.movingId ?? null;
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, cssWidth, cssHeight);
@@ -371,8 +491,30 @@ export function drawRegistrationPreview(
       moving?.height ?? 1,
       transform
     );
-    if (reference) drawImageNative(ctx, reference, layout.left, dpr, 1);
-    if (moving) drawImageNative(ctx, moving, layout.right, dpr, 1, transform);
+    const gap = 4;
+    paintLayer(ctx, {
+      cssWidth,
+      cssHeight,
+      dpr,
+      viewport: layout.left,
+      image: reference,
+      sourceId: referenceId,
+      alpha: 1,
+      clip: { x: 0, y: 0, width: Math.max(0, layout.splitX - gap), height: cssHeight },
+      tiles
+    });
+    paintLayer(ctx, {
+      cssWidth,
+      cssHeight,
+      dpr,
+      viewport: layout.right,
+      image: moving,
+      sourceId: movingId,
+      transform,
+      alpha: 1,
+      clip: { x: layout.rightOriginX, y: 0, width: layout.rightWidth, height: cssHeight },
+      tiles
+    });
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.strokeStyle = "rgba(255,255,255,0.18)";
     ctx.lineWidth = 1;
@@ -388,33 +530,66 @@ export function drawRegistrationPreview(
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, cssWidth, cssHeight);
-    if (reference) drawImageNative(ctx, reference, viewport, dpr, 1);
+    paintLayer(ctx, {
+      cssWidth,
+      cssHeight,
+      dpr,
+      viewport,
+      image: reference,
+      sourceId: referenceId,
+      alpha: 1,
+      tiles
+    });
     if (moving) {
-      ctx.save();
-      applyViewportToContext(ctx, viewport, dpr);
-      const m = transformMatrix(transform);
-      // Difference composite against the reference already painted.
-      ctx.globalCompositeOperation = "difference";
-      ctx.transform(
-        viewport.scale * m.a,
-        viewport.scale * m.c,
-        viewport.scale * m.b,
-        viewport.scale * m.d,
-        viewport.scale * m.e + viewport.offsetX,
-        viewport.scale * m.f + viewport.offsetY
+      paintLayerComposited(
+        ctx,
+        {
+          cssWidth,
+          cssHeight,
+          dpr,
+          viewport,
+          image: moving,
+          sourceId: movingId,
+          transform,
+          alpha: 1,
+          tiles
+        },
+        blend,
+        "difference"
       );
-      ctx.globalAlpha = blend;
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(moving.image, 0, 0, moving.width, moving.height);
-      ctx.restore();
     }
     ctx.restore();
     return;
   }
 
-  if (reference) drawImageNative(ctx, reference, viewport, dpr, 1);
-  if (moving) drawImageNative(ctx, moving, viewport, dpr, blend, transform);
+  paintLayer(ctx, {
+    cssWidth,
+    cssHeight,
+    dpr,
+    viewport,
+    image: reference,
+    sourceId: referenceId,
+    alpha: 1,
+    tiles
+  });
+  if (moving) {
+    paintLayerComposited(
+      ctx,
+      {
+        cssWidth,
+        cssHeight,
+        dpr,
+        viewport,
+        image: moving,
+        sourceId: movingId,
+        transform,
+        alpha: 1,
+        tiles
+      },
+      blend,
+      "source-over"
+    );
+  }
   ctx.restore();
 }
 
@@ -426,6 +601,9 @@ export interface StitchDrawOptions {
   layout: Extract<StitchPreviewLayout, { ok: true }>;
   images: Map<string, DrawablePreviewImage>;
   background: string;
+  tiles?: WorkspaceTileDrawer | null;
+  /** Maps layout placement source ids to tile manager source keys. */
+  tileKeys?: Map<string, string>;
 }
 
 /** Draw the deterministic stitch layout client-side (no feather filter). */
@@ -433,7 +611,7 @@ export function drawStitchPreview(
   ctx: CanvasRenderingContext2D,
   options: StitchDrawOptions
 ): void {
-  const { cssWidth, cssHeight, dpr, viewport, layout, images, background } = options;
+  const { cssWidth, cssHeight, dpr, viewport, layout, images, background, tiles, tileKeys } = options;
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, cssWidth, cssHeight);
@@ -443,7 +621,17 @@ export function drawStitchPreview(
   for (const placement of layout.placements) {
     const image = images.get(placement.sourceId);
     if (!image) continue;
-    drawImageNative(ctx, image, viewport, dpr, 1, placement.transform);
+    paintLayer(ctx, {
+      cssWidth,
+      cssHeight,
+      dpr,
+      viewport,
+      image,
+      sourceId: tileKeys?.get(placement.sourceId) ?? placement.sourceId,
+      transform: placement.transform,
+      alpha: 1,
+      tiles
+    });
   }
   ctx.restore();
 }

@@ -10,6 +10,7 @@ import {
   buildWorkspaceSessionSnapshot,
   colorToHex,
   differenceColor,
+  drawRegistrationPreview,
   fitTransformToReference,
   fitWorkspaceViewport,
   manualStitchItemTransform,
@@ -23,6 +24,7 @@ import {
   viewportToNative,
   zoomWorkspaceViewportAt
 } from "./workspacePreview";
+import type { WorkspaceTileDrawLayer, WorkspaceTileDrawer } from "./workspaceTiles";
 
 describe("workspace preview viewport math", () => {
   it("fits content with uniform scale and centres it", () => {
@@ -188,5 +190,80 @@ describe("workspace preview transform helpers", () => {
     expect(snapshot.transform.dx).toBe(5);
     expect(snapshot.transform.scale).toBe(20);
     expect(snapshot.history).toEqual([]);
+  });
+});
+
+function makeRecordingContext(): { ctx: CanvasRenderingContext2D; drawImages: () => number } {
+  const state = { drawImages: 0 };
+  const noop = () => undefined;
+  const fake = {
+    save: noop,
+    restore: noop,
+    setTransform: noop,
+    transform: noop,
+    translate: noop,
+    scale: noop,
+    clearRect: noop,
+    fillRect: noop,
+    beginPath: noop,
+    moveTo: noop,
+    lineTo: noop,
+    stroke: noop,
+    rect: noop,
+    clip: noop,
+    drawImage: () => {
+      state.drawImages += 1;
+    },
+    fillStyle: "",
+    strokeStyle: "",
+    lineWidth: 1,
+    globalAlpha: 1,
+    globalCompositeOperation: "source-over",
+    imageSmoothingEnabled: true,
+    imageSmoothingQuality: "high"
+  };
+  return { ctx: fake as unknown as CanvasRenderingContext2D, drawImages: () => state.drawImages };
+}
+
+describe("drawRegistrationPreview tile integration", () => {
+  it("paints the preview and hands every layer to the tile drawer", () => {
+    const layers: WorkspaceTileDrawLayer[] = [];
+    const tiles: WorkspaceTileDrawer = {
+      draw(_ctx, layer) {
+        layers.push(layer);
+        return false;
+      }
+    };
+    const { ctx, drawImages } = makeRecordingContext();
+    const transform: WorkspaceTransform = {
+      ...identityTransform({ x: 50, y: 40 }),
+      dx: 6,
+      rotationDeg: 12,
+      scale: 1.1
+    };
+    drawRegistrationPreview(ctx, {
+      cssWidth: 800,
+      cssHeight: 600,
+      dpr: 2,
+      viewport: { scale: 3, offsetX: -120, offsetY: -80 },
+      mode: "overlay",
+      blend: 0.5,
+      background: "#121214",
+      reference: { image: {} as CanvasImageSource, width: 1000, height: 800 },
+      moving: { image: {} as CanvasImageSource, width: 600, height: 400 },
+      transform,
+      tiles,
+      referenceId: "ref",
+      movingId: "move"
+    });
+    // Preview fallback for both images still draws underneath.
+    expect(drawImages()).toBe(2);
+    expect(layers).toHaveLength(2);
+    expect(layers[0].sourceId).toBe("ref");
+    expect(layers[1].sourceId).toBe("move");
+    expect(layers[1].transform).toEqual(transform);
+    expect(layers[1].alpha).toBeCloseTo(0.5, 6);
+    expect(layers[0].viewport).toEqual({ scale: 3, offsetX: -120, offsetY: -80 });
+    expect(layers[0].dpr).toBe(2);
   });
 });

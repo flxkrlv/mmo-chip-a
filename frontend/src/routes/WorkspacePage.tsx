@@ -64,6 +64,7 @@ import {
   type DrawablePreviewImage,
   type WorkspaceViewport
 } from "../lib/workspacePreview";
+import { WorkspaceTileManager } from "../lib/workspaceTiles";
 import {
   computeTransformGizmoGeometry,
   cursorForGizmoHit,
@@ -344,8 +345,75 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
   const transformRef = useRef(transform);
   const sourceSeqRef = useRef(0);
   const cpSeqRef = useRef(0);
+  const tileManagerRef = useRef<WorkspaceTileManager | null>(null);
+  if (!tileManagerRef.current) tileManagerRef.current = new WorkspaceTileManager();
+  const tileManager = tileManagerRef.current;
+  const [tileTick, setTileTick] = useState(0);
   const [spaceHeld, setSpaceHeld] = useState(false);
   const [canvasCursor, setCanvasCursor] = useState("default");
+
+  // Dispose tile manifests, pending requests and retry timers on unmount.
+  useEffect(
+    () => () => {
+      tileManager.dispose();
+    },
+    [tileManager]
+  );
+
+  // Coalesce tile-ready notifications into one redraw per animation frame.
+  useEffect(() => {
+    let frame = 0;
+    const unsubscribe = tileManager.subscribe(() => {
+      if (frame) return;
+      const bump = () => {
+        frame = 0;
+        setTileTick((tick) => tick + 1);
+      };
+      frame =
+        typeof requestAnimationFrame === "function"
+          ? requestAnimationFrame(bump)
+          : window.setTimeout(bump, 16);
+    });
+    return () => {
+      unsubscribe();
+      if (frame) {
+        if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(frame);
+        else window.clearTimeout(frame);
+      }
+    };
+  }, [tileManager]);
+
+  // Keep the tile manager's source set in sync with the session sources.
+  const tileSourceKey = useMemo(
+    () => sources.map((source) => `${source.scope}:${source.assetId}:${source.sha256}`).join("|"),
+    [sources]
+  );
+  const tileSourceKeys = useMemo(() => {
+    const keys = new Map<string, string>();
+    for (const source of sources) {
+      keys.set(
+        source.id,
+        WorkspaceTileManager.sourceKey({
+          scope: source.scope,
+          assetId: source.assetId,
+          dieId: source.scope === "project" ? dieId : null
+        })
+      );
+    }
+    return keys;
+  }, [sources, dieId]);
+  useEffect(() => {
+    tileManager.setSources(
+      sources.map((source) => ({
+        scope: source.scope,
+        assetId: source.assetId,
+        dieId: source.scope === "project" ? dieId : null,
+        version: source.sha256
+      }))
+    );
+    // tileSourceKey captures the source identities that matter here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tileManager, dieId, tileSourceKey]);
 
   useEffect(() => {
     transformRef.current = transform;
@@ -1056,7 +1124,10 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
         background: WORKSPACE_DEFAULT_BACKGROUND,
         reference: referenceSource ? images.get(referenceSource.id) ?? null : null,
         moving: moveSource ? images.get(moveSource.id) ?? null : null,
-        transform
+        transform,
+        tiles: tileManager,
+        referenceId: referenceSource ? tileSourceKeys.get(referenceSource.id) ?? null : null,
+        movingId: moveSource ? tileSourceKeys.get(moveSource.id) ?? null : null
       });
       if (gizmoGeometry && previewMode !== "sxs") {
         drawTransformGizmo(ctx, gizmoGeometry, {
@@ -1075,7 +1146,9 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
         viewport,
         layout: previewLayout,
         images,
-        background: stitch.background
+        background: stitch.background,
+        tiles: tileManager,
+        tileKeys: tileSourceKeys
       });
       return;
     }
@@ -1095,7 +1168,10 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     canvasSize,
     previewLayout,
     stitch.background,
-    gizmoGeometry
+    gizmoGeometry,
+    tileManager,
+    tileSourceKeys,
+    tileTick
   ]);
 
   // ---- Wheel zoom (non-passive) ----

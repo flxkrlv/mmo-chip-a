@@ -59,6 +59,57 @@ export function libraryPreviewUrl(
   return `${scopeBase(scope, dieId)}/${encodeURIComponent(assetId)}/preview${versionPart}`;
 }
 
+export interface ImageLibraryTileLevel {
+  z: number;
+  width: number;
+  height: number;
+  columns: number;
+  rows: number;
+  scale: number;
+}
+
+export interface ImageLibraryTileManifest {
+  id: string;
+  width: number;
+  height: number;
+  tileSize: number;
+  tileFormat: "png";
+  maxZoomLevel: number;
+  levels: ImageLibraryTileLevel[];
+}
+
+function tileVersionQuery(version?: string): string {
+  return version ? `?v=${encodeURIComponent(version)}` : "";
+}
+
+/** Lazy 512 px tile pyramid manifest for a library asset (Image Workspace zoom). */
+export function libraryTileManifestUrl(
+  scope: ImageLibraryScope,
+  assetId: string,
+  dieId?: string | null,
+  version?: string
+): string {
+  return `${scopeBase(scope, dieId)}/${encodeURIComponent(assetId)}/tiles/manifest${tileVersionQuery(version)}`;
+}
+
+/** One tile of a library asset's pyramid. `priority` orders the server queue. */
+export function libraryTileUrl(
+  scope: ImageLibraryScope,
+  assetId: string,
+  z: number,
+  x: number,
+  y: number,
+  dieId?: string | null,
+  version?: string,
+  priority?: number
+): string {
+  const params = new URLSearchParams();
+  if (version) params.set("v", version);
+  if (typeof priority === "number" && Number.isFinite(priority)) params.set("p", String(Math.round(priority)));
+  const query = params.toString();
+  return `${scopeBase(scope, dieId)}/${encodeURIComponent(assetId)}/tiles/${z}/${x}/${y}${query ? `?${query}` : ""}`;
+}
+
 export function libraryOriginalUrl(
   scope: ImageLibraryScope,
   assetId: string,

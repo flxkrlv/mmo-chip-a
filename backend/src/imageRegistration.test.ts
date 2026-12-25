@@ -5,9 +5,13 @@ import path from "node:path";
 import test, { afterEach } from "node:test";
 import sharp from "sharp";
 import {
+  RegistrationError,
+  RegistrationTaskQueue,
+  assertRegistrationInputSize,
   autoRegisterFiles,
   autoRegisterGrayscale,
   loadGrayAtScale,
+  registrationQueueStats,
   registrationScale
 } from "./imageRegistration.js";
 
@@ -184,6 +188,82 @@ test("low-confidence result is flagged and registration scale respects the cap",
   assert.ok(result.score < 0.2);
   assert.equal(registrationScale({ width: 640, height: 480 }, { width: 640, height: 480 }, 512), 0.8);
   assert.equal(registrationScale({ width: 100, height: 80 }, { width: 50, height: 40 }, 512), 1);
+});
+
+test("full-turn sweep finds a rotated and rescaled pair outside the old narrow window", async () => {
+  const dir = await makeRoot();
+  const truth = { dx: -22.5, dy: 14.75, rotationDeg: 171, scale: 1.25 };
+  const referencePath = await writePng(dir, "reference.png", makeReferenceRgb());
+  const movingPath = await writePng(
+    dir,
+    "moving.png",
+    makeMovingRgb(truth.dx, truth.dy, truth.rotationDeg, truth.scale)
+  );
+  const result = await autoRegisterFiles({
+    referencePath,
+    referenceFormat: "png",
+    movingPath,
+    movingFormat: "png"
+  });
+  assert.ok(Math.abs(result.dx - truth.dx) <= 1.5, `dx error ${result.dx - truth.dx}`);
+  assert.ok(Math.abs(result.dy - truth.dy) <= 1.5, `dy error ${result.dy - truth.dy}`);
+  const angleError = Math.abs(((result.rotationDeg - truth.rotationDeg + 540) % 360) - 180);
+  assert.ok(angleError <= 0.5, `rotation error ${angleError}`);
+  assert.ok(Math.abs(result.scale - truth.scale) <= 0.01, `scale error ${result.scale - truth.scale}`);
+  assert.ok(result.score > 0.9, `score ${result.score}`);
+  assert.equal(result.lowConfidence, false);
+  assert.ok(Number(result.params.coarseCandidates) >= 1);
+  assert.deepEqual(result.params.pivot, { x: W / 2, y: H / 2 });
+});
+
+test("registration task queue serialises heavy jobs and preserves FIFO order", async () => {
+  const queue = new RegistrationTaskQueue(1);
+  const order: number[] = [];
+  let running = 0;
+  let peak = 0;
+  const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+  const makeTask = (id: number, ms: number) => async () => {
+    running += 1;
+    peak = Math.max(peak, running);
+    order.push(id);
+    await delay(ms);
+    running -= 1;
+    return id;
+  };
+  const results = await Promise.all([
+    queue.run(makeTask(1, 20)),
+    queue.run(makeTask(2, 5)),
+    queue.run(makeTask(3, 1))
+  ]);
+  assert.deepEqual(results, [1, 2, 3]);
+  assert.deepEqual(order, [1, 2, 3]);
+  assert.equal(peak, 1);
+  assert.equal(queue.activeCount, 0);
+  assert.equal(queue.pendingCount, 0);
+  assert.equal(queue.peakConcurrency, 1);
+  // A rejected job frees its slot.
+  await assert.rejects(() => queue.run(async () => { throw new Error("boom"); }), /boom/);
+  assert.equal(queue.activeCount, 0);
+  const stats = registrationQueueStats();
+  assert.ok(stats.maxConcurrent >= 1 && stats.maxConcurrent <= 2);
+  assert.equal(stats.active, 0);
+  assert.equal(stats.pending, 0);
+});
+
+test("registration input bounds reject oversized or invalid dimensions", () => {
+  assert.doesNotThrow(() => assertRegistrationInputSize(12201, 5896));
+  assert.throws(
+    () => assertRegistrationInputSize(20000, 20000),
+    (error: unknown) => error instanceof RegistrationError && error.code === "image_too_large"
+  );
+  assert.throws(
+    () => assertRegistrationInputSize(0, 100),
+    (error: unknown) => error instanceof RegistrationError && error.code === "invalid_dimensions"
+  );
+  assert.throws(
+    () => assertRegistrationInputSize(Number.NaN, 100),
+    (error: unknown) => error instanceof RegistrationError && error.code === "invalid_dimensions"
+  );
 });
 
 test("loadGrayAtScale reads PNG and QOI bytes into grayscale working buffers", async () => {
