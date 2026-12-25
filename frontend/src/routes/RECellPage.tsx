@@ -42,8 +42,8 @@ import { shouldIgnoreShortcut } from "../lib/keyboard";
 import { CELL_RE_HOTKEYS, eventKey, isHelpShortcut } from "../lib/hotkeys";
 import { ShortcutsPanel } from "../components/dieViewer/ShortcutsPanel";
 import { useOverlayHotkeys } from "../lib/useOverlayHotkeys";
-import { topVisibleOverlaySourceId, useOverlayLayers } from "../state/overlayLayers";
-import { OverlayLayerSelector } from "../components/OverlayLayerSelector";
+import { useOverlayLayers, saveOverlaySettingsToPrefs } from "../state/overlayLayers";
+import { MultiOverlayLayerSelector } from "../components/OverlayLayerSelector";
 import { useAutoLoadOverlayLayers } from "../lib/useAutoLoadOverlayLayers";
 import {
   PASTE_OFFSET,
@@ -84,7 +84,6 @@ import {
   buildUnmatchAction,
   cellTypeById,
   cellTypeCropUrl,
-  cellCropUrl,
   membersOf,
   orientOf,
   rotateView
@@ -161,13 +160,25 @@ function RE({ dieId }: { dieId: string }) {
   useOverlayHotkeys();
   useAutoLoadOverlayLayers(dieId);
   const overlayLayers = useOverlayLayers((s) => s.layers);
-  const previewOverlaySourceId = useMemo(
-    () => topVisibleOverlaySourceId(),
-    [overlayLayers]
-  );
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [leftCollapsed, toggleLeft] = usePanelCollapsed("re.left");
   const [rightCollapsed, toggleRight] = usePanelCollapsed("re.right");
+  const [showCellEnvironment, setShowCellEnvironment] = useState(() => {
+    try { return localStorage.getItem(`re-cell-environment:${dieId}`) === "true"; }
+    catch { return false; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem(`re-cell-environment:${dieId}`, String(showCellEnvironment)); }
+    catch { /* local preferences may be unavailable */ }
+  }, [dieId, showCellEnvironment]);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsubscribe = useOverlayLayers.subscribe(() => {
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(() => saveOverlaySettingsToPrefs(dieId), 500);
+    });
+    return () => { unsubscribe(); if (timer !== null) clearTimeout(timer); };
+  }, [dieId]);
   useEffect(() => {
     const handler = () => setShortcutsOpen((v) => !v);
     window.addEventListener("toggle-shortcuts", handler);
@@ -948,18 +959,9 @@ function RE({ dieId }: { dieId: string }) {
   const imageUrl = cleanSpecimen
     ? specimenImageUrl(dieId, cellType!.id, cleanSpecimen.createdAt)
     : !cell && cellType
-      ? (foreignImageUrl ?? cellTypeCropUrl(dieId, cellType, previewOverlaySourceId))
+      ? (foreignImageUrl ?? cellTypeCropUrl(dieId, cellType))
       : null;
-  // Tiled overlays are not decoded into an HTMLImageElement in the browser.
-  // Use the same server crop path as Merge Cells so folder-backed projects
-  // render the selected layer instead of falling through to an empty canvas.
-  const selectedOverlayImageUrl = previewOverlaySourceId
-    ? cell
-      ? cellCropUrl(dieId, cell, previewOverlaySourceId)
-      : cellType
-        ? cellTypeCropUrl(dieId, cellType, previewOverlaySourceId)
-        : imageUrl
-    : imageUrl;
+  const selectedOverlayImageUrl = imageUrl;
   const cellInstanceCount = cellType
     ? membersOf(annotations!, cellType.id).length
     : 0;
@@ -986,7 +988,11 @@ function RE({ dieId }: { dieId: string }) {
       <SubBar
         right={
           <>
-            <OverlayLayerSelector baseName={baseImageName} />
+            <MultiOverlayLayerSelector baseName={baseImageName} />
+            <label className="check" title="Show the die area around the cell">
+              <input type="checkbox" checked={showCellEnvironment} onChange={(event) => setShowCellEnvironment(event.target.checked)} />
+              окружение
+            </label>
             <ToolDivider />
             <PanelToggle side="right" collapsed={rightCollapsed} onClick={toggleRight} />
           </>
@@ -1161,7 +1167,8 @@ function RE({ dieId }: { dieId: string }) {
                 die={(remoteCell ? remoteDie : die) ?? null}
                 cellScale={remoteCell?.ratio ?? 1}
                  imageUrl={selectedOverlayImageUrl}
-                 imageCanonical={cleanSpecimen !== null || previewOverlaySourceId !== undefined}
+                 imageCanonical={cleanSpecimen !== null || !cell}
+                 showEnvironment={showCellEnvironment}
                 // The die overlay (wires / vias drawn on the die) belongs to
                 // one physical instance; over the type's median image it
                 // would point at pixels that aren't there.

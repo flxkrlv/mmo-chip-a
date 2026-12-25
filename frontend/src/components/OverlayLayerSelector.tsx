@@ -53,3 +53,36 @@ export function OverlayLayerSelector({ baseName, maxWidth = 220 }: Props) {
     </label>
   );
 }
+
+/** Independent visibility controls for compositing multiple RE Cell overlays. */
+export function MultiOverlayLayerSelector({ baseName }: { baseName: string }) {
+  const layers = useOverlayLayers((s) => s.layers);
+  const baseImageVisible = useOverlayLayers((s) => s.baseImageVisible);
+  const toggleBaseImage = useOverlayLayers((s) => s.toggleBaseImage);
+  const setLayerHidden = useOverlayLayers((s) => s.setLayerHidden);
+  return (
+    <details style={{ position: "relative" }}>
+      <summary className="btn sm" style={{ cursor: "pointer", listStyle: "none" }} title="Show or hide image layers">
+        Layers ({Number(baseImageVisible) + layers.filter((layer) => !layer.hidden && layer.opacity > 0).length})
+      </summary>
+      <div style={{
+        position: "absolute", right: 0, top: "calc(100% + 4px)", zIndex: 30,
+        minWidth: 190, maxHeight: 320, overflow: "auto", padding: 8,
+        background: "var(--card)", border: "1px solid var(--l2)", borderRadius: 6,
+        boxShadow: "0 6px 20px #0006"
+      }}>
+        <label className="row" style={{ gap: 7, padding: "4px 2px", fontSize: 11 }}>
+          <input type="checkbox" checked={baseImageVisible} onChange={toggleBaseImage} />
+          {baseName}
+        </label>
+        {layers.map((layer) => (
+          <label key={layer.id} className="row" style={{ gap: 7, padding: "4px 2px", fontSize: 11 }}>
+            <input type="checkbox" checked={!layer.hidden} onChange={(event) => setLayerHidden(layer.id, !event.target.checked)} />
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{layer.name}</span>
+          </label>
+        ))}
+        {layers.length === 0 && <div style={{ color: "var(--ink3)", fontSize: 10, padding: "4px 2px" }}>No overlay images loaded</div>}
+      </div>
+    </details>
+  );
+}

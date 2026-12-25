@@ -107,6 +107,7 @@ import { createProgressiveImageCache } from "../../lib/progressiveImage";
 import { drawCellCrop } from "../../lib/cellCrop";
 import { clampLabelScale, labelPlate } from "../../lib/labelScale";
 import { getWorkspaceTheme, subscribeWorkspaceTheme } from "../../lib/workspaceTheme";
+import { cellCropUrl } from "../../lib/mergeCells";
 
 export interface CellRECanvasHandle {
   /** Re-fit the cell into the viewport. */
@@ -134,6 +135,7 @@ interface Props {
    *  it instead of the instance's pixels (the die overlay still follows
    *  `cell`). */
   imageCanonical?: boolean;
+  showEnvironment?: boolean;
   /** Full die annotations — used to draw the die-viewer overlay (wires +
    *  vias clipped to the cell's die rect). Absent ⇒ no overlay. */
   annotations?: DieAnnotations;
@@ -281,6 +283,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     cellScale = 1,
     imageUrl,
     imageCanonical = false,
+    showEnvironment = false,
     annotations,
     extraction,
     activeTool,
@@ -516,6 +519,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
   // ── Image cache ────────────────────────────────────────────────────
   // Preview first, full resolution once it arrives (see lib/progressiveImage).
   const getImage = useMemo(() => createProgressiveImageCache(redraw), [redraw]);
+  const overlayLayers = useOverlayLayers((s) => s.layers);
 
   // ── Fit ────────────────────────────────────────────────────────────
   const fit = useCallback(() => {
@@ -1665,6 +1669,22 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     // 1/cellScale of this one's) and drawn scaled up to this die's.
     const k = cellScale;
     const instanceBox = { cropRect: { x: 0, y: 0, width: box.w / k, height: box.h / k } };
+    if (showEnvironment && cell && die) {
+      const margin = Math.max(box.w, box.h) * 0.3;
+      const contextRegion = dieRegion(die, {
+        x: cell.x - margin, y: cell.y - margin,
+        width: box.w + margin * 2, height: box.h + margin * 2
+      }, v.zoom * dpr * k, redraw);
+      if (contextRegion) {
+        ctx.save();
+        ctx.globalAlpha = 0.3;
+        if (k !== 1) ctx.scale(k, k);
+        enterCellDieFrame(ctx, cell, box.w / k, box.h / k);
+        const r = contextRegion.rect;
+        ctx.drawImage(contextRegion.canvas, r.x, r.y, r.width, r.height);
+        ctx.restore();
+      }
+    }
     const region =
       baseVisible && cell && die && !imageCanonical
         ? dieRegion(die, cellFootprint(cell, instanceBox), v.zoom * dpr * k, redraw)
@@ -1710,20 +1730,14 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     // ── Overlay images (clipped to cell area) ────────────────────────
     // Draw each non-hidden overlay composited at its world offset,
     // clipped to the cell's die rect so it aligns with the crop image.
-    if (cell) {
-      const overlayLayerList = useOverlayLayers.getState().layers;
-      for (const entry of overlayLayerList) {
-        if (!entry.image || entry.hidden || entry.opacity <= 0) continue;
-        const img = entry.image;
-        // Source rect within the overlay image that corresponds to
-        // this cell's position on the die.
-        const srcX = cell.x - entry.offsetX;
-        const srcY = cell.y - entry.offsetY;
-        if (srcX + box.w <= 0 || srcY + box.h <= 0 ||
-            srcX >= img.naturalWidth || srcY >= img.naturalHeight) continue;
+    if (cell && !imageCanonical && die) {
+      for (const entry of overlayLayers) {
+        if (entry.hidden || entry.opacity <= 0 || !entry.serverFilename) continue;
+        const overlayImage = getImage(cellCropUrl(die.id, cell, entry.serverFilename));
+        if (!overlayImage) continue;
         ctx.save();
         ctx.globalAlpha = entry.opacity;
-        ctx.drawImage(img, srcX, srcY, box.w, box.h, 0, 0, box.w, box.h);
+        drawCellCrop(ctx, overlayImage, cell, box);
         ctx.restore();
       }
     }
