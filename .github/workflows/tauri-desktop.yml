@@ -1,0 +1,139 @@
+name: tauri-desktop
+
+# Tauri 2 desktop shell: tests, full packaging and per-OS bundle upload.
+# Windows produces NSIS/MSI + portable ZIP under dist-tauri/; Linux produces
+# AppImage/deb/rpm under desktop-tauri/src-tauri/target/release/bundle/.
+# Linux bundles are built here but have not yet been runtime-verified on a
+# Linux host in Gate 10.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "desktop-tauri/**"
+      - "backend/src/instanceLock.ts"
+      - "backend/src/instanceLock.test.ts"
+      - "backend/src/api/health.ts"
+      - "backend/src/config.ts"
+      - "backend/src/index.ts"
+      - "backend/package.json"
+      - "scripts/fetch-node-runtime.mjs"
+      - "scripts/package-tauri-artifacts.mjs"
+      - "scripts/stage-desktop.mjs"
+      - "scripts/fetch-desktop-bins.mjs"
+      - "scripts/set-version.mjs"
+      - "package.json"
+      - ".github/workflows/tauri-desktop.yml"
+  push:
+    tags: ["tauri-v*"]
+
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      JWT_SECRET: ""
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop-tauri/package-lock.json
+
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          npm ci
+          npm ci --prefix desktop-tauri
+
+      - name: Tests and typecheck/build
+        shell: bash
+        run: |
+          npm test
+          npm run build
+          cargo test --manifest-path desktop-tauri/src-tauri/Cargo.toml
+
+      - name: Build Tauri Windows bundles
+        shell: bash
+        run: npm run desktop:tauri:build:win
+
+      - name: Package Windows artifacts
+        shell: bash
+        run: npm run desktop:tauri:portable
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: mmo-chip-tauri-windows-x64
+          path: dist-tauri/*
+          if-no-files-found: error
+
+  linux:
+    name: Linux x64
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    env:
+      JWT_SECRET: ""
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux build/runtime packages
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libfuse2 \
+            rpm \
+            libxdo-dev \
+            libssl-dev \
+            libx11-dev \
+            libxi-dev \
+            build-essential \
+            pkg-config \
+            curl wget file \
+            ngspice
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop-tauri/package-lock.json
+
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm ci --prefix desktop-tauri
+
+      - name: Tests and typecheck/build
+        run: |
+          npm test
+          npm run build
+          cargo test --manifest-path desktop-tauri/src-tauri/Cargo.toml
+
+      - name: Build Tauri Linux bundles
+        run: npm run desktop:tauri:build:linux
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: mmo-chip-tauri-linux-x64
+          path: desktop-tauri/src-tauri/target/release/bundle/**/*
+          if-no-files-found: error

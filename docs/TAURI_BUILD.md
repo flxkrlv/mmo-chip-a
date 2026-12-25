@@ -1,0 +1,213 @@
+# Tauri 2 Desktop Build
+
+The Tauri shell lives in `desktop-tauri/` and replaces Electron's role as the
+desktop window wrapper. The frontend and Node backend are the same sources used
+by the web app and the Electron shell; `scripts/stage-desktop.mjs --target tauri`
+assembles the payload, and the shell bundles a pinned official Node.js runtime
+to run the backend. See [TAURI_MIGRATION_DESIGN.md](TAURI_MIGRATION_DESIGN.md)
+for the architecture and security model.
+
+Status: Windows x64 build, installers, portable ZIP and smoke tests verified
+locally. Linux packaging commands and CI job are provided but have not been run
+on a Linux host.
+
+## Prerequisites
+
+- Node.js 24.x (the repository uses npm workspaces; the shell bundles Node.js
+  24.24.0 LTS at build time).
+- Rust stable with Cargo. Tauri 2.13.1 is pinned by `Cargo.lock`.
+- Windows: WebView2 Runtime (present on Windows 10/11), Microsoft C++ build
+  tools or a working MinGW-w64 toolchain, 7-Zip on PATH for the bundled
+  ngspice extraction, WiX/NSIS tooling downloaded automatically by Tauri.
+- Linux (see CI): `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`,
+  `libayatana-appindicator3-dev`, `librsvg2-dev`, `patchelf`, `rpm`,
+  `libfuse2`, `build-essential`, `pkg-config`, `libxdo-dev`, `libssl-dev`,
+  `ngspice` (optional, for the bundled CLI simulator) and `cargo install
+  vyges-lvs` (optional). `libwebkit2gtk-4.1-0` and `libgtk-3-0` are declared as
+  deb dependencies in `tauri.conf.json`.
+
+Install repository and shell dependencies:
+
+```sh
+npm ci
+npm ci --prefix desktop-tauri
+```
+
+## Build commands
+
+Run from the repository root:
+
+| Command | Result |
+| --- | --- |
+| `npm run desktop:tauri:stage` | Stages backend, frontend, shared sources, `node_modules`, ML sidecar sources and optional binaries into `desktop-tauri/build/staging/`. |
+| `npm run desktop:tauri:bins` | Downloads/bundles ngspice (Windows) and copies `vyges-lvs` if present. |
+| `npm run desktop:tauri:node` | Downloads Node.js v24.24.0 LTS, verifies its SHA-256 and stages `resources/runtime/`. |
+| `npm run build` | Builds backend and frontend (TypeScript + Vite). |
+| `npm run desktop:tauri:build` | Full default Tauri build (NSIS on Windows). |
+| `npm run desktop:tauri:build:win` | Full Windows build with `nsis,msi` bundles. |
+| `npm run desktop:tauri:build:linux` | Full Linux build with `appimage,deb,rpm` bundles. |
+| `npm run desktop:tauri:portable` | Windows-only post-step: copies installers to `dist-tauri/`, writes the portable ZIP and `SHA256SUMS.txt`. |
+| `npm run desktop:tauri:dev` | Runs the Tauri shell against the dev staging tree (`tauri dev`). Usually pair with a running backend/Vite dev server. |
+
+`desktop:tauri:build:win` and `desktop:tauri:build:linux` run `npm run build`
+followed by staging, bins, runtime and the Tauri CLI build. Tauri writes the
+binary and bundles under `desktop-tauri/src-tauri/target/release/`.
+
+Rust tests:
+
+```sh
+cargo test --manifest-path desktop-tauri/src-tauri/Cargo.toml
+```
+
+The shell needs the staged resources even for `tauri dev`; run
+`npm run desktop:tauri:stage`, `desktop:tauri:bins` and `desktop:tauri:node`
+once first.
+
+### Toolchain note (Windows GNU)
+
+Tauri's default Windows target is `x86_64-pc-windows-msvc`. On the build host
+used for Gate 10 the MSVC Rust toolchain lacked the linker and Windows SDK and
+the default GNU stable toolchain crashed, so the working build used
+`1.97.0-x86_64-pc-windows-gnu`:
+
+```powershell
+$env:RUSTUP_TOOLCHAIN = "1.97.0-x86_64-pc-windows-gnu"
+npm run desktop:tauri:build:win
+```
+
+With that toolchain Tauri links WebView2 dynamically, so `WebView2Loader.dll`
+must sit next to `mmo-chip.exe`. `src-tauri/build.rs` copies it from the
+`webview2-com-sys` build output deterministically, including on clean builds;
+`webview2-com-sys = "=0.39.1"` is declared as a GNU-only build-dependency in
+`Cargo.toml`. Commit `2dd1158` includes this setup. No repository-wide toolchain
+override is committed; MSVC stable works with the standard Tauri prerequisites.
+
+## Staged layout and bundled runtime
+
+`scripts/fetch-node-runtime.mjs` pins Node.js **v24.24.0 LTS (Krypton)**:
+
+| Host | Archive | SHA-256 |
+| --- | --- | --- |
+| win32-x64 | `node-v24.24.0-win-x64.zip` | `97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc` |
+| linux-x64 | `node-v24.24.0-linux-x64.tar.xz` (`.tar.gz` fallback) | `e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17` / `dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937` |
+
+Only `node(.exe)`, `LICENSE` and a `VERSION` stamp are staged into
+`resources/runtime/`; downloads are cached in gitignored
+`desktop-tauri/.node-cache/`. `scripts/stage-desktop.mjs --target tauri` writes
+`desktop-tauri/build/staging/resources/{app,bin,runtime}` and
+`desktop-tauri/build/staging/installers/` (optional ML plugins). Tauri packages
+them as:
+
+```
+mmo-chip.exe
+WebView2Loader.dll        (installed/portable layout)
+resources/app/            frontend, backend/dist, shared, scripts, node_modules, ml sources
+resources/bin/            ngspice (Spice64 on Windows) and optional vyges-lvs
+resources/runtime/        bundled Node.js 24.24.0 LTS
+installers/               optional ML sidecar install scripts
+```
+
+## Windows packaging
+
+`npm run desktop:tauri:build:win` produces under
+`desktop-tauri/src-tauri/target/release/`:
+
+- `mmo-chip.exe`
+- `bundle/nsis/mmo-chip_2.1.0_x64-setup.exe`
+- `bundle/msi/mmo-chip_2.1.0_x64_en-US.msi`
+
+Then `npm run desktop:tauri:portable` copies them to gitignored `dist-tauri/`
+under stable names and creates the portable ZIP:
+
+- `dist-tauri/mmo-chip-a-windows-x64-setup.exe`
+- `dist-tauri/mmo-chip-a-windows-x64.msi`
+- `dist-tauri/mmo-chip-a-windows-x64-portable.zip`
+- `dist-tauri/SHA256SUMS.txt`
+
+The NSIS installer is current-user and installs WebView2 via the silent
+`downloadBootstrapper` if it is missing. The portable ZIP is an extracted-layout
+tree: extract to a writable folder and run `mmo-chip.exe`; it does not install
+WebView2. There is no single-file EXE artifact; single-file packaging is
+experimental only and is not part of this build.
+
+Installers are unsigned; Windows SmartScreen may warn on first run. No
+auto-update or notarization is wired.
+
+## Linux packaging
+
+`npm run desktop:tauri:build:linux` runs
+`tauri build --bundles appimage,deb,rpm` and writes `.AppImage`, `.deb` and
+`.rpm` files under `desktop-tauri/src-tauri/target/release/bundle/`. WebKitGTK
+4.1 and GTK 3 are required at runtime (deb depends declared); the CI workflow
+installs the build packages above on `ubuntu-22.04`. Linux bundles have not
+been runtime-verified by this Gate 10 work; run them on a Linux host before
+claiming support.
+
+## Launch modes and data
+
+```
+mmo-chip.exe                 default local mode: backend on 127.0.0.1, frameless window
+mmo-chip.exe --local         explicit local mode (persists {"mode":"local"})
+mmo-chip.exe --serve         backend on all interfaces, tray icon, no window at start
+MMOCHECK_ROLE=server         same as --serve
+mmo-chip.exe --connect <url> remote server; no backend/ML; no bridge capability
+mmo-chip.exe --dev-vite      load http://localhost:5173; no backend/ML
+```
+
+Useful overrides: `MMOCHECK_PORT`/`PORT` (default 3101), `--user-data-dir=<dir>`,
+`--portable` or `MMOCHECK_PORTABLE=1` (data in `<exe dir>/portable-data`),
+`MMOCHECK_RESOURCES` for tests, `CHIPTOOL_ML_SIDECAR_URL` for the ML port.
+Local mode binds only to loopback; `--serve` is the explicit network-exposed
+mode.
+
+Default user data stays Electron-compatible:
+
+```
+Windows: %APPDATA%\mmo-chip\
+Linux:   $XDG_CONFIG_HOME/mmo-chip or ~/.config/mmo-chip
+  data/                 backend data root
+  logs/mmo-chip.log     shell/backend/sidecar log (rotates at 2 MB to .log.old)
+  window.json           bounds JSON, same format as Electron
+  connection.json       local/remote connection state, same format as Electron
+  webview/              Tauri WebView profile (separate from Chromium's cache)
+```
+
+Existing Electron `data/`, `window.json` and `connection.json` are reused
+directly; nothing is migrated or deleted. The backend takes
+`<dataRoot>/.instance.lock` so two backends cannot write the same data root at
+once. A live owner makes the second launch fail with a readable message; a
+stale lock from a dead PID is reclaimed.
+
+## Tests and CI
+
+Shell/backend checks used locally on Windows:
+
+```powershell
+$env:JWT_SECRET = $null
+npm test
+npm run build
+cargo +1.97.0-x86_64-pc-windows-gnu test --manifest-path desktop-tauri/src-tauri/Cargo.toml
+npm run desktop:tauri:build:win
+npm run desktop:tauri:portable
+```
+
+`.github/workflows/tauri-desktop.yml` provides a Windows job (tests, full
+NSIS/MSI build, artifact packaging and upload) and a Linux job (tests and
+AppImage/deb/rpm bundles). It runs on `workflow_dispatch`, `tauri-v*` tags, and
+pull requests touching the relevant paths. The Linux job is the first runtime
+validation path for Linux bundles.
+
+## Known limitations
+
+- Linux bundles are configured and wired into CI, not yet runtime-verified.
+- Full MSI install/uninstall UI was not exercised; the MSI was extracted with
+  `msiexec /a` and the extracted app was run. NSIS silent install, launch and
+  uninstall were exercised.
+- WebView2 Runtime is required on Windows. The installer can fetch it; offline
+  installs need WebView2 preinstalled. The portable ZIP expects an existing
+  runtime.
+- Unsigned installers; no auto-update.
+- Manual GUI acceptance remains a separate checklist item (see
+  [gate10-final-report.md](gate10-final-report.md)).
+- Full Electron-vs-Tauri die/image benchmarking needs the real `data/` fixtures
+  and was not part of this run; see the benchmark report for what was measured.

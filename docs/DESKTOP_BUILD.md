@@ -1,5 +1,13 @@
 # Desktop build (Electron)
 
+> Gate 10 adds a Tauri 2 shell in `desktop-tauri/`. See the
+> [Tauri build guide](TAURI_BUILD.md), [migration design](TAURI_MIGRATION_DESIGN.md),
+> [benchmark report](gate10-benchmark-report.md) and [final report](gate10-final-report.md).
+> Electron remains in `desktop/` and this document still describes it. Both
+> shells share the backend's `<dataRoot>/.instance.lock`, so two backends cannot
+> write the same data directory at once. Tauri local mode is loopback-only;
+> the Electron local mode described below retains its existing port exposure.
+
 The desktop app is the same repo, packaged: an Electron window around the Node
 backend, with the simulators bundled. One command rebuilds everything after a
 change:

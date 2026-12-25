@@ -98,13 +98,21 @@ To run only the backend and frontend, open two terminals in the repository root.
 
 ### Desktop builds
 
-The [desktop build guide](docs/DESKTOP_BUILD.md) covers the Electron shell for Windows and Linux. Build locally with `npm run desktop:build:win` or `npm run desktop:build:linux`; artifacts are written to `desktop/build/dist/` (on Windows a zip of the unpacked app; on Linux AppImage and deb). The desktop workflow builds on `desktop-v*` tags or by manual dispatch and uploads artifacts per OS; the repository does not include prebuilt binaries.
+Two desktop shells are available:
 
-The desktop application can run as a local instance, as a shared server (`--serve`), or as a client connected to a remote server (`--connect <host:port>`). See the [desktop build guide](docs/DESKTOP_BUILD.md) for the launch modes.
+- **Tauri 2 (`desktop-tauri/`, Gate 10 candidate)** — bundled official Node.js LTS runtime runs the existing backend; NSIS installer, MSI and portable ZIP on Windows; AppImage/deb/rpm pipeline on Linux. Build locally with `npm run desktop:tauri:build:win` or `npm run desktop:tauri:build:linux`; Windows release artifacts are collected under `dist-tauri/` by `npm run desktop:tauri:portable`. See the [Tauri build guide](docs/TAURI_BUILD.md), [migration design](docs/TAURI_MIGRATION_DESIGN.md), [Gate 10 benchmark report](docs/gate10-benchmark-report.md) and [Gate 10 final report](docs/gate10-final-report.md). Tauri local mode binds its backend to `127.0.0.1`; use `--serve` to expose it on the network. Linux bundles are wired into CI but not yet runtime-verified.
+- **Electron (`desktop/`, existing)** — covered by the [desktop build guide](docs/DESKTOP_BUILD.md). Build locally with `npm run desktop:build:win` or `npm run desktop:build:linux`; artifacts are written to `desktop/build/dist/` (on Windows a zip of the unpacked app; on Linux AppImage and deb). The desktop workflow builds on `desktop-v*` tags or by manual dispatch and uploads artifacts per OS; the repository does not include prebuilt binaries.
+
+Both shells can run as a local instance, as a shared server (`--serve`), or as
+a client connected to a remote server (`--connect <host:port>`). Launch modes,
+user data compatibility (`%APPDATA%/mmo-chip`), the `window.chipDesktop`
+contract and the single-backend data-root lock are described in the build
+guides. Existing Electron data is reused directly; nothing is migrated or
+deleted automatically.
 
 ### Shared projects and network access
 
-Development mode, the local desktop instance and the shared server are all reachable from the network: the backend listens on all interfaces, Vite binds to `0.0.0.0`, and the local desktop server uses the same port exposure. Authentication is enabled only when `JWT_SECRET` is set. Without it, anyone who can connect to the server has full read and write access, including to the MCP endpoint. Set `JWT_SECRET` and restrict network access with firewall rules or a trusted network before sharing a project. Do not run an unauthenticated server on a shared network.
+Development mode, the local Electron instance and the shared server (`--serve`) are reachable from the network: the backend listens on all interfaces, Vite binds to `0.0.0.0`, and the Electron local desktop server uses the same port exposure. The Tauri shell's default local mode binds its backend to `127.0.0.1` only; pass `--serve` when network exposure is intended. Authentication is enabled only when `JWT_SECRET` is set. Without it, anyone who can connect to the server has full read and write access, including to the MCP endpoint. Set `JWT_SECRET` and restrict network access with firewall rules or a trusted network before sharing a project. Do not run an unauthenticated server on a shared network.
 
 Remote cursors and comments help coordinate edits. Agree on who edits each region to avoid conflicting changes.
 
@@ -138,7 +146,8 @@ Check the image scale and process parameters before relying on extracted values.
 | Learn the tools, hotkeys, Photo Stitch and Align, projects, simulation and diagnostics | [User guide](docs/user-guide.md) |
 | Draw and extract analog devices | [Analog device detection](docs/analog-devices.md) |
 | Understand how MOS devices are extracted | [MOS detection](docs/mos_detection.md) |
-| Build and run the desktop application | [Desktop build](docs/DESKTOP_BUILD.md) |
+| Build and run the desktop application | [Desktop build (Electron)](docs/DESKTOP_BUILD.md) · [Tauri build](docs/TAURI_BUILD.md) |
+| Review the Tauri shell architecture and Gate 10 results | [Migration design](docs/TAURI_MIGRATION_DESIGN.md) · [Benchmark](docs/gate10-benchmark-report.md) · [Final report](docs/gate10-final-report.md) |
 | Check connectivity and compare netlists | [ERC](docs/erc.md) · [N2N](docs/lvs-plan.md) |
 | Explore automatic wire tracing | [Vectorization](docs/VECTOR_SKELETON.md) |
 | Understand QOI tile storage | [QOI](docs/QOI.md) |

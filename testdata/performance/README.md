@@ -138,6 +138,30 @@ node testdata/performance/profile-zoom-freeze.mjs --repeats 3 --tag g30-zoom
 - Outputs per-session raw JSON and `sessions.json` under
   `.out/profiles/zoom-freeze-<tag>/`.
 
+## Desktop shell benchmark (Electron vs Tauri)
+
+`desktop-bench.mjs` compares the packaged Electron and Tauri shells in local
+mode: backend health, DOM readiness, `window.chipDesktop` bridge and IPC
+latency, idle working/private memory and process count, and close-to-exit time
+including backend port release. Each shell runs cold (fresh isolated profile)
+then warm (same profile reused) for `--runs` iterations.
+
+```powershell
+$env:JWT_SECRET=''
+node testdata/performance/desktop-bench.mjs --runs 5 --tag gate10
+```
+
+Options: `--runs N` (default 5), `--tag name` (output folder under
+`.out/desktop-bench/`), `--electron-exe <path>` / `--tauri-exe <path>` to
+override the default packaged executables
+(`desktop/build/dist/win-unpacked/mmo-chip.exe` and
+`desktop-tauri/build/testdata/portable-extracted/mmo-chip.exe`), and
+`--out <dir>` to override the output folder.
+Results are written to `.out/desktop-bench/<tag>/results.json`; both
+executables must already be built and local mode must be usable. This measures
+launch/bridge/idle/close only; it does not replace `run-bench.mjs` for die
+viewer scenarios.
+
 ## Cleanliness
 
 - `data/` originals are never opened for write; all mutations happen in
