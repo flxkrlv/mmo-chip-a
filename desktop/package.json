@@ -1,7 +1,7 @@
 {
   "name": "mmo-chip-desktop",
   "private": true,
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "mmo-chip desktop shell (Electron)",
   "author": "flxkrlv <flxkrlv@users.noreply.github.com>",
   "main": "main.cjs",

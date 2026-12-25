@@ -98,6 +98,23 @@ fn script_candidates() -> &'static [&'static str] {
   }
 }
 
+/// Tauri's `resource_dir()` is a verbatim path (`\\?\C:\...`) on Windows.
+/// PowerShell 5.1 `Join-Path` rejects verbatim paths ("drive is null"), so
+/// strip the prefix before handing paths to the installer script.
+fn strip_verbatim_prefix(path: &Path) -> PathBuf {
+  #[cfg(target_os = "windows")]
+  {
+    let raw = path.as_os_str().to_string_lossy();
+    if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+      return PathBuf::from(format!(r"\\{rest}"));
+    }
+    if let Some(rest) = raw.strip_prefix(r"\\?\") {
+      return PathBuf::from(rest);
+    }
+  }
+  path.to_path_buf()
+}
+
 /// Locate the installer script and the app directory passed to `-AppDir`.
 ///
 /// Packaged layout: `<install>/resources/{app,bin,runtime}` and
@@ -107,11 +124,12 @@ pub fn find_installer(resources: &Resources, platform: &str) -> Option<Installer
   if !platform_script_matches(platform) {
     return None;
   }
+  let root = strip_verbatim_prefix(&resources.root);
   let mut app_dirs: Vec<PathBuf> = Vec::new();
-  if let Some(parent) = resources.root.parent() {
+  if let Some(parent) = root.parent() {
     app_dirs.push(parent.to_path_buf());
   }
-  app_dirs.push(resources.root.clone());
+  app_dirs.push(root);
   for app_dir in app_dirs {
     for relative in script_candidates() {
       let script = app_dir.join(relative);
@@ -536,6 +554,34 @@ mod tests {
       assert!(std::time::Instant::now() < deadline, "installer timed out");
       thread::sleep(Duration::from_millis(50));
     }
+    let _ = std::fs::remove_dir_all(&root);
+  }
+
+  #[cfg(target_os = "windows")]
+  #[test]
+  fn verbatim_resources_path_is_normalized_for_installer() {
+    let root = env::temp_dir().join(format!(
+      "mmochip-installer-verbatim-{}-{}",
+      std::process::id(),
+      std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or_default()
+    ));
+    let resources_dir = root.join("resources");
+    std::fs::create_dir_all(resources_dir.join("app").join("ml")).unwrap();
+    let installers = root.join("installers");
+    std::fs::create_dir_all(&installers).unwrap();
+    std::fs::write(installers.join("setup_ml.ps1"), "param([string]$AppDir)\r\n").unwrap();
+    let verbatim = PathBuf::from(format!(r"\\?\{}", resources_dir.display()));
+    let found = find_installer(
+      &Resources::new(verbatim),
+      crate::state::AppState::platform_name(),
+    )
+    .expect("installer should be found from verbatim resources path");
+    assert_eq!(found.app_dir, root);
+    assert_eq!(found.script, installers.join("setup_ml.ps1"));
+    assert!(!found.app_dir.to_string_lossy().starts_with(r"\\?\"));
     let _ = std::fs::remove_dir_all(&root);
   }
 

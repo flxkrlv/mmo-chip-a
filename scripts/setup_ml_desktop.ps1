@@ -40,6 +40,14 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# Tauri resource_dir() can hand over a verbatim path (\\?\C:\...); PowerShell
+# 5.1 Join-Path cannot split a drive out of those, so normalize first.
+if ($AppDir.StartsWith('\\?\UNC\')) {
+  $AppDir = '\\' + $AppDir.Substring(8)
+} elseif ($AppDir.StartsWith('\\?\')) {
+  $AppDir = $AppDir.Substring(4)
+}
+
 # ── locate the app dir ─────────────────────────────────────────────
 if (-not $AppDir) {
   $here = Split-Path -Path $MyInvocation.MyCommand.Path -Parent

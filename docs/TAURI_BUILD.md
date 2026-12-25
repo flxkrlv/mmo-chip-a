@@ -177,8 +177,8 @@ implementation; `opencode.json`'s `mmo-chip-desktop` entry points at `:3101`.
 `desktop-tauri/src-tauri/target/release/`:
 
 - `mmo-chip.exe`
-- `bundle/nsis/mmo-chip_2.2.0_x64-setup.exe`
-- `bundle/msi/mmo-chip_2.2.0_x64_en-US.msi`
+- `bundle/nsis/mmo-chip_2.2.1_x64-setup.exe`
+- `bundle/msi/mmo-chip_2.2.1_x64_en-US.msi`
 
 Then `npm run desktop:tauri:portable` copies them to gitignored `dist-tauri/`
 under stable names and creates the portable ZIP:
