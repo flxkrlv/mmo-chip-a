@@ -32,6 +32,8 @@ export interface GrayImage {
   width: number;
   height: number;
   data: Float32Array;
+  /** Cached 32-level intensity bins for mutual-information scoring. */
+  bins?: Uint8Array;
 }
 
 export interface RegisterOptions {
@@ -68,7 +70,7 @@ const DEFAULT_SCALE_MAX = 2;
 const DEFAULT_SCALE_STEP = 0.1;
 const COARSE_EDGE_PX = 128;
 const MEDIUM_EDGE_PX = 512;
-const MEDIUM_REFINE_CANDIDATES = 2;
+const MEDIUM_REFINE_CANDIDATES = 4;
 const MAX_CANDIDATES = 4;
 /** Raw coarse peaks refined with the translation grid before suppression. */
 const RAW_COARSE_POOL = 12;
@@ -313,6 +315,130 @@ interface NccEval {
 }
 
 /**
+ * Mutual-information registration reward on the overlap: normalized MI of the
+ * blurred intensities between ref(T(q)) and move(q), range 0..1, scaled by an
+ * overlap-coverage weight. NCC alone misaligns images from different process
+ * layers (same die, different brightness mapping, sparse shared features):
+ * metal arrays can correlate at a bogus scale while the die outline and pads
+ * only agree at the true pose. MI is invariant to monotonic intensity changes,
+ * so shared geometry drives the search across layers.
+ */
+const MI_BINS = 32;
+const MI_SCALE = MI_BINS / 256;
+
+function nmiEvaluate(
+  ref: GrayImage & { bins?: Uint8Array },
+  move: GrayImage & { bins?: Uint8Array },
+  theta: number,
+  scale: number,
+  dx: number,
+  dy: number,
+  pivotX: number,
+  pivotY: number
+): NccEval {
+  const empty: NccEval = { score: 0, overlap: 0, coverage: 0, rank: -Infinity };
+  if (!(scale > 0) || !Number.isFinite(scale)) return empty;
+  const cos = Math.cos(theta);
+  const sin = Math.sin(theta);
+  const a = scale * cos;
+  const b = -scale * sin;
+  const c = scale * sin;
+  const d = scale * cos;
+  const mw = move.width;
+  const mh = move.height;
+  const rw = ref.width;
+  const rh = ref.height;
+  if (mw < 1 || mh < 1 || rw < 1 || rh < 1) return empty;
+  const mdata = move.data;
+  const rdata = ref.data;
+  const mbins = move.bins ?? toMiBins(mdata);
+  const baseX = pivotX + dx + a * (0.5 - pivotX) + b * (0.5 - pivotY);
+  const baseY = pivotY + dy + c * (0.5 - pivotX) + d * (0.5 - pivotY);
+  const hist = new Uint32Array(MI_BINS * MI_BINS);
+  let n = 0;
+  for (let y = 0; y < mh; y += 1) {
+    let px = baseX + b * y;
+    let py = baseY + d * y;
+    const moveRow = y * mw;
+    for (let x = 0; x < mw; x += 1) {
+      if (px >= 0 && px <= rw && py >= 0 && py <= rh) {
+        const u = px - 0.5;
+        const v = py - 0.5;
+        const x0 = Math.floor(u);
+        const y0 = Math.floor(v);
+        const fx = u - x0;
+        const fy = v - y0;
+        const xa = x0 < 0 ? 0 : x0 >= rw - 1 ? rw - 1 : x0;
+        const xb = xa + 1 < rw ? xa + 1 : xa;
+        const ya = y0 < 0 ? 0 : y0 >= rh - 1 ? rh - 1 : y0;
+        const yb = ya + 1 < rh ? ya + 1 : ya;
+        const v00 = rdata[ya * rw + xa];
+        const v10 = rdata[ya * rw + xb];
+        const v01 = rdata[yb * rw + xa];
+        const v11 = rdata[yb * rw + xb];
+        const av = (v00 * (1 - fx) + v10 * fx) * (1 - fy) + (v01 * (1 - fx) + v11 * fx) * fy;
+        const binA = av <= 0 ? 0 : av >= 255 ? MI_BINS - 1 : (av * MI_SCALE) | 0;
+        hist[binA * MI_BINS + mbins[moveRow + x]] += 1;
+        n += 1;
+      }
+      px += a;
+      py += c;
+    }
+  }
+  if (n < MIN_OVERLAP_SAMPLES) return empty;
+  const refMarg = new Uint32Array(MI_BINS);
+  const moveMarg = new Uint32Array(MI_BINS);
+  for (let ba = 0; ba < MI_BINS; ba += 1) {
+    const row = ba * MI_BINS;
+    for (let bb = 0; bb < MI_BINS; bb += 1) {
+      const c = hist[row + bb];
+      if (c === 0) continue;
+      refMarg[ba] += c;
+      moveMarg[bb] += c;
+    }
+  }
+  let entA = 0;
+  let entB = 0;
+  for (let i = 0; i < MI_BINS; i += 1) {
+    if (refMarg[i] > 0) {
+      const p = refMarg[i] / n;
+      entA -= p * Math.log2(p);
+    }
+    if (moveMarg[i] > 0) {
+      const p = moveMarg[i] / n;
+      entB -= p * Math.log2(p);
+    }
+  }
+  if (entA <= 1e-9 || entB <= 1e-9) {
+    return { score: 0, overlap: n, coverage: 0, rank: -Infinity };
+  }
+  let mi = 0;
+  for (let ba = 0; ba < MI_BINS; ba += 1) {
+    const row = ba * MI_BINS;
+    for (let bb = 0; bb < MI_BINS; bb += 1) {
+      const c = hist[row + bb];
+      if (c === 0) continue;
+      const p = c / n;
+      mi += p * Math.log2((c * n) / (refMarg[ba] * moveMarg[bb]));
+    }
+  }
+  const nmi = Math.max(0, Math.min(1, (2 * mi) / (entA + entB)));
+  const effectiveArea = Math.max(mw * mh, (rw * rh) / (scale * scale));
+  const coverage = n / effectiveArea;
+  const weight = Math.min(1, Math.max(0, coverage) / COVERAGE_FULL_AT);
+  return { score: nmi, overlap: n, coverage, rank: nmi * weight };
+}
+
+function toMiBins(data: Float32Array): Uint8Array {
+  const bins = new Uint8Array(data.length);
+  for (let i = 0; i < data.length; i += 1) {
+    const v = data[i];
+    bins[i] = v <= 0 ? 0 : v >= 255 ? MI_BINS - 1 : (v * MI_SCALE) | 0;
+  }
+  return bins;
+}
+
+/**
  * Normalized cross-correlation between ref(T(q)) and move(q) over the overlap,
  * where T maps moving coordinates into reference coordinates:
  *   p = pivot + scale * R(theta) * (q - pivot) + (dx, dy)
@@ -430,10 +556,12 @@ function buildLevel(
   blurRadius = 0
 ): Level {
   const gray = factor > 1 ? downsampleBox(fullGray, factor) : fullGray;
+  const feature = blurRadius > 0 ? blurBox(gray, blurRadius) : gray;
+  feature.bins = toMiBins(feature.data);
   return {
     factor,
     gray,
-    feature: blurRadius > 0 ? blurBox(gray, blurRadius) : gray,
+    feature,
     pivotX: pivotWorkX / factor,
     pivotY: pivotWorkY / factor
   };
@@ -448,7 +576,7 @@ interface Pose {
 }
 
 function evaluatePose(refLevel: Level, moveLevel: Level, pose: Pose): NccEval {
-  return nccEvaluate(
+  return nmiEvaluate(
     refLevel.feature,
     moveLevel.feature,
     pose.angleDeg * DEG,
@@ -590,7 +718,22 @@ export function autoRegisterGrayscale(
     for (let s = scaleMin; s <= scaleMax + 1e-9; s += scaleStep) {
       const scale = Math.round(s * 1000) / 1000;
       const shift = centroidTranslation(theta, scale);
-      const evalResult = nccEvaluate(
+      // Feature centroids are skewed by layer appearance (one image can be
+      // mostly metal pads, the other mostly substrate). Evaluate the centred
+      // start as well: same-framed captures align near zero translation, and
+      // taking the better start per (angle, scale) keeps the centroid path for
+      // genuinely shifted subjects.
+      const centeredEval = nmiEvaluate(
+        coarseRef.feature,
+        coarseMove.feature,
+        theta,
+        scale,
+        0,
+        0,
+        coarsePivotX,
+        coarsePivotY
+      );
+      const shiftedEval = nmiEvaluate(
         coarseRef.feature,
         coarseMove.feature,
         theta,
@@ -600,11 +743,15 @@ export function autoRegisterGrayscale(
         coarsePivotX,
         coarsePivotY
       );
+      const useCentered = centeredEval.rank >= shiftedEval.rank;
+      const evalResult = useCentered ? centeredEval : shiftedEval;
+      const startDx = useCentered ? 0 : shift.dx;
+      const startDy = useCentered ? 0 : shift.dy;
       coarseCandidates.push({
         angleDeg,
         scale,
-        dx: shift.dx * coarseFactor,
-        dy: shift.dy * coarseFactor,
+        dx: startDx * coarseFactor,
+        dy: startDy * coarseFactor,
         rank: evalResult.rank,
         score: evalResult.score,
         order: order++
@@ -751,13 +898,15 @@ export function autoRegisterGrayscale(
   sweepTranslation(fullRef, fullMove, finalPose, "dy", 0.2 * mediumStepWork, 0.05 * mediumStepWork);
 
   const theta = finalPose.angleDeg * DEG;
-  const structureScore = evaluatePose(fullRef, fullMove, finalPose).score;
-  // Confidence is intensity agreement at the converged pose on a strongly
-  // blurred copy: fine periodic texture can correlate between unrelated
-  // patterns, while real shared structure survives the blur.
+  // Confidence is plain intensity NCC at the converged pose, taking the weaker
+  // of two scales: raw full resolution catches spurious alignments where only
+  // heavily blurred periodic texture correlates (raw stays near zero while a
+  // blur3 match looks strong), and the strongly blurred copy catches fine
+  // periodic texture that correlates between unrelated patterns. Shared
+  // structure that survives both gives the high score.
   const confRef = blurBox(fullRef.gray, 3);
   const confMove = blurBox(fullMove.gray, 3);
-  const intensityScore = nccEvaluate(
+  const blurredScore = nccEvaluate(
     confRef,
     confMove,
     theta,
@@ -767,11 +916,18 @@ export function autoRegisterGrayscale(
     fullMove.pivotX,
     fullMove.pivotY
   ).score;
-  // Confidence is plain intensity agreement at the final blurred-search pose;
-  // periodic texture can produce a spurious blurred alignment, so do not
-  // report the search feature's own correlation as confidence.
-  const rawScore = Number.isFinite(intensityScore) ? intensityScore : 0;
-  const score = Number.isFinite(rawScore) ? Math.max(-1, Math.min(1, rawScore)) : 0;
+  const rawScore = nccEvaluate(
+    fullRef.gray,
+    fullMove.gray,
+    theta,
+    finalPose.scale,
+    finalPose.dx,
+    finalPose.dy,
+    fullMove.pivotX,
+    fullMove.pivotY
+  ).score;
+  const confidence = Math.min(blurredScore, rawScore);
+  const score = Number.isFinite(confidence) ? Math.max(-1, Math.min(1, confidence)) : 0;
   const elapsedMs = Date.now() - started;
   return {
     dx: finalPose.dx,

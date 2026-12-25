@@ -142,6 +142,22 @@ wall, process RSS ~143 MB: `dx=21.45, dy=4.77, rot=-36.48°, scale=0.8745, score
 The small 1220×590 variant measured `dx=1.2, dy=0.7, rot=-36.48°, scale=0.872, score=0.9786`
 in ~0.6 s.
 
+Cross-layer real pair (project `folder-006d7062cea4`, `mmochip_tps2553_local` image library):
+two already-aligned 12201×5896 layers (`9891f5c1...` and `f0e040af...`, same die frame, different
+process layers — metal arrays vs substrate). Truth is identity (`dx=0, dy=0, rot=0, scale=1`).
+NCC-only search landed on a bogus `scale≈1.34`, so the reward was switched to normalized mutual
+information (32-bin blur) with a centred translation start option. Measured both directions after
+the rewrite:
+
+| direction | dx px | dy px | rot ° | scale | score | low | wall / RSS |
+|---|---|---|---|---|---|---|---|
+| `9891f5c1 → f0e040af` | -3.57 | -4.77 | +0.02 | 1.0000 | 0.2611 | false | 5.7 s / 141 MB |
+| `f0e040af → 9891f5c1` | +0.60 | +5.36 | -0.02 | 0.9995 | 0.2593 | false | 5.8 s / 136 MB |
+
+Both directions recover identity within work-scale pixel quantisation (±6 px at 1024 px edge ≈
+±0.6% of 12k frame), not low confidence. Confidence is `min(raw intensity NCC, blur3 intensity
+NCC)` at the converged pose so periodic/spurious matches stay below the 0.2 threshold.
+
 ### 4.2 Stitch timing and memory
 
 | scenario | inputs | output | wall | job | RSS |
@@ -195,7 +211,7 @@ in ~0.6 s.
 ## 7. Limitations
 
 - Automatic registration searches a full 360° turn (3° coarse step) and scale `0.5..2.0`
-  (0.1 coarse step) using blurred-intensity NCC; the coarse grid is refined, NMS is applied to
+  (0.1 coarse step) using blurred-intensity normalized mutual information (NMI); the coarse grid is refined, NMS is applied to
   refined poses, then the top candidates are polished at medium/full resolution. Low-texture or
   periodic images can still score low and are flagged (`lowConfidence < 0.2`) rather than
   auto-applied. Inputs above `REGISTRATION_MAX_INPUT_PIXELS` (default 160 M px) are rejected, the
@@ -336,13 +352,18 @@ shape, CLI, MCP, ZIP format or similarity transform model changed. UI EN label i
 
 - `backend/src/imageRegistration.ts`:
   - Full-turn rotation sweep (0–360°, default 3° coarse step) × scale 0.5–2.0 (default 0.1 step).
-  - Blurred-intensity NCC feature (`blurBox` radius 2 on coarse/medium, 1 on full) instead of
-    Sobel gradient; centroid-based translation initialisation.
+  - Blurred-intensity **normalized mutual information** (32 bins) reward (`nmiEvaluate`) on
+    coarse/medium; NMI is invariant to monotonic brightness changes and separates process layers
+    where global NCC prefers bogus scales. Coarse grid evaluates both the centroid-based and the
+    centred (`dx=dy=0`) translation start per (angle, scale) and keeps the better. Final polish
+    stays NCC (`evaluatePose`/`sweepTranslation` use NMI at full level; confidence is intensity NCC).
   - Raw coarse pool (12) refined with a translation grid (±8 coarse px step 2, then ±2 step 0.5),
-    sorted, then NMS on refined poses (5° angle, 0.08 scale) → top 4 candidates; top 2 go to
-    medium-level refinement; final full-level polish.
-  - Reported confidence = intensity NCC on strongly blurred (`blurBox(...,3)`) full-resolution
-    copies at the converged pose; `lowConfidence = score < 0.2`.
+    sorted, then NMS on refined poses (5° angle, 0.08 scale) → top 4 candidates; top 4
+    (`MEDIUM_REFINE_CANDIDATES = MAX_CANDIDATES`) go to medium-level refinement; final full-level
+    polish.
+  - Reported confidence = `min(raw intensity NCC, blur3 intensity NCC)` on full-resolution copies
+    at the converged pose; raw catches spurious blurred-periodic matches, blur3 catches fine
+    periodic texture. `lowConfidence = score < 0.2`.
   - Resource bounds: `REGISTRATION_MAX_INPUT_PIXELS` default 160 M px enforced through
     `assertRegistrationInputSize` and `sharp` `limitInputPixels`; working edge capped at
     `REGISTRATION_MAX_EDGE = 1024`; `RegistrationTaskQueue` FIFO serialises heavy jobs (default
