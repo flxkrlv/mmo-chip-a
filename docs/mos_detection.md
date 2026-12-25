@@ -56,23 +56,25 @@ nwell слой (или pwell)
   seg[0] seg[1] seg[2] seg[3]
 ```
 
-- N gate fingers → N+1 сегментов diffusion
-- Каждый gate → отдельный MOS с `id = mos_well_${well}_${n}_finger${i}`
+- N gates → N+1 сегментов diffusion
+- Каждый gate → отдельный MOS с `id = mos_well_${wellLabel}_${counter}_finger${gi}`
+  (один `counter` на diffusion), `instanceName = M_${gCounter}`, `fingers = 1`,
+  `multiplier = 1` — многопальцевые приборы не агрегируются
 - Shared сегмент `seg[i+1]` = D для gate[i] и S для gate[i+1]
 - Shared сегменты → одинаковый netId при wire matching
-- Сегменты кешируются в `_segmentShapesCache` (module-level Map).
-  **Важно:** записи не удаляются после первого чтения — один и тот же
-  cell type инстанциируется многократно (клоны/merged cells), и каждому
-  экземпляру нужны те же synthetic segment shapes для корректной
-  resolution контактов `resolveDeviceContacts()`.
+- Сегменты кешируются в `_segmentShapesCache` (module-level Map) под id
+  каждого sub-device; кеш очищается в начале каждого вызова
+  `detectMOSFromLayers()` (новый cell type не видит старые сегменты).
+  Сами устройства также хранят `_segmentShapes`, поэтому кеш cell type
+  (который пропускает `detectMOSFromLayers()`) обходится без глобального кеша.
 
 ### W/L/fingers/multiplier
 
-- **W**: ширина diffusion вдоль poly gate (bbox intersection)
-- **L**: длина poly gate поперёк diffusion
-- **Fingers**: число poly-затворов, пересекающих одну diffusion
-- **Multiplier**: группировка устройств по `type + W + L`; если в одном well
-  несколько diffusion с одинаковыми параметрами → multiplier > 1
+- **W**: среднее по всем gate-пересечениям diffusion длинной стороны
+  пересечения (`totalIxW / gates.length × umPerPx`)
+- **L**: короткая сторона первого пересечения gate ∩ diffusion (`× umPerPx`)
+- **Fingers**: всегда `1` — каждый затвор даёт собственный прибор
+- **Multiplier**: всегда `1` — одинаковые diffusion не группируются
 
 ### Well tap — LVS layer exclusion
 
@@ -143,19 +145,7 @@ poly[3] → отдельный gate netId
 - `allPolyIdsForGateNet(netId)` — обратный lookup: все poly shape IDs
   для данного gate netId (используется для подсветки overlay)
 
-### Debug-логи
-
-```
-[analog] polyGateNetMap: 8 polys, clipperLoaded=true
-[analog]  poly[0] id=... bbox=(71.0,86.0,16.0,215.0)
-[analog]  poly[1] id=... bbox=(115.0,86.0,20.0,214.0)
-[analog]  MERGE poly[0](...) ↔ poly[2](...)
-[analog]  MERGE poly[1](...) ↔ poly[2](...)
-[analog]  merged 5 pairs into 3 component(s)
-[analog]  body ...: 2 gate(s): id1, id2 → gateNets: 1000, 1000
-```
-
-## Die-level net dedup (cellNetCache)
+## Die-level net dedup
 
 ### Проблема
 
@@ -291,20 +281,13 @@ VIA1 соединяется с ME1 и ME2 через `polygonsIntersect()` — �
 ### Код
 
 ```typescript
-// simpleAnalog.ts → detectMOSFromLayers() → после multiplier detection
-mergeMetalConnectedTerminals(devices, allLayers);
+// dieWideAnalog.ts → extractAnalogDevicesFromCellType():
+// all = extractMarkedDevices(...) + detectMOSFromLayers(...)
+mergeMetalConnectedTerminals(all, cellType.layers);
 ```
 
-Функция `mergeMetalConnectedTerminals()` — локальная (не экспортируется).
-
-### Debug-логи
-
-```
-[analog] mergeMetalConnectedTerminals: 1 metal component(s)
-[analog]  merge: mos_well_nwell_1.DS → net=1006
-[analog]  merge: mos_well_nwell_3.D → net=1006
-[analog]  merge: mos_well_nwell_3.S → net=1006
-```
+Функция `mergeMetalConnectedTerminals()` экспортируется из `simpleAnalog.ts`
+и вызывается на всех устройствах cell type (не внутри `detectMOSFromLayers`).
 
 ## GUI Warning (Clipper not loaded)
 

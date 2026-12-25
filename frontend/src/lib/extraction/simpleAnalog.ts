@@ -1139,13 +1139,14 @@ export function mergeMetalConnectedTerminals(
  *   3. polysilicon crossing the diffusion → gate + S/D sub-regions
  *   4. contacts on the well → bulk net (positive netId); if no contact,
  *      bulk = -2 sentinel (die-wide pipeline falls back to VDD/GND)
- *   5. finger count = number of polys crossing one diffusion
- *   6. multiplier = number of separate diffusions with same well + poly pattern
+ *   5. each gate poly crossing one diffusion becomes its own MOS device
+ *      (fingers = 1, multiplier = 1); W is the mean gate∩diffusion width,
+ *      L is the first intersection's short side
  *
- * ALWAYS uses Clipper2 to split diffusion at gate polys (single-finger = 2 segments,
- * multi-finger = N+1 segments). If Clipper2 is unavailable, devices are skipped.
- * This ensures each D/S terminal references its own synthetic segment shape,
- * preventing mergeMetalConnectedTerminals from shorting D and S.
+ * ALWAYS uses Clipper2 to split diffusion at gate polys (single-gate = 2 segments,
+ * N gates = N+1 segments); adjacent gates share the segment between them.
+ * If Clipper2 is unavailable, devices are skipped. Each D/S terminal references
+ * its own synthetic segment shape, preventing D and S from being shorted.
  *
  * Returns devices with D, G, S, B terminals (dummy net IDs — the die-wide
  * pipeline resolves real nets later).
