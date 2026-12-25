@@ -165,7 +165,7 @@ export function TopBar({ breadcrumb, meta, savedAgo, onUndo, onRedo, canUndo, ca
       <button
         className="btn ghost"
         title={t("shell:tooltips.projectSettings")}
-        onClick={() => window.dispatchEvent(new CustomEvent("toggle-settings"))}
+        onClick={() => window.dispatchEvent(new CustomEvent("toggle-global-settings"))}
         style={{ fontSize: 12, color: "var(--ink3)" }}
       >
         ⚙

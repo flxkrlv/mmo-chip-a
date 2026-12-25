@@ -327,9 +327,11 @@ export function useCanvasGestures({
           zoom: clamped
         });
       } else {
+        const horizontalDelta = e.shiftKey && e.deltaX === 0 ? e.deltaY : e.deltaX;
+        const verticalDelta = e.shiftKey && e.deltaX === 0 ? 0 : e.deltaY;
         setViewport({
-          originX: vp.originX + e.deltaX / vp.zoom,
-          originY: vp.originY + e.deltaY / vp.zoom,
+          originX: vp.originX + horizontalDelta / vp.zoom,
+          originY: vp.originY + verticalDelta / vp.zoom,
           zoom: vp.zoom
         });
       }

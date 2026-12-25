@@ -80,6 +80,7 @@ function IcPackageView({ dieId }: { dieId: string }) {
   /** Pin being renamed via the inline canvas overlay. */
   const [editingPinNumber, setEditingPinNumber] = useState<number | null>(null);
   const [editDraft, setEditDraft] = useState("");
+  const [pendingBondPadId, setPendingBondPadId] = useState<string | null>(null);
   /** Latest viewport so the inline input can track a pin's screen position. */
   const [viewport, setViewport] = useState<{ ox: number; oy: number; zoom: number }>({ ox: 0, oy: 0, zoom: 1 });
 
@@ -399,12 +400,23 @@ function IcPackageView({ dieId }: { dieId: string }) {
                     setEditDraft(pin?.name ?? "");
                     setEditingPinNumber(num);
                   } else if (tool === "bond") {
-                    selectPin(selectedPinNumber === num ? null : num);
+                    if (pendingBondPadId) {
+                      addBond(num, pendingBondPadId);
+                      setPendingBondPadId(null);
+                      selectPin(null);
+                    } else {
+                      selectPin(selectedPinNumber === num ? null : num);
+                    }
                   }
                 }}
                 onPadClick={(padId) => {
-                  if (tool === "bond" && selectedPinNumber != null) {
-                    addBond(selectedPinNumber, padId);
+                  if (tool === "bond") {
+                    if (selectedPinNumber != null) {
+                      addBond(selectedPinNumber, padId);
+                      selectPin(null);
+                    } else {
+                      setPendingBondPadId(padId);
+                    }
                   }
                 }}
               />

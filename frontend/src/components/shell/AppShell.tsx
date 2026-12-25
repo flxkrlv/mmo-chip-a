@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { TopBar } from "./TopBar";
+import { GlobalSettingsPanel } from "./GlobalSettingsPanel";
 
 type Props = {
   children: ReactNode;
@@ -42,6 +43,7 @@ export function AppShell({
         canRedo={canRedo}
       />
       {children}
+      <GlobalSettingsPanel />
     </div>
   );
 }

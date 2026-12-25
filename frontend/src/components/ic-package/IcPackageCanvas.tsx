@@ -245,6 +245,8 @@ export function IcPackageCanvas({
     const onVisibility = () => { if (document.visibilityState === "visible") markDirty(); };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("focus", markDirty);
+    const resizeObserver = new ResizeObserver(markDirty);
+    resizeObserver.observe(canvas);
 
     const draw = () => {
       rafId = requestAnimationFrame(draw);
@@ -295,6 +297,7 @@ export function IcPackageCanvas({
       canvas.removeEventListener("redraw", markDirty);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", markDirty);
+      resizeObserver.disconnect();
     };
   }, [dieImage, imgW, imgH, transform, pxPerMm, packageOrigin, geom, pins, pads, bonds, bondedPadIds, hoveredPadId, selectedPinNumber, bondWireWidthUm, light, canvasBg]);
 

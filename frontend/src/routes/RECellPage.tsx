@@ -1143,6 +1143,7 @@ function RE({ dieId }: { dieId: string }) {
                     : []
                 }
                 moduleName={cellType.name}
+                scopeKey={cellType.id}
                 spiceConfig={{
                   vdd: "VDD",
                   gnd: "GND",
