@@ -54,6 +54,8 @@ interface Props {
   hasPinClipboard?: boolean;
   hasFloorplanClipboard?: boolean;
   onMakeUnique?: () => void;
+  /** Open the cell-type picker for the clicked cell. */
+  onChangeCellType?: () => void;
   /** Rotate / mirror the clicked cell (or the selected cells it belongs to)
    *  in place on the die. */
   onOrientCell?: (op: DieOrientOp) => void;
@@ -91,6 +93,7 @@ export function DieContextMenu({
   hasPinClipboard,
   hasFloorplanClipboard,
   onMakeUnique,
+  onChangeCellType,
   onOrientCell,
   cellsLocked,
   onDeleteRuler,
@@ -184,6 +187,11 @@ export function DieContextMenu({
       {menu.hitCellId && onCopyCell && (
         <>
           <div className="menu-sep" />
+          {onChangeCellType && (
+            <button className="menu-item" onClick={() => { onChangeCellType(); onClose(); }}>
+              Change cell type
+            </button>
+          )}
           <button className="menu-item" onClick={() => { onCopyCell(); onClose(); }}>
             Copy Cell  <span style={{ marginLeft: "auto", color: "var(--ink3)" }}>⌘C</span>
           </button>

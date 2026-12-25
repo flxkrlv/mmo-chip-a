@@ -217,9 +217,9 @@ const CELL_EDGE_GRAB_PX = 6;
 /** Bus turns shorter than this (screen px) are ignored — e.g. the 2nd click
  *  of the double-click that finishes the bus. */
 const MULTI_WIRE_MIN_TURN_PX = 4;
-/** Press & hold on a net: same timing as the outline eye's long press. */
-const NET_HOLD_MS = 2000;
-const NET_HOLD_RING_DELAY_MS = 500;
+/** Press & hold on a net selects and fits it; the outline eye keeps its own 2 s press. */
+const NET_HOLD_MS = 500;
+const NET_HOLD_RING_DELAY_MS = 150;
 
 /** Broad-phase pick radius (world units) covering the rendered net-vertex
  *  dots. A vertex dot is drawn wider than the net's node bbox (screen-clamped),
@@ -4436,6 +4436,8 @@ function DieViewer({ dieId }: { dieId: string }) {
    * it's a shortcut for "start wiring from this via" — only fires when the
    * dbl-click lands on a via (manual or ML), so net dbl-clicks keep their
    * own meaning (rename the net — see `renameNet` / useCanvasSelection).
+   * On a cell: plain dbl-click opens it in RE Cell, Ctrl/Cmd+dbl-click opens
+   * the cell-type picker.
    */
   const onCanvasDoubleClick = useCallback(
     async (event: React.MouseEvent<HTMLDivElement>) => {
@@ -4543,8 +4545,8 @@ function DieViewer({ dieId }: { dieId: string }) {
         if (mlHit) startWireAt({ x: mlHit.x, y: mlHit.y }, null);
       }
 
-      // Double-click on ANY cell annotation → change its cell type;
-      // Ctrl/Cmd+double-click → open in RE Cell.
+      // Double-click on ANY cell annotation → open it in RE Cell;
+      // Ctrl/Cmd+double-click → change its cell type.
       // Checks: analog device first, then annotation layer for cells.
       let cellId: string | null = null;
       let cellTypeId: string | null = null;
@@ -4572,7 +4574,7 @@ function DieViewer({ dieId }: { dieId: string }) {
           }
         }
       }
-      if (cellId && cellTypeId && !(event.ctrlKey || event.metaKey)) {
+      if (cellId && cellTypeId && (event.ctrlKey || event.metaKey)) {
         setCellTypePicker({ cellId, at: { x: world.x, y: world.y } });
       } else if (cellId && cellTypeId) {
         navigate(`/re?die=${encodeURIComponent(dieId)}&type=${encodeURIComponent(cellTypeId)}&cell=${encodeURIComponent(cellId)}`);
@@ -4673,10 +4675,10 @@ function DieViewer({ dieId }: { dieId: string }) {
   );
 
   // ── Press & hold on a net (select tool) ─────────────────────────
-  // Same gesture as long-pressing a net's eye in the outline: holding still
-  // for NET_HOLD_MS selects the whole net and zoom-fits it edge-to-edge. A
-  // progress ring at the cursor shows from NET_HOLD_RING_DELAY_MS. Moving
-  // first (a drag) or releasing early keeps the normal click / drag.
+  // Holding still for NET_HOLD_MS (500 ms) selects the whole net and
+  // zoom-fits it edge-to-edge. A progress ring at the cursor shows from
+  // NET_HOLD_RING_DELAY_MS. Moving first (a drag) or releasing early keeps
+  // the normal click / drag.
   const netHoldLive = useMemo(
     () => createLiveValue<{ x: number; y: number; key: number } | null>(null),
     []
@@ -5066,7 +5068,7 @@ function DieViewer({ dieId }: { dieId: string }) {
             />
           )}
           {perfHudOn && <PerfHud />}
-          <NetHoldRing store={netHoldLive} delayMs={NET_HOLD_RING_DELAY_MS} />
+          <NetHoldRing store={netHoldLive} delayMs={NET_HOLD_RING_DELAY_MS} durationMs={NET_HOLD_MS} />
           <GridOverlay
             viewportStore={viewportLive}
             gridPx={gridPx}
@@ -5452,6 +5454,13 @@ function DieViewer({ dieId }: { dieId: string }) {
             const cell = ann.cells?.find((c) => c.id === contextMenu.hitCellId);
             if (!cell) return;
             void dispatcher.dispatch(buildMakeUniqueAction(ann, cell));
+          }}
+          onChangeCellType={() => {
+            if (!contextMenu.hitCellId) return;
+            setCellTypePicker({
+              cellId: contextMenu.hitCellId,
+              at: { x: contextMenu.hitPoint.x, y: contextMenu.hitPoint.y },
+            });
           }}
           cellsLocked={cellsLocked}
           onOrientCell={(op) => {

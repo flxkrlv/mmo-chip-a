@@ -175,10 +175,13 @@ export function HoverReadout({ store }: { store: LiveValue<HoverInfo | null> }) 
  */
 export function NetHoldRing({
   store,
-  delayMs
+  delayMs,
+  durationMs = 2000
 }: {
   store: LiveValue<{ x: number; y: number; key: number } | null>;
   delayMs: number;
+  /** Total hold time; the ring fills from `delayMs` and completes at `durationMs`. */
+  durationMs?: number;
 }) {
   const at = useLiveValue(store);
   if (!at) return null;
@@ -193,7 +196,12 @@ export function NetHoldRing({
         aria-hidden
         // The ring appears `delayMs` into the hold; start its fill there so it
         // completes exactly when the hold fires.
-        style={{ width: 28, height: 28, ["--ring-delay" as string]: `-${delayMs}ms` }}
+        style={{
+          width: 28,
+          height: 28,
+          ["--ring-delay" as string]: `-${delayMs}ms`,
+          ["--ring-duration" as string]: `${durationMs}ms`
+        }}
       >
         <circle cx="10" cy="10" r="8.5" pathLength={1} />
       </svg>

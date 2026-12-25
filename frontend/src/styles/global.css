@@ -689,7 +689,7 @@ input.switch[type="checkbox"]:focus-visible {
   stroke-linecap: round;
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  animation: trow-eye-ring 2s linear var(--ring-delay, 0ms) forwards;
+  animation: trow-eye-ring var(--ring-duration, 2s) linear var(--ring-delay, 0ms) forwards;
 }
 @keyframes trow-eye-ring {
   to {
