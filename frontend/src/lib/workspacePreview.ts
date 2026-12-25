@@ -1,6 +1,4 @@
 import {
-  WORKSPACE_MAX_OUTPUT_EDGE,
-  WORKSPACE_MAX_OUTPUT_PIXELS,
   WORKSPACE_MAX_SCALE,
   WORKSPACE_MIN_SCALE,
   applyTransform,
@@ -173,7 +171,8 @@ export type StitchPreviewLayout =
  */
 export function stitchPreviewLayout(
   sources: StitchSize[],
-  config: Partial<WorkspaceStitchConfig> | null | undefined
+  config: Partial<WorkspaceStitchConfig> | null | undefined,
+  previewOnly = false
 ): StitchPreviewLayout {
   if (sources.length === 0) return { ok: false, error: "no_sources" };
   const sizes: Array<{ id: string; width: number; height: number }> = [];
@@ -190,16 +189,7 @@ export function stitchPreviewLayout(
     }
     sizes.push({ id: source.id, width: source.width, height: source.height });
   }
-  const result = computeStitchLayout(sizes, config);
-  if (!result.ok) return result;
-  if (
-    result.width > WORKSPACE_MAX_OUTPUT_EDGE ||
-    result.height > WORKSPACE_MAX_OUTPUT_EDGE ||
-    result.width * result.height > WORKSPACE_MAX_OUTPUT_PIXELS
-  ) {
-    return { ok: false, error: "output_too_large" };
-  }
-  return result;
+  return computeStitchLayout(sizes, config, previewOnly);
 }
 
 /** Merge one manual stitch item transform into the session's item list. */
@@ -604,6 +594,9 @@ export interface StitchDrawOptions {
   tiles?: WorkspaceTileDrawer | null;
   /** Maps layout placement source ids to tile manager source keys. */
   tileKeys?: Map<string, string>;
+  selected?: string | null;
+  opacity?: number;
+  labels?: Map<string, string>;
 }
 
 /** Draw the deterministic stitch layout client-side (no feather filter). */
@@ -618,10 +611,12 @@ export function drawStitchPreview(
   const bg = parsePreviewColor(background);
   ctx.fillStyle = `rgb(${bg.r}, ${bg.g}, ${bg.b})`;
   ctx.fillRect(0, 0, cssWidth, cssHeight);
-  for (const placement of layout.placements) {
+  const selected = options.selected;
+  const ordered = [...layout.placements].sort((a, b) => Number(a.sourceId === selected) - Number(b.sourceId === selected));
+  for (const placement of ordered) {
     const image = images.get(placement.sourceId);
     if (!image) continue;
-    paintLayer(ctx, {
+    paintLayerComposited(ctx, {
       cssWidth,
       cssHeight,
       dpr,
@@ -631,7 +626,28 @@ export function drawStitchPreview(
       transform: placement.transform,
       alpha: 1,
       tiles
-    });
+    }, placement.sourceId === selected ? options.opacity ?? 1 : 1);
+  }
+  if (options.labels) {
+    ctx.font = "12px sans-serif";
+    for (const placement of ordered) {
+      const image = images.get(placement.sourceId);
+      if (!image) continue;
+      const corners = previewMovingCorners(image.width, image.height, placement.transform).map(p => nativeToViewport(p, viewport));
+      const active = placement.sourceId === selected;
+      ctx.strokeStyle = active ? "#55baff" : "rgba(255,255,255,.55)";
+      ctx.lineWidth = active ? 2.5 : 1;
+      ctx.beginPath();
+      corners.forEach(p => ctx.lineTo(p.x, p.y));
+      ctx.closePath();
+      ctx.stroke();
+      const label = options.labels.get(placement.sourceId) ?? "";
+      const { x, y } = corners[0];
+      ctx.fillStyle = active ? "#0667ae" : "rgba(15,15,20,.78)";
+      ctx.fillRect(x + 3, y + 3, Math.min(140, ctx.measureText(label).width + 10), 19);
+      ctx.fillStyle = "white";
+      ctx.fillText(label, x + 8, y + 17, 130);
+    }
   }
   ctx.restore();
 }

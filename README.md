@@ -57,6 +57,16 @@ npm run dev -w frontend   # http://localhost:5173
 npm test
 ```
 
+## Photo Stitch
+
+Open a project → **Images → Workspace → Photo Stitch**. Drop up to 32 photos on the canvas or pick them from the library.
+
+- **Find overlaps** matches photos in any order. Use overlapping tiles with the same scale and orientation. Automatic placement estimates X and Y translations.
+- **By filename**: use `{r}{c}` for `11.tif`…`24.tif` (row, column), or `tile_{rr}_{cc}` for `tile_03_12.tif`. Swap the tokens for column-first names. **By list order** uses a column count. Estimate the overlap on each axis, click **Arrange in grid**, then **Refine using overlaps**.
+- **Manual placement**: drag tiles, zoom into a seam with the wheel and adjust the selected tile's canvas opacity. Arrow keys move it by 1 px, Shift + arrows by 10 px. Ctrl+Z undoes placement. You can export the manual layout even when repetitive or blank areas prevent matching.
+
+**Save session** keeps the editable layout. **Stitch to JPEG** feathers the overlaps, adds the result to the project library and offers a download. Output is limited to 32,768 px per side and 160 MP. For larger layouts choose **Fit within 4096 px**.
+
 ## Desktop app (binary build)
 
 The Electron build bundles the backend, frontend, MCP endpoint, ngspice and vyges-lvs:

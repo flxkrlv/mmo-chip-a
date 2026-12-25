@@ -20,9 +20,10 @@ import {
   workspaceSessionsFile
 } from "./imageWorkspace.js";
 import { ensureDataStore, writeDieRecord } from "./store.js";
+import { alignStitchTiles } from "./stitchAlignment.js";
 import { buildLevels } from "./dieImport/importer.js";
 import type { DieRecord } from "./types.js";
-import { identityTransform, type WorkspaceSession } from "shared/imageWorkspace";
+import { identityTransform, type WorkspaceSession, type WorkspaceStitchItem } from "shared/imageWorkspace";
 
 sharp.cache({ memory: 128, files: 0, items: 100 });
 
@@ -121,7 +122,7 @@ async function waitForJob(
   dieId: string,
   jobId: string,
   timeoutMs = 30_000
-): Promise<{ status: string; phase: string; progress: number; error?: string; resultAssetId?: string; width?: number; height?: number }> {
+): Promise<{ status: string; phase: string; progress: number; error?: string; items?: WorkspaceStitchItem[]; resultAssetId?: string; width?: number; height?: number }> {
   const deadline = Date.now() + timeoutMs;
   let last: Record<string, unknown> = {};
   while (Date.now() < deadline) {
@@ -135,6 +136,67 @@ async function waitForJob(
   }
   throw new Error(`Job did not settle: ${JSON.stringify(last)}`);
 }
+
+test("finds shuffled overlapping tiles, refines a rough layout and exports all inputs", async () => {
+  const root = await makeRoot();
+  const dataRoot = path.join(root, "data");
+  const library = projectLibraryDirForDir(await makeProject(dataRoot));
+  const app = makeApp(dataRoot);
+  const pixels = Buffer.alloc(360 * 300);
+  let seed = 42;
+  for (let i = 0; i < pixels.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    pixels[i] = seed >>> 24;
+  }
+  const sources = [];
+  const hints = [];
+  for (const [id, left, top] of [["d", 160, 120], ["a", 0, 0], ["c", 0, 120], ["b", 160, 0]] as const) {
+    const file = path.join(root, `${id}.tif`);
+    await sharp(pixels, { raw: { width: 360, height: 300, channels: 1 } })
+      .extract({ left, top, width: 200, height: 180 }).tiff({ compression: "lzw" }).toFile(file);
+    const asset = (await addImageToLibrary(library, file, `${id}.tif`))!.asset;
+    sources.push({ id, scope: "project" as const, assetId: asset.id, sha256: asset.id, name: id });
+    hints.push({ sourceId: id, transform: { ...identityTransform(), dx: left * 1.1, dy: top * 1.2 } });
+  }
+  const stitch = { layout: "manual" as const, items: hints, outputMaxEdge: 32768, fullResolution: true, featherPx: 32, background: "#121214" };
+  for (const action of ["auto", "refine", "render"]) {
+    const res = await request(app).post("/api/dies/proj1/image-workspace/stitch")
+      .send({ session: baseSession({ mode: "stitch", sources, stitch }), action });
+    assert.equal(res.status, 202);
+    const job = await waitForJob(app, "proj1", res.body.jobId);
+    assert.equal(job.status, "done", job.error);
+    if (action === "render") {
+      assert.ok(job.resultAssetId);
+      assert.equal(job.width, 360);
+      assert.equal(job.height, 300);
+    } else {
+      assert.equal(job.resultAssetId, undefined);
+      assert.deepEqual(job.items?.map(i => [i.transform!.dx, i.transform!.dy]), [[0, 0], [-160, -120], [-160, 0], [0, -120]]);
+      if (action === "refine") stitch.items = job.items! as typeof hints;
+    }
+  }
+});
+
+test("auto placement rejects disconnected blank images instead of stacking them", async () => {
+  const image = { width: 100, height: 100, data: new Uint8Array(10000).fill(127) };
+  await assert.rejects(alignStitchTiles(["a", "b"].map(id => ({
+    id, ...image, load: async () => image
+  })), undefined, () => {}), /unmatched_tiles/);
+});
+
+test("manual feather blends overlapping edges and keeps exposed edges opaque", () => {
+  const canvas = createRenderCanvas(24, 16, parseHexColor("#000000"));
+  const options = { weights: new Uint8Array(24 * 16), featherLength: 8 };
+  for (const [dx, color] of [[0, "#ff0000"], [8, "#0000ff"]] as const) {
+    const tile = createRenderCanvas(16, 16, parseHexColor(color));
+    compositeTransformedLayer(canvas, tile, { ...identityTransform(), dx }, options);
+  }
+  const red = (x: number) => canvas.data[(8 * 24 + x) * 4];
+  assert.equal(red(0), 255);
+  assert.ok(red(8) > red(12) && red(12) > red(15) && red(15) > 0);
+  assert.equal(red(23), 0);
+  assert.equal(canvas.data[(8 * 24 + 23) * 4 + 2], 255);
+});
 
 test("workspace sessions round-trip via API, sanitize and delete", async () => {
   const root = await makeRoot();

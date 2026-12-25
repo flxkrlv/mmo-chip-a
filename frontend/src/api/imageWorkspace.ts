@@ -2,6 +2,7 @@ import type {
   WorkspaceAutoResult,
   WorkspaceSession,
   WorkspaceSessionsFile,
+  WorkspaceStitchItem,
   WorkspaceStitchConfig
 } from "shared/imageWorkspace";
 import { apiDelete, apiGet, apiPost, apiPut } from "./client";
@@ -13,6 +14,7 @@ export interface StitchJobView {
   progress: number;
   message: string;
   resultAssetId?: string;
+  items?: WorkspaceStitchItem[];
   error?: string;
   width?: number;
   height?: number;
@@ -78,11 +80,12 @@ export async function renderWorkspaceCopy(
 
 export async function startWorkspaceStitch(
   dieId: string,
-  session: WorkspaceSession
+  session: WorkspaceSession,
+  action: "auto" | "refine" | "render" = "render"
 ): Promise<{ jobId: string; status: "queued" }> {
   return apiPost<{ jobId: string; status: "queued" }>(
     `${workspaceBase(dieId)}/stitch`,
-    { session }
+    { session, action }
   );
 }
 

@@ -24,7 +24,8 @@ import {
   WORKSPACE_MAX_OUTPUT_PIXELS,
   WORKSPACE_MAX_SOURCES,
   WORKSPACE_MAX_SOURCE_EDGE,
-  computeStitchLayout,
+  stitchOutput,
+  STITCH_MAX_PIXELS,
   normalizeStitchConfig,
   normalizeTransform,
   transformBounds,
@@ -37,6 +38,7 @@ import {
   type WorkspaceSessionsFile,
   type WorkspaceSource,
   type WorkspaceStitchConfig,
+  type WorkspaceStitchItem,
   type WorkspaceTransform,
   workspaceSessionsPath
 } from "shared/imageWorkspace";
@@ -53,6 +55,7 @@ import {
   readSourceDimensions
 } from "./imageRegistration.js";
 import { readQoiFile } from "./qoiImage.js";
+import { alignStitchTiles } from "./stitchAlignment.js";
 
 const ASSET_ID = /^[a-f0-9]{64}$/;
 const SESSION_ID = /^ws-[a-f0-9]{12}$/;
@@ -60,7 +63,6 @@ const SAFE_PROJECT_ID = /^[a-zA-Z0-9_-]+$/;
 const MAX_SESSIONS = 100;
 const MAX_CONTROL_POINTS = 512;
 const MAX_HISTORY = 100;
-const PREVIEW_FALLBACK_EDGE = 4096;
 const MAX_JOBS = 50;
 const JOB_RETENTION_MS = 10 * 60 * 1000;
 const STITCH_JPEG_QUALITY = 90;
@@ -132,6 +134,7 @@ export function sanitizeWorkspaceSource(raw: unknown): WorkspaceSource | null {
   const name = typeof raw.name === "string" && raw.name.trim() ? raw.name.trim().slice(0, 200) : assetId.slice(0, 12);
   const sha256 = typeof raw.sha256 === "string" && ASSET_ID.test(raw.sha256) ? raw.sha256 : assetId;
   const source: WorkspaceSource = { id: id.slice(0, 64), scope, assetId, sha256, name };
+  if (typeof raw.originalFilename === "string") source.originalFilename = raw.originalFilename.slice(0, 255);
   if (typeof raw.width === "number" && Number.isFinite(raw.width) && raw.width > 0) {
     source.width = Math.round(raw.width);
   }
@@ -332,13 +335,13 @@ export async function loadSourceRgba(
       .ensureAlpha()
       .raw()
       .toBuffer({ resolveWithObject: true });
-    return { width: info.width, height: info.height, data: new Uint8Array(data) };
+    return { width: info.width, height: info.height, data };
   }
   let pipeline = sharp(filePath, { failOn: "none" });
   if (needsResize) pipeline = pipeline.resize(targetW, targetH, { fit: "fill" });
   const { data, info } = await pipeline.ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   if (info.channels !== 4) throw new WorkspaceError(500, "Unexpected decoded channel count", "decode_error");
-  return { width: info.width, height: info.height, data: new Uint8Array(data) };
+  return { width: info.width, height: info.height, data };
 }
 
 // ── Pixel renderer (pure JS, used for render + stitch) ──────────
@@ -375,6 +378,8 @@ export interface LayerOptions {
   /** Linear ramp along a source axis for row/col overlap blending. */
   featherAxis?: "x" | "y" | null;
   featherLength?: number;
+  /** Manual mosaics may overlap in any direction. One weight per output pixel. */
+  weights?: Uint8Array;
 }
 
 /**
@@ -412,10 +417,41 @@ export function compositeTransformedLayer(
   const src = image.data;
   const dst = canvas.data;
   const cw = canvas.width;
+  const weights = options.weights;
+  const integerShift = m.a === 1 && m.b === 0 && m.c === 0 && m.d === 1 &&
+    Number.isInteger(m.e) && Number.isInteger(m.f) && opacity === 1 && !featherAxis;
+  const ramp = Math.min(featherLength, Math.min(sw, sh) / 2);
 
   for (let oy = yStart; oy < yEnd; oy += 1) {
     const qy = oy + 0.5;
     for (let ox = xStart; ox < xEnd; ox += 1) {
+      // The usual microscope mosaic is an integer translation of opaque
+      // pixels. Avoid four bilinear samples and alpha divisions per pixel.
+      if (integerShift) {
+        const x = ox - m.e, y = oy - m.f;
+        const si = (y * sw + x) * 4;
+        if (src[si + 3] === 255) {
+          const pixel = oy * cw + ox, di = pixel * 4;
+          let previous = 0, weight = 1;
+          if (weights && ramp > 0) {
+            previous = weights[pixel];
+            const distance = Math.min(x, sw - x - 1, y, sh - y - 1) + 0.5;
+            weight = Math.max(1, Math.round(63 * Math.min(1, distance / ramp)));
+            weights[pixel] = Math.min(255, previous + weight);
+          }
+          if (previous === 0) {
+            dst[di] = src[si];
+            dst[di + 1] = src[si + 1];
+            dst[di + 2] = src[si + 2];
+          } else {
+            for (let c = 0; c < 3; c++) {
+              dst[di + c] = Math.round((src[si + c] * weight + dst[di + c] * previous) / (weight + previous));
+            }
+          }
+          dst[di + 3] = 255;
+          continue;
+        }
+      }
       const qx = ox + 0.5;
       const spx = ia * qx + ib * qy + ie;
       const spy = ic * qx + id * qy + ifv;
@@ -455,6 +491,13 @@ export function compositeTransformedLayer(
       }
       if (alpha <= 0) continue;
       const di = (oy * cw + ox) * 4;
+      if (weights && ramp > 0) {
+        const distance = Math.min(spx, spy, sw - spx, sh - spy);
+        const weight = Math.max(1, Math.round(63 * Math.min(1, distance / ramp) * alpha));
+        const previous = weights[di / 4];
+        weights[di / 4] = Math.min(255, previous + weight);
+        if (previous) alpha *= weight / (previous + weight);
+      }
       const da = dst[di + 3] / 255;
       const outA = alpha + da * (1 - alpha);
       if (outA <= 0) continue;
@@ -552,6 +595,7 @@ export interface StitchJobView {
   progress: number;
   message: string;
   resultAssetId?: string;
+  items?: WorkspaceStitchItem[];
   error?: string;
   width?: number;
   height?: number;
@@ -566,7 +610,7 @@ interface StitchJobInternal extends StitchJobView {
 }
 
 export interface StitchJobManager {
-  submit(dieId: string, session: WorkspaceSession): string;
+  submit(dieId: string, session: WorkspaceSession, action?: "auto" | "refine" | "render"): string;
   get(dieId: string, jobId: string): StitchJobView | null;
   cancel(dieId: string, jobId: string): boolean;
 }
@@ -599,6 +643,7 @@ export function createStitchJobManager(config: { dataRoot: string }): StitchJobM
       phase: job.phase,
       progress: job.progress,
       message: job.message,
+      ...(job.items ? { items: job.items } : {}),
       ...(job.resultAssetId ? { resultAssetId: job.resultAssetId } : {}),
       ...(job.error ? { error: job.error } : {}),
       ...(job.width !== undefined ? { width: job.width } : {}),
@@ -607,10 +652,8 @@ export function createStitchJobManager(config: { dataRoot: string }): StitchJobM
     };
   }
 
-  async function runJob(job: StitchJobInternal, session: WorkspaceSession): Promise<void> {
+  async function runJob(job: StitchJobInternal, session: WorkspaceSession, action: "auto" | "refine" | "render"): Promise<void> {
     const started = Date.now();
-    const project = await requireProject(config.dataRoot, job.dieId);
-    const projectKey = project.projectDir;
     const update = (patch: Partial<StitchJobInternal>): void => {
       Object.assign(job, patch);
       job.updatedAt = Date.now();
@@ -621,19 +664,16 @@ export function createStitchJobManager(config: { dataRoot: string }): StitchJobM
     }
     update({ status: "running", phase: "loading", progress: 5, message: "Loading sources" });
     try {
+      const { projectDir: projectKey } = await requireProject(config.dataRoot, job.dieId);
       const configStitch = normalizeStitchConfig(session.stitch);
       if (session.sources.length === 0) throw new WorkspaceError(400, "No stitch inputs selected", "no_sources");
       if (session.sources.length > WORKSPACE_MAX_SOURCES) {
         throw new WorkspaceError(400, "Too many stitch inputs", "too_many_sources");
       }
-      if (configStitch.outputMaxEdge > WORKSPACE_MAX_OUTPUT_EDGE) {
-        throw new WorkspaceError(400, "Output edge limit exceeded", "output_too_large");
-      }
       interface PreparedInput {
         source: WorkspaceSource;
         filePath: string;
         format: string;
-        scale: number;
         width: number;
         height: number;
       }
@@ -646,51 +686,49 @@ export function createStitchJobManager(config: { dataRoot: string }): StitchJobM
         if (maxEdge > WORKSPACE_MAX_SOURCE_EDGE) {
           throw new WorkspaceError(400, `Source exceeds ${WORKSPACE_MAX_SOURCE_EDGE}px edge`, "source_too_large");
         }
-        let scale = 1;
-        if (!configStitch.fullResolution && maxEdge > PREVIEW_FALLBACK_EDGE) {
-          scale = PREVIEW_FALLBACK_EDGE / maxEdge;
-        }
         prepared.push({
           source,
           filePath: resolved.filePath,
           format: resolved.format,
-          scale,
-          width: Math.max(1, Math.round(dims.width * scale)),
-          height: Math.max(1, Math.round(dims.height * scale))
+          width: dims.width,
+          height: dims.height
         });
       }
 
-      // Manual placements were stored in native source coordinates; when a
-      // source is read through the 4096 preview fallback, scale its placement
-      // by the same factor so geometry stays consistent.
-      const scaledConfig: WorkspaceStitchConfig = { ...configStitch };
-      if (configStitch.layout === "manual") {
-        scaledConfig.items = (configStitch.items ?? []).map((item) => {
-          const input = prepared.find((p) => p.source.id === item.sourceId);
-          const k = input?.scale ?? 1;
-          if (!item.transform || k === 1) return item;
-          const t = normalizeTransform(item.transform);
-          return {
-            sourceId: item.sourceId,
-            transform: {
-              ...t,
-              dx: t.dx * k,
-              dy: t.dy * k,
-              pivotX: t.pivotX * k,
-              pivotY: t.pivotY * k
+      if (action !== "render") {
+        const items = await alignStitchTiles(
+          prepared.map(({ source, width, height, filePath, format }) => ({
+            id: source.id, width, height,
+            async load(scale: number) {
+              if (job.cancelRequested) throw new StitchCancelled();
+              const w = Math.max(1, Math.round(width * scale)), h = Math.max(1, Math.round(height * scale));
+              const image = format === "qoi"
+                ? sharp((await readQoiFile(filePath)).data, { raw: { width, height, channels: 4 } })
+                : sharp(filePath);
+              const data = await image.resize(w, h, { fit: "fill" }).removeAlpha().greyscale().raw().toBuffer();
+              return { width: w, height: h, data };
             }
-          };
-        });
+          })),
+          action === "refine" ? configStitch.items : undefined,
+          progress => {
+            if (job.cancelRequested) throw new StitchCancelled();
+            update({ phase: "aligning", message: "Matching overlaps", progress });
+          }
+        );
+        update({ status: "done", phase: "aligned", progress: 100, message: "Layout ready", items, elapsedMs: Date.now() - started });
+        return;
       }
-      const layout = computeStitchLayout(
+      const layout = stitchOutput(
         prepared.map((p) => ({ id: p.source.id, width: p.width, height: p.height })),
-        scaledConfig
+        configStitch
       );
       if (!layout.ok) {
         throw new WorkspaceError(400, `Stitch layout rejected: ${layout.error}`, layout.error);
       }
       const background = parseHexColor(layout.config.background);
       const canvas = createRenderCanvas(layout.width, layout.height, background);
+      const weights = configStitch.layout === "manual" && configStitch.featherPx > 0
+        ? new Uint8Array(layout.width * layout.height) : undefined;
 
       for (let index = 0; index < prepared.length; index += 1) {
         if (job.cancelRequested) throw new StitchCancelled();
@@ -702,11 +740,12 @@ export function createStitchJobManager(config: { dataRoot: string }): StitchJobM
           progress: baseProgress,
           message: `Rendering ${input.source.name}`
         });
-        const rgba = await loadSourceRgba(input.filePath, input.format, input.scale);
+        const rgba = await loadSourceRgba(input.filePath, input.format, layout.scale);
         if (job.cancelRequested) throw new StitchCancelled();
         compositeTransformedLayer(canvas, rgba, placement.transform, {
           featherAxis: placement.featherAxis,
-          featherLength: placement.featherLength
+          featherLength: weights ? configStitch.featherPx * layout.scale : placement.featherLength,
+          weights
         });
       }
       if (job.cancelRequested) throw new StitchCancelled();
@@ -763,7 +802,7 @@ export function createStitchJobManager(config: { dataRoot: string }): StitchJobM
   }
 
   return {
-    submit(dieId, session) {
+    submit(dieId, session, action = "render") {
       prune();
       const jobId = `st-${crypto.randomBytes(8).toString("hex")}`;
       const now = Date.now();
@@ -782,7 +821,7 @@ export function createStitchJobManager(config: { dataRoot: string }): StitchJobM
       const previous = queues.get(projectKeyOf(dieId)) ?? Promise.resolve();
       const next = previous
         .catch(() => undefined)
-        .then(() => runJob(job, session))
+        .then(() => runJob(job, session, action))
         .catch(() => undefined);
       queues.set(projectKeyOf(dieId), next);
       void next.finally(() => {
@@ -982,7 +1021,8 @@ export function createImageWorkspaceRouter(config: {
       if (session.sources.length > WORKSPACE_MAX_SOURCES) {
         throw new WorkspaceError(400, "Too many stitch inputs", "too_many_sources");
       }
-      const jobId = jobs.submit(dieId, session);
+      const action = request.body?.action;
+      const jobId = jobs.submit(dieId, session, action === "auto" || action === "refine" ? action : "render");
       response.status(202).json({ jobId, status: "queued" });
     } catch (error) {
       sendWorkspaceError(response, error, next);
@@ -1028,5 +1068,5 @@ export const WORKSPACE_DEFAULTS = {
   featherPx: WORKSPACE_DEFAULT_FEATHER_PX,
   outputMaxEdge: WORKSPACE_DEFAULT_OUTPUT_MAX_EDGE,
   background: WORKSPACE_DEFAULT_BACKGROUND,
-  maxOutputPixels: WORKSPACE_MAX_OUTPUT_PIXELS
+  maxOutputPixels: STITCH_MAX_PIXELS
 };

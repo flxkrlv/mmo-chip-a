@@ -14,7 +14,8 @@ import {
   libraryOriginalUrl,
   libraryPreviewUrl,
   libraryThumbnailUrl,
-  listLibraryImages
+  listLibraryImages,
+  uploadLibraryImage
 } from "../api/imageLibrary";
 import {
   autoRegisterWorkspace,
@@ -65,6 +66,8 @@ import {
   type WorkspaceViewport
 } from "../lib/workspacePreview";
 import { WorkspaceTileManager } from "../lib/workspaceTiles";
+import { gridItems, newStitchConfig, stitchHit } from "../lib/stitchEditor";
+import { StitchPanel } from "../components/StitchPanel";
 import {
   computeTransformGizmoGeometry,
   cursorForGizmoHit,
@@ -78,7 +81,8 @@ import {
 } from "../lib/workspaceTransformGizmo";
 import {
   WORKSPACE_DEFAULT_BACKGROUND,
-  WORKSPACE_MAX_OUTPUT_EDGE,
+  STITCH_MAX_EDGE,
+  stitchOutput,
   WORKSPACE_MAX_SCALE,
   WORKSPACE_MAX_SOURCES,
   WORKSPACE_MIN_SCALE,
@@ -104,6 +108,7 @@ const GIZMO_ACCENT = "#4da3ff";
 const GIZMO_PIVOT = "#ffc857";
 
 type CanvasDrag =
+  | { kind: "tile"; pointerId: number; sourceId: string; start: WorkspaceTransform; startX: number; startY: number; scale: number; moved: boolean }
   | { kind: "pan"; pointerId: number; lastX: number; lastY: number }
   | {
       kind: "move";
@@ -312,9 +317,15 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
   const [controlPoints, setControlPoints] = useState<WorkspaceControlPoint[]>([]);
   const [method, setMethod] = useState<WorkspaceSession["method"]>("manual");
   const [autoResult, setAutoResult] = useState<WorkspaceAutoResult | null>(null);
-  const [stitch, setStitch] = useState<WorkspaceStitchConfig>(() =>
-    normalizeStitchConfig(undefined)
-  );
+  const [stitch, setStitch] = useState(newStitchConfig);
+  const [selectedTile, selectTile] = useState<string | null>(null);
+  const [tileOpacity, setTileOpacity] = useState(1);
+  const [showLabels, setShowLabels] = useState(true);
+  const [uploading, setUploading] = useState("");
+  const [stitchPast, setStitchPast] = useState<WorkspaceStitchConfig[]>([]);
+  const [stitchFuture, setStitchFuture] = useState<WorkspaceStitchConfig[]>([]);
+  const activeTile = sources.find(s => s.id === selectedTile) ?? sources[0];
+  const fileInput = useRef<HTMLInputElement>(null);
   const [fitInfo, setFitInfo] = useState<{ method: string; rms: number } | null>(null);
 
   // Preview / view state
@@ -330,7 +341,10 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
   const [registering, setRegistering] = useState(false);
   const [rendering, setRendering] = useState(false);
   const [stitchStarting, setStitchStarting] = useState(false);
+  const [matching, setMatching] = useState(false);
   const [stitchJob, setStitchJob] = useState<StitchJobView | null>(null);
+  const stitchRunning = stitchJob?.status === "queued" || stitchJob?.status === "running";
+  const busy = stitchStarting || stitchRunning || !!uploading;
   const [resultImage, setResultImage] = useState<{
     assetId: string;
     name: string;
@@ -428,10 +442,19 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     [sources, moveId]
   );
 
-  const previewLayout = useMemo(
-    () => stitchPreviewLayout(sources, stitch),
+  const nativeLayout = useMemo(
+    () => stitchPreviewLayout(sources, stitch, true),
     [sources, stitch]
   );
+  const output = useMemo(() => stitchOutput(sources.map(s => ({
+    id: s.id, width: s.width ?? 0, height: s.height ?? 0
+  })), stitch), [sources, stitch]);
+  const previewLayout = useMemo(() => {
+    if (!nativeLayout.ok || stitch.layout !== "manual") return nativeLayout;
+    return { ...nativeLayout, placements: nativeLayout.placements.map(p => ({
+      ...p, transform: manualStitchItemTransform(stitch.items, p.sourceId)
+    })) };
+  }, [nativeLayout, stitch]);
 
   const gizmoDims = useMemo(() => {
     if (!moveSource) return null;
@@ -548,6 +571,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
       setImages(next);
       return;
     }
+    const failed: string[] = [];
     const loadOne = (source: WorkspaceSource) =>
       new Promise<void>((resolve) => {
         const img = new Image();
@@ -561,7 +585,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
           }
           resolve();
         };
-        img.onerror = () => resolve();
+        img.onerror = () => { failed.push(source.name); resolve(); };
         img.src = libraryPreviewUrl(
           source.scope,
           source.assetId,
@@ -570,7 +594,10 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
         );
       });
     Promise.all(sources.map(loadOne)).then(() => {
-      if (!cancelled) setImages(next);
+      if (!cancelled) {
+        setImages(next);
+        if (failed.length) toast.warning(t("workspace:stitch.previewError"), failed.join(", "));
+      }
     });
     return () => {
       cancelled = true;
@@ -607,26 +634,46 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     setTransform(normalized);
   }, []);
 
-  const canUndo = history.past.length > 0;
-  const canRedo = history.future.length > 0;
+  const canUndo = !busy && (mode === "stitch" ? stitchPast : history.past).length > 0;
+  const canRedo = !busy && (mode === "stitch" ? stitchFuture : history.future).length > 0;
+  const rememberStitch = useCallback(() => {
+    setStitchPast(past => [...past.slice(-49), stitch]);
+    setStitchFuture([]);
+  }, [stitch]);
 
   const undo = useCallback(() => {
+    if (!canUndo) return;
+    if (mode === "stitch") {
+      setStitch(stitchPast[stitchPast.length - 1]);
+      setFitNonce(n => n + 1);
+      setStitchPast(stitchPast.slice(0, -1));
+      setStitchFuture(future => [...future, stitch]);
+      return;
+    }
     const result = undoWorkspaceHistory(history, transform);
     if (!result) return;
     setHistory(result.history);
     transformRef.current = result.transform;
     setTransform(result.transform);
     setMethod("manual");
-  }, [history, transform]);
+  }, [canUndo, mode, stitch, stitchPast, history, transform]);
 
   const redo = useCallback(() => {
+    if (!canRedo) return;
+    if (mode === "stitch") {
+      setStitch(stitchFuture[stitchFuture.length - 1]);
+      setFitNonce(n => n + 1);
+      setStitchFuture(stitchFuture.slice(0, -1));
+      setStitchPast(past => [...past, stitch]);
+      return;
+    }
     const result = redoWorkspaceHistory(history, transform);
     if (!result) return;
     setHistory(result.history);
     transformRef.current = result.transform;
     setTransform(result.transform);
     setMethod("manual");
-  }, [history, transform]);
+  }, [canRedo, mode, stitch, stitchFuture, history, transform]);
 
   const nudge = useCallback(
     (dx: number, dy: number) => {
@@ -676,7 +723,6 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     setSessionId(null);
     setSessionCreatedAt(null);
     setName(t("workspace:untitled"));
-    setMode("registration");
     setSources([]);
     setReferenceId(null);
     setMoveId(null);
@@ -685,7 +731,12 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     setControlPoints([]);
     setMethod("manual");
     setAutoResult(null);
-    setStitch(normalizeStitchConfig(undefined));
+    setStitch(newStitchConfig());
+    setShowLabels(true);
+    setTileOpacity(1);
+    setStitchPast([]);
+    setStitchFuture([]);
+    selectTile(null);
     setFitInfo(null);
     setStitchJob(null);
     setResultImage(null);
@@ -721,7 +772,12 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
       setControlPoints(session.controlPoints);
       setMethod(session.method);
       setAutoResult(session.auto ?? null);
-      setStitch(normalizeStitchConfig(session.stitch));
+      setStitch(normalizeStitchConfig({ ...session.stitch, outputMaxEdge: STITCH_MAX_EDGE }));
+      setShowLabels(true);
+      setTileOpacity(1);
+      setStitchPast([]);
+      setStitchFuture([]);
+      selectTile(null);
       setFitInfo(null);
       setStitchJob(null);
       setResultImage(null);
@@ -777,50 +833,92 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
   }, [dialog, dieId, name, resetDraft, sessionId, toast, t]);
 
   // ---- Sources ----
-  const addSource = useCallback(
-    (asset: ImageLibraryAsset) => {
-      if (sources.length >= WORKSPACE_MAX_SOURCES) {
+  const addSources = useCallback(
+    (assets: ImageLibraryAsset[], scope: ImageLibraryScope) => {
+      const unique = new Map(assets.map(asset => [asset.id, asset]));
+      sources.filter(s => s.scope === scope).forEach(s => unique.delete(s.assetId));
+      if (sources.length + unique.size > WORKSPACE_MAX_SOURCES) {
         toast.warning(
           t("workspace:toasts.sourceLimit"),
           t("workspace:toasts.sourceLimitDetail", { max: WORKSPACE_MAX_SOURCES })
         );
         return;
       }
-      if (sources.some((source) => source.scope === pickerScope && source.assetId === asset.id)) {
-        toast.warning(t("workspace:toasts.alreadyInSession"), asset.name);
+      if (!unique.size) {
+        toast.warning(t("workspace:toasts.alreadyInSession"));
         return;
       }
-      const id = `src-${Date.now().toString(36)}-${(++sourceSeqRef.current).toString(36)}`;
-      const source: WorkspaceSource = {
-        id,
-        scope: pickerScope,
+      const added: WorkspaceSource[] = [...unique.values()].map(asset => ({
+        id: `src-${Date.now().toString(36)}-${(++sourceSeqRef.current).toString(36)}`,
+        scope,
         assetId: asset.id,
         sha256: asset.id,
         name: asset.name,
+        originalFilename: asset.originalFilename,
         width: asset.width,
         height: asset.height,
         format: asset.format
-      };
-      const next = [...sources, source];
+      }));
+      const next = [...sources, ...added];
+      const namedGrid = gridItems(next, stitch, true);
+      const grid = !sources.length && namedGrid.ok ? namedGrid : gridItems(next, stitch, false);
+      if (stitch.layout === "manual" && grid.ok) {
+        const existing = stitch.items ?? [];
+        const items = grid.items.map(item => existing.find(p => p.sourceId === item.sourceId) ?? item);
+        // Adding to a manually edited or automatically aligned session can
+        // put a new tile exactly behind an existing one. Move it into view.
+        for (const [index, item] of items.entries()) {
+          if (!sources.length || index < sources.length || !item.transform) continue;
+          const transform = item.transform;
+          const width = next[index].width ?? 1;
+          const height = next[index].height ?? 1;
+          while (items.slice(0, index).some(p => p.transform &&
+            Math.abs(p.transform.dx - transform.dx) < width / 4 &&
+            Math.abs(p.transform.dy - transform.dy) < height / 4)) {
+            transform.dx += width;
+          }
+        }
+        setStitch({ ...stitch, items });
+      }
+      setStitchPast([]);
+      setStitchFuture([]);
       setSources(next);
       setAutoResult(null);
       setFitInfo(null);
-      if (!referenceId) {
-        setReferenceId(id);
-        if (!moveId) {
-          const other = next.find((candidate) => candidate.id !== id);
-          if (other) setMoveId(other.id);
-        }
-      } else if (!moveId && referenceId !== id) {
-        setMoveId(id);
-      }
+      const ref = referenceId ?? next[0].id;
+      setReferenceId(ref);
+      if (!moveId) setMoveId(next.find(s => s.id !== ref)?.id ?? null);
     },
-    [moveId, pickerScope, referenceId, sources, toast, t]
+    [moveId, referenceId, sources, stitch, toast, t]
   );
+
+  const importFiles = async (files: File[]) => {
+    if (busy || !files.length) return;
+    if (files.length + sources.length > WORKSPACE_MAX_SOURCES) {
+      toast.warning(t("workspace:toasts.sourceLimit"), t("workspace:toasts.sourceLimitDetail", { max: WORKSPACE_MAX_SOURCES }));
+      return;
+    }
+    const assets: ImageLibraryAsset[] = [];
+    for (const [index, file] of files.entries()) {
+      setUploading(`${index + 1} / ${files.length}`);
+      try {
+        const { image } = await uploadLibraryImage("project", file, { dieId });
+        assets.push(image);
+      } catch (error) {
+        toast.error(file.name, (error as Error).message);
+      }
+    }
+    if (assets.length) addSources(assets, "project");
+    setLibraryRefresh(n => n + 1);
+    setUploading("");
+  };
 
   const removeSource = useCallback(
     (id: string) => {
       const next = sources.filter((source) => source.id !== id);
+      setStitchPast([]);
+      setStitchFuture([]);
+      setStitch(prev => ({ ...prev, items: prev.items?.filter(item => item.sourceId !== id) }));
       setSources(next);
       setAutoResult(null);
       setFitInfo(null);
@@ -1015,35 +1113,48 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
 
   // ---- Stitch config / job ----
   const updateStitch = useCallback((patch: Partial<WorkspaceStitchConfig>) => {
+    if (patch.items || patch.layout) {
+      rememberStitch();
+      setShowLabels(true);
+      setFitNonce(n => n + 1);
+    }
     setStitch((prev) => normalizeStitchConfig({ ...prev, ...patch }));
-  }, []);
+  }, [rememberStitch]);
 
   const updateManualItem = useCallback(
-    (sourceId: string, patch: Partial<WorkspaceTransform>) => {
+    (sourceId: string, patch: Partial<WorkspaceTransform>, record = true) => {
+      if (record) rememberStitch();
       setStitch((prev) => {
-        const current = manualStitchItemTransform(prev.items, sourceId);
+        const items = prev.layout === "manual" || !previewLayout.ok ? prev.items : previewLayout.placements;
+        const current = manualStitchItemTransform(items, sourceId);
         const nextTransform = normalizeTransform({ ...current, ...patch });
         return normalizeStitchConfig({
           ...prev,
-          items: setManualStitchItem(prev.items, sourceId, nextTransform)
+          layout: "manual",
+          items: setManualStitchItem(items, sourceId, nextTransform)
         });
       });
     },
-    []
+    [rememberStitch, previewLayout]
   );
 
-  const runStitch = useCallback(async () => {
+  const runStitch = useCallback(async (action: "auto" | "refine" | "render" = "render") => {
     if (sources.length === 0) {
       toast.warning(t("workspace:toasts.noStitchInputs"), t("workspace:toasts.noStitchInputsDetail"));
       return;
     }
-    if (!previewLayout.ok) {
-      toast.error(t("workspace:toasts.layoutRejected"), previewLayout.error);
+    if (action === "render" && !output.ok) {
+      toast.error(t("workspace:toasts.layoutRejected"), output.error);
       return;
     }
     setStitchStarting(true);
+    setMatching(action !== "render");
     try {
-      const started = await startWorkspaceStitch(dieId, buildSnapshot());
+      const snapshot = buildSnapshot();
+      if (action === "refine" && previewLayout.ok) {
+        snapshot.stitch = { ...stitch, items: previewLayout.placements };
+      }
+      const started = await startWorkspaceStitch(dieId, snapshot, action);
       setStitchJob({
         jobId: started.jobId,
         status: started.status,
@@ -1056,14 +1167,12 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     } finally {
       setStitchStarting(false);
     }
-  }, [buildSnapshot, dieId, previewLayout, sources.length, toast, t]);
+  }, [buildSnapshot, dieId, previewLayout, output, stitch, sources.length, toast, t]);
 
   const cancelStitch = useCallback(async () => {
     if (!stitchJob) return;
     try {
       await cancelWorkspaceStitchJob(dieId, stitchJob.jobId);
-      const view = await getWorkspaceStitchJob(dieId, stitchJob.jobId).catch(() => null);
-      if (view) setStitchJob(view);
     } catch (error) {
       toast.error(t("workspace:toasts.cancelFailed"), (error as Error).message);
     }
@@ -1086,19 +1195,20 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     return () => observer.disconnect();
   }, []);
 
-  // ---- Fit view when content / mode / canvas changes ----
+  // Keep the viewport fixed while a tile changes the mosaic bounds.
+  const fitKey = mode === "stitch" ? sourceKey : `${fitContent.width}:${fitContent.height}`;
   useEffect(() => {
-    setViewport(
-      fitWorkspaceViewport(
-        fitContent.width,
-        fitContent.height,
-        canvasSize.width,
-        canvasSize.height
-      )
-    );
+    const fit = { ...fitViewport };
+    if (mode === "stitch" && nativeLayout.ok && previewLayout.ok) {
+      const origin = nativeLayout.placements[0].transform;
+      const world = previewLayout.placements[0].transform;
+      fit.offsetX += (origin.dx - world.dx) * fit.scale;
+      fit.offsetY += (origin.dy - world.dy) * fit.scale;
+    }
+    setViewport(fit);
     // fitNonce lets Reset view / double-click force a re-fit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fitContent.width, fitContent.height, canvasSize.width, canvasSize.height, fitNonce, mode, referenceId]);
+  }, [fitKey, canvasSize.width, canvasSize.height, fitNonce, mode, referenceId]);
 
   // ---- Draw preview ----
   useEffect(() => {
@@ -1145,6 +1255,9 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
         dpr,
         viewport,
         layout: previewLayout,
+        selected: showLabels ? activeTile?.id : null,
+        opacity: tileOpacity,
+        labels: showLabels ? new Map(sources.map(s => [s.id, s.name])) : undefined,
         images,
         background: stitch.background,
         tiles: tileManager,
@@ -1168,6 +1281,10 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     canvasSize,
     previewLayout,
     stitch.background,
+    activeTile,
+    sources,
+    tileOpacity,
+    showLabels,
     gizmoGeometry,
     tileManager,
     tileSourceKeys,
@@ -1216,8 +1333,19 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
           return;
         }
       }
-      if (mode !== "registration" || mod || event.altKey) return;
+      if (mod || event.altKey || busy) return;
       const step = event.shiftKey ? 10 : 1;
+      if (mode === "stitch") {
+        if (!showLabels || !activeTile || !previewLayout.ok || !event.key.startsWith("Arrow")) return;
+        const tile = previewLayout.placements.find(p => p.sourceId === activeTile.id);
+        if (!tile) return;
+        event.preventDefault();
+        updateManualItem(activeTile.id, {
+          dx: tile.transform.dx + (event.key === "ArrowRight" ? step : event.key === "ArrowLeft" ? -step : 0),
+          dy: tile.transform.dy + (event.key === "ArrowDown" ? step : event.key === "ArrowUp" ? -step : 0)
+        });
+        return;
+      }
       switch (event.key) {
         case "ArrowLeft":
           event.preventDefault();
@@ -1251,7 +1379,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
     };
-  }, [mode, nudge, redo, undo]);
+  }, [mode, nudge, redo, undo, busy, activeTile, previewLayout, updateManualItem, showLabels]);
 
   // Reset the hover cursor when the preview mode changes.
   useEffect(() => {
@@ -1273,6 +1401,12 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
         const view = await getWorkspaceStitchJob(dieId, activeJobId);
         if (cancelled) return;
         setStitchJob(view);
+        if (view.status === "done" && view.items) {
+          updateStitch({ layout: "manual", items: view.items });
+          setTileOpacity(1);
+          toast.success(t("workspace:stitch.aligned"));
+          return;
+        }
         if (view.status === "done" && view.resultAssetId) {
           setResultImage({
             assetId: view.resultAssetId,
@@ -1294,7 +1428,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
           return;
         }
         if (view.status === "error") {
-          toast.error(t("workspace:toasts.stitchFailed"), view.error ?? view.message);
+          toast.error(t("workspace:toasts.stitchFailed"), view.error === "unmatched_tiles" ? t("workspace:stitch.noMatch") : view.message);
           return;
         }
         if (view.status === "cancelled") {
@@ -1345,7 +1479,18 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
       }
       if (event.button !== 0) return;
       canvas.focus({ preventScroll: true });
-      if (mode !== "registration" || previewMode === "sxs" || !gizmoDims) return;
+      if (mode === "stitch") {
+        if (!previewLayout.ok || busy || !showLabels) return;
+        const hit = stitchHit(previewLayout.placements, sources, viewportToNative(cssPoint, viewport), activeTile?.id ?? null);
+        if (!hit) return;
+        selectTile(hit.sourceId);
+        canvas.setPointerCapture(event.pointerId);
+        dragRef.current = { kind: "tile", sourceId: hit.sourceId, pointerId: event.pointerId, start: hit.transform,
+          startX: event.clientX, startY: event.clientY, scale: viewport.scale, moved: false };
+        setCanvasCursor("grabbing");
+        return;
+      }
+      if (previewMode === "sxs" || !gizmoDims) return;
       const start = transformRef.current;
       const geometry = computeTransformGizmoGeometry(
         gizmoDims.width,
@@ -1396,7 +1541,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
         setCanvasCursor("crosshair");
       }
     },
-    [gizmoDims, mode, previewMode, spaceHeld, viewport]
+    [gizmoDims, mode, previewMode, spaceHeld, viewport, previewLayout, sources, busy, activeTile, showLabels]
   );
 
   const onPointerMove = useCallback(
@@ -1422,6 +1567,14 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
           );
           setCanvasCursor((cursor) => (cursor === nextCursor ? cursor : nextCursor));
         }
+        return;
+      }
+      if (drag.kind === "tile") {
+        const dx = Math.round((event.clientX - drag.startX) / drag.scale);
+        const dy = Math.round((event.clientY - drag.startY) / drag.scale);
+        if (!drag.moved && !dx && !dy) return;
+        updateManualItem(drag.sourceId, { dx: drag.start.dx + dx, dy: drag.start.dy + dy }, !drag.moved);
+        drag.moved = true;
         return;
       }
       if (drag.kind === "pan") {
@@ -1464,7 +1617,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
         applyLiveTransform(pivotTransformToLocal(drag.start, pointerNative));
       }
     },
-    [applyLiveTransform, gizmoDims, mode, previewMode, viewport]
+    [applyLiveTransform, gizmoDims, mode, previewMode, viewport, updateManualItem]
   );
 
   const onPointerUp = useCallback(
@@ -1477,7 +1630,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
       } catch {
         // Pointer capture may already be gone after cancel/blur.
       }
-      if (drag.kind !== "pan") {
+      if (drag.kind !== "pan" && drag.kind !== "tile") {
         const end = transformRef.current;
         if (!transformsEqual(drag.start, end)) {
           setHistory((current) => pushWorkspaceHistory(current, drag.start, end));
@@ -1491,8 +1644,6 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     [mode, previewMode, spaceHeld]
   );
 
-  const stitchRunning = stitchJob !== null && (stitchJob.status === "queued" || stitchJob.status === "running");
-
   const statusItems: ReactNode[] = [
     t("workspace:status.sources", { count: sources.length, max: WORKSPACE_MAX_SOURCES }),
     mode === "registration"
@@ -1502,10 +1653,10 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
           rot: transform.rotationDeg.toFixed(2),
           scale: transform.scale.toFixed(3)
         })
-      : t("workspace:status.stitch", { layout: stitch.layout }) +
+      : t("workspace:status.stitch", { layout: t(`workspace:stitch.${stitch.layout}`) }) +
         (previewLayout.ok
           ? t("workspace:status.stitchSize", { width: previewLayout.width, height: previewLayout.height })
-          : t("workspace:status.stitchError", { error: previewLayout.error })),
+          : ""),
     mode === "registration"
       ? t("workspace:status.blend", { percent: Math.round(blend * 100) })
       : t("workspace:status.feather", { feather: stitch.featherPx }),
@@ -1545,6 +1696,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
           <div className="row" style={{ gap: 0 }}>
             <button
               className={"btn" + (mode === "registration" ? " on" : "")}
+              disabled={busy}
               onClick={() => setMode("registration")}
             >
               {t("workspace:toolbar.registration")}
@@ -1560,6 +1712,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
           <select
             className="input m"
             aria-label={t("workspace:toolbar.savedSessionsAria")}
+            disabled={busy}
             value={sessionId ?? ""}
             onChange={(event) => {
               if (event.target.value === "") {
@@ -1591,13 +1744,13 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
             style={{ width: 170, height: 24 }}
           />
 
-          <button className="btn accent" onClick={() => void saveSession()} disabled={saving}>
+          <button className="btn accent" onClick={() => void saveSession()} disabled={saving || busy}>
             {Ic.check} {saving ? t("common:actions.saving") : t("workspace:toolbar.save")}
           </button>
           <button
             className="btn"
             onClick={() => void deleteCurrentSession()}
-            disabled={saving}
+            disabled={saving || busy}
             title={sessionId ? t("workspace:toolbar.deleteTitle") : t("workspace:toolbar.clearTitle")}
           >
             {Ic.trash} {sessionId ? t("workspace:toolbar.delete") : t("workspace:toolbar.clear")}
@@ -1605,6 +1758,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
           <button
             className="btn ghost"
             onClick={() => void handleNewSession()}
+            disabled={busy}
             title={t("workspace:toolbar.newTitle")}
           >
             {Ic.plus} {t("workspace:toolbar.new")}
@@ -1612,10 +1766,10 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
 
           <div style={{ flex: 1 }} />
 
-          <span className="chip" title={t("workspace:toolbar.fitStatus")}>
+          {mode === "registration" && <span className="chip" title={t("workspace:toolbar.fitStatus")}>
             {referenceSource ? t("workspace:toolbar.ref") : t("workspace:toolbar.noRef")} /{" "}
             {moveSource ? t("workspace:toolbar.move") : t("workspace:toolbar.noMove")}
-          </span>
+          </span>}
           <button
             className="btn sm"
             onClick={undo}
@@ -1648,6 +1802,21 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
               padding: 10
             }}
           >
+            {mode === "stitch" && (
+              <div style={{ display: "grid", gap: 7, marginBottom: 14 }}>
+                <strong style={{ fontSize: 13 }}>{t("workspace:stitch.add")}</strong>
+                <input type="file" ref={fileInput} hidden multiple accept=".tif,.tiff,.jpg,.jpeg,.png,.webp,.bmp,.qoi"
+                  onChange={event => {
+                    void importFiles(Array.from(event.target.files ?? []));
+                    event.target.value = "";
+                  }} />
+                <button className="btn accent" disabled={busy || sources.length >= WORKSPACE_MAX_SOURCES}
+                  onClick={() => fileInput.current?.click()}>
+                  {Ic.plus} {uploading || t("workspace:stitch.upload")}
+                </button>
+                <div style={{ fontSize: 11, lineHeight: 1.5, color: "var(--ink2)" }}>{t("workspace:stitch.uploadHint")}</div>
+              </div>
+            )}
             <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
               <SectionTitle>{t("workspace:library.title")}</SectionTitle>
               <button
@@ -1697,7 +1866,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                 {t("workspace:library.loading")}
               </div>
             )}
-            {!libraryLoading && !libraryError && libraryAssets.length === 0 && (
+            {mode === "registration" && !libraryLoading && !libraryError && libraryAssets.length === 0 && (
               <div className="m" style={{ fontSize: 10.5, color: "var(--ink3)", padding: "8px 0", lineHeight: 1.6 }}>
                 {t("workspace:library.empty", {
                   scope:
@@ -1707,7 +1876,13 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                 })}
               </div>
             )}
-            <div style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 12 }}>
+            {mode === "stitch" && libraryAssets.length > 0 && (
+              <button className="btn sm" style={{ marginBottom: 6, flexShrink: 0 }} disabled={busy || libraryLoading ||
+                libraryAssets.every(asset => usedAssetKeys.has(`${pickerScope}:${asset.id}`))}
+                onClick={() => addSources(libraryAssets, pickerScope)}>{t("workspace:stitch.addAll")}</button>
+            )}
+            <div style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 12,
+              ...(mode === "stitch" ? { maxHeight: "24vh", flexShrink: 0, overflowY: "auto" } : {}) }}>
               {libraryAssets.map((asset) => {
                 const used = usedAssetKeys.has(`${pickerScope}:${asset.id}`);
                 return (
@@ -1755,12 +1930,12 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                         {asset.name}
                       </div>
                       <div className="m" style={{ fontSize: 9.5, color: "var(--ink3)" }}>
-                        {asset.width} x {asset.height} - {asset.format.toUpperCase()}
+                          {asset.width} x {asset.height} - {asset.format.toUpperCase()}
                       </div>
                     </div>
                     <button
                       className="btn sm"
-                      disabled={used || sources.length >= WORKSPACE_MAX_SOURCES}
+                      disabled={busy || used || sources.length >= WORKSPACE_MAX_SOURCES}
                       title={
                         used
                           ? t("workspace:library.alreadyInSession")
@@ -1768,7 +1943,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                             ? t("workspace:library.limitReached")
                             : t("workspace:library.addToSession")
                       }
-                      onClick={() => addSource(asset)}
+                      onClick={() => addSources([asset], pickerScope)}
                     >
                       {used ? Ic.check : Ic.plus}
                     </button>
@@ -1785,7 +1960,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
             </SectionTitle>
             {sources.length === 0 && (
               <div className="m" style={{ fontSize: 10.5, color: "var(--ink3)", lineHeight: 1.6 }}>
-                {t("workspace:library.sourcesEmpty")}
+                {mode === "stitch" ? t("workspace:stitch.empty") : t("workspace:library.sourcesEmpty")}
               </div>
             )}
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
@@ -1802,7 +1977,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                           ? isReference
                             ? "var(--accent)"
                             : "var(--ok)"
-                          : "var(--l1)"
+                          : mode === "stitch" && activeTile?.id === source.id ? "var(--accent)" : "var(--l1)"
                       }`,
                       borderRadius: 3,
                       background: "var(--card)"
@@ -1830,7 +2005,8 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                           flex: "0 0 30px"
                         }}
                       />
-                      <div style={{ minWidth: 0, flex: "1 1 auto" }}>
+                      <div style={{ minWidth: 0, flex: "1 1 auto", cursor: mode === "stitch" ? "pointer" : undefined }}
+                        onClick={() => { if (mode === "stitch") { selectTile(source.id); setShowLabels(true); } }}>
                         <div
                           title={source.name}
                           style={{
@@ -1844,14 +2020,14 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                           {source.name}
                         </div>
                         <div className="m" style={{ fontSize: 9, color: "var(--ink3)" }}>
-                          {source.scope} {source.width && source.height ? `- ${source.width}x${source.height}` : ""}
+                          {mode === "registration" ? `${source.scope} · ` : ""}{source.width && source.height ? `${source.width}×${source.height}` : ""}
                         </div>
                       </div>
                       {mode === "stitch" && (
                         <>
                           <button
                             className="btn ghost sm"
-                            disabled={index === 0}
+                            disabled={busy || index === 0}
                             title={t("workspace:library.moveUp")}
                             onClick={() => moveSourceOrder(source.id, -1)}
                           >
@@ -1859,7 +2035,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                           </button>
                           <button
                             className="btn ghost sm"
-                            disabled={index === sources.length - 1}
+                            disabled={busy || index === sources.length - 1}
                             title={t("workspace:library.moveDown")}
                             onClick={() => moveSourceOrder(source.id, 1)}
                           >
@@ -1870,6 +2046,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                       <button
                         className="btn ghost sm"
                         title={t("workspace:library.remove")}
+                        disabled={busy}
                         onClick={() => removeSource(source.id)}
                       >
                         {Ic.trash}
@@ -1966,30 +2143,21 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                 </>
               ) : (
                 <>
-                  <span className="chip">
-                    {previewLayout.ok
-                      ? t("workspace:preview.layoutSize", {
-                          width: previewLayout.width,
-                          height: previewLayout.height
-                        })
-                      : t("workspace:preview.layoutError", { error: previewLayout.error })}
-                  </span>
-                  {previewLayout.ok && (
-                    <span className="m" style={{ fontSize: 10, color: "var(--ink3)" }}>
-                      {t("workspace:preview.inputsSummary", {
-                        count: previewLayout.placements.length,
-                        layout: stitch.layout
-                      })}
-                    </span>
-                  )}
+                  {output.ok && <span className="chip">{output.width} × {output.height} px</span>}
+                  <label className="row" style={{ gap: 5, fontSize: 11 }}>
+                    <input type="checkbox" checked={showLabels} onChange={e => setShowLabels(e.target.checked)} />
+                    {t("workspace:stitch.frames")}
+                  </label>
                   <div style={{ flex: 1 }} />
                   <button
                     className="btn accent"
                     onClick={() => void runStitch()}
-                    disabled={stitchStarting || stitchRunning || sources.length === 0 || !previewLayout.ok}
+                    disabled={busy || sources.length < 2 || !output.ok}
                   >
                     {Ic.play}{" "}
-                    {stitchStarting
+                    {matching && (stitchStarting || stitchRunning)
+                      ? t("workspace:stitch.matching")
+                      : stitchStarting
                       ? t("workspace:preview.starting")
                       : stitchRunning
                         ? t("workspace:preview.stitching")
@@ -2013,6 +2181,12 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
 
             <div
               ref={wrapperRef}
+              onDragOver={event => { if (mode === "stitch") event.preventDefault(); }}
+              onDrop={event => {
+                if (mode !== "stitch") return;
+                event.preventDefault();
+                void importFiles(Array.from(event.dataTransfer.files));
+              }}
               style={{
                 position: "relative",
                 flex: "1 1 auto",
@@ -2117,7 +2291,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                       lineHeight: 1.7
                     }}
                   >
-                    {t("workspace:preview.emptyLead")}
+                    {mode === "stitch" ? t("workspace:stitch.empty") : t("workspace:preview.emptyLead")}
                     <br />
                     {mode === "registration"
                       ? t("workspace:preview.emptyRegistration")
@@ -2174,7 +2348,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
               )}
             </div>
 
-            {mode === "stitch" && stitchJob && (
+            {mode === "stitch" && stitchJob && (stitchRunning || stitchJob.status === "error") && (
               <div
                 style={{
                   flex: "0 0 auto",
@@ -2185,7 +2359,8 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
               >
                 <div className="row" style={{ justifyContent: "space-between", fontSize: 10.5 }}>
                   <span className="m" style={{ color: "var(--ink2)" }}>
-                    {stitchJob.status} - {stitchJob.phase}
+                    {stitchJob.status === "error" ? t("workspace:toasts.stitchFailed") :
+                      matching ? t("workspace:stitch.matching") : t("workspace:preview.stitching")}
                   </span>
                   <span className="m" style={{ color: "var(--ink3)" }}>
                     {Math.round(stitchJob.progress)}%
@@ -2204,10 +2379,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                   }
                 />
                 <div className="m" style={{ fontSize: 10, color: "var(--ink3)", marginTop: 4 }}>
-                  {stitchJob.message}
-                  {stitchJob.error ? `: ${stitchJob.error}` : ""}
-                  {stitchJob.elapsedMs != null ? ` - ${stitchJob.elapsedMs} ms` : ""}
-                  {stitchJob.jobId ? ` - ${stitchJob.jobId}` : ""}
+                  {stitchJob.error === "unmatched_tiles" ? t("workspace:stitch.noMatch") : stitchJob.error}
                 </div>
               </div>
             )}
@@ -2560,245 +2732,11 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                 </div>
               </>
             ) : (
-              <>
-                <div style={{ marginBottom: 12 }}>
-                  <SectionTitle>{t("workspace:stitch.configTitle")}</SectionTitle>
-                  <div className="row" style={{ gap: 0, marginBottom: 8 }}>
-                    {(["row", "col", "manual"] as const).map((layout) => (
-                      <button
-                        key={layout}
-                        className={"btn sm" + (stitch.layout === layout ? " on" : "")}
-                        onClick={() => updateStitch({ layout })}
-                      >
-                        {layout === "row"
-                          ? t("workspace:stitch.row")
-                          : layout === "col"
-                            ? t("workspace:stitch.col")
-                            : t("workspace:stitch.manual")}
-                      </button>
-                    ))}
-                  </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-                    <NumberField
-                      label={t("workspace:stitch.overlapPx")}
-                      value={stitch.overlapPx ?? 0}
-                      onChange={(value) => updateStitch({ overlapPx: value })}
-                      min={0}
-                      step={8}
-                      width={72}
-                      disabled={stitch.layout === "manual"}
-                    />
-                    <NumberField
-                      label={t("workspace:stitch.featherPx")}
-                      value={stitch.featherPx}
-                      onChange={(value) => updateStitch({ featherPx: value })}
-                      min={0}
-                      max={1024}
-                      step={8}
-                      width={72}
-                      disabled={stitch.layout === "manual"}
-                    />
-                    <NumberField
-                      label={t("workspace:stitch.maxEdge")}
-                      value={stitch.outputMaxEdge}
-                      onChange={(value) => updateStitch({ outputMaxEdge: value })}
-                      min={64}
-                      max={WORKSPACE_MAX_OUTPUT_EDGE}
-                      step={256}
-                      width={72}
-                    />
-                    <label
-                      className="m"
-                      style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 10 }}
-                    >
-                      <span style={{ color: "var(--ink3)", whiteSpace: "nowrap" }}>
-                        {t("workspace:stitch.bg")}
-                      </span>
-                      <input
-                        type="color"
-                        aria-label={t("workspace:stitch.backgroundAria")}
-                        value={stitch.background}
-                        onChange={(event) => updateStitch({ background: event.target.value.toUpperCase() })}
-                        style={{ width: 34, height: 22, padding: 0, border: "1px solid var(--l2)", background: "var(--card)" }}
-                      />
-                      <span style={{ color: "var(--ink2)" }}>{stitch.background}</span>
-                    </label>
-                  </div>
-                  <label
-                    className="row m"
-                    style={{ fontSize: 10.5, color: "var(--ink2)", gap: 6, marginTop: 8 }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={stitch.fullResolution === true}
-                      onChange={(event) => updateStitch({ fullResolution: event.target.checked })}
-                    />
-                    {t("workspace:stitch.fullResolution")}
-                  </label>
-                  <div className="m" style={{ fontSize: 9.5, color: "var(--ink3)", marginTop: 5, lineHeight: 1.6 }}>
-                    {t("workspace:stitch.limits", {
-                      feather: Math.min(stitch.featherPx, stitch.overlapPx ?? 0)
-                    })}
-                  </div>
-                </div>
-
-                {stitch.layout === "manual" && (
-                  <div style={{ marginBottom: 12 }}>
-                    <SectionTitle>{t("workspace:stitch.manualTitle")}</SectionTitle>
-                    {sources.length === 0 && (
-                      <div className="m" style={{ fontSize: 10, color: "var(--ink3)" }}>
-                        {t("workspace:stitch.manualEmpty")}
-                      </div>
-                    )}
-                    {sources.map((source) => {
-                      const itemTransform = manualStitchItemTransform(stitch.items, source.id);
-                      return (
-                        <div
-                          key={source.id}
-                          style={{
-                            border: "1px solid var(--l1)",
-                            borderRadius: 3,
-                            padding: 6,
-                            marginBottom: 6,
-                            background: "var(--card)"
-                          }}
-                        >
-                          <div
-                            title={source.name}
-                            style={{
-                              fontSize: 10.5,
-                              color: "var(--ink)",
-                              marginBottom: 4,
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap"
-                            }}
-                          >
-                            {source.name}
-                          </div>
-                          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>
-                            <NumberField
-                              stacked
-                              label={t("workspace:registration.dx")}
-                              value={displayNumber(itemTransform.dx)}
-                              onChange={(value) => updateManualItem(source.id, { dx: value })}
-                              width={112}
-                            />
-                            <NumberField
-                              stacked
-                              label={t("workspace:registration.dy")}
-                              value={displayNumber(itemTransform.dy)}
-                              onChange={(value) => updateManualItem(source.id, { dy: value })}
-                              width={112}
-                            />
-                            <NumberField
-                              stacked
-                              label={t("workspace:stitch.rotationDeg")}
-                              value={displayNumber(itemTransform.rotationDeg)}
-                              onChange={(value) => updateManualItem(source.id, { rotationDeg: value })}
-                              step={0.1}
-                              width={112}
-                            />
-                            <NumberField
-                              stacked
-                              label={t("workspace:registration.scale")}
-                              value={displayNumber(itemTransform.scale)}
-                              onChange={(value) => updateManualItem(source.id, { scale: value })}
-                              min={WORKSPACE_MIN_SCALE}
-                              max={WORKSPACE_MAX_SCALE}
-                              step={0.01}
-                              width={112}
-                            />
-                            <NumberField
-                              stacked
-                              label={t("workspace:registration.pivotX")}
-                              value={displayNumber(itemTransform.pivotX)}
-                              onChange={(value) => updateManualItem(source.id, { pivotX: value })}
-                              width={112}
-                            />
-                            <NumberField
-                              stacked
-                              label={t("workspace:registration.pivotY")}
-                              value={displayNumber(itemTransform.pivotY)}
-                              onChange={(value) => updateManualItem(source.id, { pivotY: value })}
-                              width={112}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                <div>
-                  <SectionTitle>{t("workspace:stitch.jobTitle")}</SectionTitle>
-                  <div className="m" style={{ fontSize: 10, color: "var(--ink2)", lineHeight: 1.65, marginBottom: 6 }}>
-                    {previewLayout.ok
-                      ? t("workspace:stitch.jobSummary", {
-                          width: previewLayout.width,
-                          height: previewLayout.height,
-                          count: previewLayout.placements.length
-                        })
-                      : t("workspace:stitch.jobRejected", { error: previewLayout.error })}
-                    <br />
-                    {t("workspace:stitch.jobNote")}
-                  </div>
-                  <div className="row" style={{ gap: 4 }}>
-                    <button
-                      className="btn accent"
-                      onClick={() => void runStitch()}
-                      disabled={
-                        stitchStarting ||
-                        stitchRunning ||
-                        sources.length === 0 ||
-                        !previewLayout.ok
-                      }
-                      style={{ flex: "1 1 auto", justifyContent: "center" }}
-                    >
-                      {Ic.play}{" "}
-                      {stitchStarting
-                        ? t("workspace:preview.starting")
-                        : stitchRunning
-                          ? t("workspace:preview.stitching")
-                          : t("workspace:preview.runStitch")}
-                    </button>
-                    {stitchRunning && (
-                      <button className="btn" onClick={() => void cancelStitch()}>
-                        {t("workspace:preview.cancel")}
-                      </button>
-                    )}
-                  </div>
-                  {stitchJob && (
-                    <div style={{ marginTop: 8 }}>
-                      <div className="row" style={{ justifyContent: "space-between", fontSize: 10.5 }}>
-                        <span className="m" style={{ color: "var(--ink2)" }}>
-                          {stitchJob.status} - {stitchJob.phase}
-                        </span>
-                        <span className="m" style={{ color: "var(--ink3)" }}>
-                          {Math.round(stitchJob.progress)}%
-                        </span>
-                      </div>
-                      <ProgressBar
-                        value={stitchJob.progress}
-                        tone={
-                          stitchJob.status === "error"
-                            ? "var(--err)"
-                            : stitchJob.status === "cancelled"
-                              ? "var(--warn)"
-                              : stitchJob.status === "done"
-                                ? "var(--ok)"
-                                : "var(--accent)"
-                        }
-                      />
-                      <div className="m" style={{ fontSize: 10, color: "var(--ink3)", marginTop: 4, lineHeight: 1.55 }}>
-                        {stitchJob.message}
-                        {stitchJob.error ? `: ${stitchJob.error}` : ""}
-                        {stitchJob.elapsedMs != null ? ` - ${stitchJob.elapsedMs} ms` : ""}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </>
+              <StitchPanel sources={sources} stitch={stitch} update={updateStitch} run={runStitch}
+                busy={busy} active={activeTile} edit={updateManualItem} output={output}
+                select={id => { selectTile(id); setShowLabels(true); }}
+                transform={previewLayout.ok ? previewLayout.placements.find(p => p.sourceId === activeTile?.id)?.transform : undefined}
+                opacity={tileOpacity} setOpacity={setTileOpacity} />
             )}
           </aside>
         </div>

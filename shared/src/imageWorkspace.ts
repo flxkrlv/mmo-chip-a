@@ -42,6 +42,7 @@ export interface WorkspaceSource {
   assetId: string;
   sha256: string;
   name: string;
+  originalFilename?: string;
   width?: number;
   height?: number;
   format?: string;
@@ -59,6 +60,10 @@ export interface WorkspaceStitchConfig {
   background: string;
   fullResolution?: boolean;
   overlapPx?: number;
+  pattern?: string;
+  columns?: number;
+  overlapX?: number;
+  overlapY?: number;
   items?: WorkspaceStitchItem[];
 }
 
@@ -100,6 +105,9 @@ export const WORKSPACE_MAX_SOURCES = 32;
 export const WORKSPACE_MAX_SOURCE_EDGE = 16384;
 export const WORKSPACE_MAX_OUTPUT_PIXELS = 64_000_000;
 export const WORKSPACE_MAX_OUTPUT_EDGE = 8192;
+// A stitch holds one output canvas and decodes each input in turn.
+export const STITCH_MAX_EDGE = 32768;
+export const STITCH_MAX_PIXELS = 160_000_000;
 export const WORKSPACE_DEFAULT_FEATHER_PX = 32;
 export const WORKSPACE_DEFAULT_OUTPUT_MAX_EDGE = 8192;
 export const WORKSPACE_DEFAULT_BACKGROUND = "#121214";
@@ -396,12 +404,16 @@ export function normalizeStitchConfig(input: Partial<WorkspaceStitchConfig> | nu
   return {
     layout: raw.layout === "col" || raw.layout === "row" || raw.layout === "manual" ? raw.layout : "row",
     featherPx: clampInt(raw.featherPx, WORKSPACE_DEFAULT_FEATHER_PX, 0, 1024),
-    outputMaxEdge: clampInt(raw.outputMaxEdge, WORKSPACE_DEFAULT_OUTPUT_MAX_EDGE, 64, WORKSPACE_MAX_OUTPUT_EDGE),
+    outputMaxEdge: clampInt(raw.outputMaxEdge, WORKSPACE_DEFAULT_OUTPUT_MAX_EDGE, 64, STITCH_MAX_EDGE),
     background: typeof raw.background === "string" && HEX_COLOR.test(raw.background)
       ? raw.background
       : WORKSPACE_DEFAULT_BACKGROUND,
     fullResolution: raw.fullResolution === true,
     overlapPx: clampInt(raw.overlapPx, 0, 0, WORKSPACE_MAX_SOURCE_EDGE),
+    pattern: typeof raw.pattern === "string" ? raw.pattern.slice(0, 200) : "{r}{c}",
+    columns: clampInt(raw.columns, 4, 1, WORKSPACE_MAX_SOURCES),
+    overlapX: clampInt(raw.overlapX, 15, 0, 95),
+    overlapY: clampInt(raw.overlapY, 15, 0, 95),
     items: Array.isArray(raw.items)
       ? raw.items
           .filter((item): item is WorkspaceStitchItem => Boolean(item) && typeof (item as WorkspaceStitchItem).sourceId === "string")
@@ -419,7 +431,8 @@ export function normalizeStitchConfig(input: Partial<WorkspaceStitchConfig> | nu
  */
 export function computeStitchLayout(
   sizes: StitchSourceSize[],
-  input: Partial<WorkspaceStitchConfig> | null | undefined
+  input: Partial<WorkspaceStitchConfig> | null | undefined,
+  previewOnly = false
 ): StitchLayoutResult {
   if (sizes.length === 0) return { ok: false, error: "no_sources" };
   if (sizes.length > WORKSPACE_MAX_SOURCES) return { ok: false, error: "too_many_sources" };
@@ -494,10 +507,30 @@ export function computeStitchLayout(
     }
   }
 
-  if (width < 1 || height < 1) return { ok: false, error: "empty_output" };
-  if (width > maxEdge || height > maxEdge) return { ok: false, error: "output_too_large" };
-  if (width * height > WORKSPACE_MAX_OUTPUT_PIXELS) return { ok: false, error: "output_too_large" };
+  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1) return { ok: false, error: "empty_output" };
+  if (!previewOnly && (width > maxEdge || height > maxEdge || width * height > STITCH_MAX_PIXELS)) {
+    return { ok: false, error: "output_too_large" };
+  }
   return { ok: true, width, height, placements, config };
+}
+
+/** Compute in native coordinates first. Apply one common reduction to the
+ * entire mosaic, including offsets, pivots, feathering and unequal inputs. */
+export function stitchOutput(sizes: StitchSourceSize[], config: WorkspaceStitchConfig) {
+  const native = computeStitchLayout(sizes, config, true);
+  if (!native.ok) return native;
+  const scale = config.fullResolution ? 1 : Math.min(1, 4096 / Math.max(native.width, native.height));
+  const width = Math.max(1, Math.round(native.width * scale));
+  const height = Math.max(1, Math.round(native.height * scale));
+  if (Math.max(width, height) > native.config.outputMaxEdge || width * height > STITCH_MAX_PIXELS) {
+    return { ok: false as const, error: "output_too_large" };
+  }
+  const placements = native.placements.map(({ transform: t, ...placement }) => ({
+    ...placement,
+    featherLength: placement.featherLength * scale,
+    transform: { ...t, dx: t.dx * scale, dy: t.dy * scale, pivotX: t.pivotX * scale, pivotY: t.pivotY * scale }
+  }));
+  return { ...native, placements, width, height, scale };
 }
 
 export function workspaceSessionsPath(projectDir: string, pathJoin: (a: string, b: string) => string): string {

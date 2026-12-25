@@ -59,7 +59,7 @@ describe("Gate 8 i18n runtime", () => {
     expect(translate("ru", "workspace:registration.formula")).toContain("T(p) = pivot + scale");
     expect(translate("ru", "settings:appearance.step")).toBe("шаг");
     expect(translate("en", "images:formats")).toContain("PNG");
-    expect(translate("ru", "workspace:stitch.fullResolution")).toContain("fullResolution");
+    expect(translate("ru", "workspace:stitch.fullResolution")).toBe("Исходное разрешение");
     expect(
       translate("ru", "settings:importExport.applied", { applied: 2, skipped: 1 })
     ).toBe("Применено настроек: 2, пропущено: 1.");
