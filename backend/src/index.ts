@@ -22,8 +22,22 @@ async function main() {
   const { ensureDataStore } = await import("./store.js");
   const { attachWebSocketBroadcaster } = await import("./ws.js");
   const { verifyToken, isAuthEnabled } = await import("./auth/middleware.js");
+  const { acquireDataRootLock } = await import("./instanceLock.js");
   const { createServer } = await import("node:http");
 
+  // Take the data-root lock before ensureDataStore writes anything. Lock
+  // module installs its own exit release; signals need an explicit release
+  // because their default disposition skips 'exit' listeners.
+  const dataRootLock = acquireDataRootLock(config.dataRoot);
+  const releaseLock = () => dataRootLock.release();
+  process.once("SIGINT", () => {
+    releaseLock();
+    process.exit(130);
+  });
+  process.once("SIGTERM", () => {
+    releaseLock();
+    process.exit(0);
+  });
   await ensureDataStore(config.dataRoot);
   const httpServer = createServer();
   httpServer.requestTimeout = 0;
@@ -35,8 +49,9 @@ async function main() {
   });
   const app = createApp({ ...config, broadcaster });
   httpServer.on("request", app);
-  httpServer.listen(config.port, () => {
-    console.log(`chiptool backend listening on http://localhost:${config.port}`);
+  httpServer.listen(config.port, config.host || undefined, () => {
+    const host = config.host || "localhost";
+    console.log(`chiptool backend listening on http://${host}:${config.port}`);
   });
 }
 

@@ -37,6 +37,8 @@ export const config: {
   /** Absolute path to the built frontend (`frontend/dist`) served by Express.
    *  Empty in dev (Vite dev server owns the UI); set by the desktop shell. */
   frontendDist: string;
+  /** Interface to bind HTTP to. Empty keeps Node's default (all interfaces). */
+  host: string;
 } = {
   port: Number(process.env.PORT ?? 3001),
   dataRoot: process.env.CHIPTOOL_DATA_ROOT ?? defaultDataRoot,
@@ -46,5 +48,6 @@ export const config: {
   tileConcurrency: Number(process.env.CHIPTOOL_TILE_CONCURRENCY ?? defaultTileConcurrency()),
   mlSidecarUrl: process.env.CHIPTOOL_ML_SIDECAR_URL ?? "http://127.0.0.1:8001",
   mlPredictPad: Number(process.env.CHIPTOOL_ML_PREDICT_PAD ?? 128),
-  frontendDist: process.env.CHIPTOOL_FRONTEND_DIST ?? ""
+  frontendDist: process.env.CHIPTOOL_FRONTEND_DIST ?? "",
+  host: process.env.CHIPTOOL_HOST ?? ""
 };
