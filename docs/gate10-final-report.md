@@ -38,10 +38,11 @@ launch modes, user data layout, and `window.chipDesktop` contract:
 | --- | --- | --- |
 | Backend safety | `a7dd1603e100f536d29b9d5c854f90538938943b` | `X-ChipTool-Instance` health header, `CHIPTOOL_HOST` binding, `<dataRoot>/.instance.lock` with stale-PID reclaim and shutdown release, tests. |
 | Tauri shell + tooling | `2dd1158690e4a61f7ef6229740a04cb349d1e38d` | `desktop-tauri/` shell, capabilities, bridge, staging support, pinned Node runtime fetch, Windows artifact packaging, version bump support. |
-| Docs, CI, benchmark | See `git log --oneline -3` on `integration/tauri-desktop`; the documentation commit adds this report and the follow-up records its hash. | Migration design, build guide, benchmark/final reports, README updates, CI workflow, desktop benchmark harness. |
+| Docs, CI, benchmark | `8d7d8bbaca6f6fcd0d6d330dbcd6600c655751eb` | Migration design, build guide, benchmark/final reports, README updates, CI workflow, desktop benchmark harness. |
 
-The documentation commit hash is recorded in the immediate follow-up commit
-and in the handoff message. No history was rewritten and nothing was pushed.
+The documentation commit hash was recorded in a small follow-up commit; its
+hash is given in the Gate 10 handoff message. No history was rewritten and
+nothing was pushed.
 
 ## 3. What changed
 
