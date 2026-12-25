@@ -42,13 +42,15 @@ import {
 import {
   type Point,
   type Rect,
+  applyOrientation,
   normalizeRect,
   pointInPolygon,
   pointInRect,
   polygonBounds,
   rectCorners,
   rectsIntersect,
-  segmentIntersectsRect
+  segmentIntersectsRect,
+  toCanonical
 } from "../../lib/geometry";
 import {
   LAYER_DRAW_ORDER,
@@ -83,7 +85,7 @@ import {
   WIRE_LAYER_COLOR
 } from "../../renderer/annotations/style";
 import { enterCellDieFrame } from "../../renderer/annotations/cellFrame";
-import { dieRegion } from "../../renderer/dieRegion";
+import { diePyramid, dieRegion, forgetRegionListener, imageRegion, overlayPyramid } from "../../renderer/dieRegion";
 import type { TileBounds } from "../../renderer/types";
 import { cellFootprint } from "../../lib/cellDetection";
 import {
@@ -107,11 +109,13 @@ import { createProgressiveImageCache } from "../../lib/progressiveImage";
 import { drawCellCrop } from "../../lib/cellCrop";
 import { clampLabelScale, labelPlate } from "../../lib/labelScale";
 import { getWorkspaceTheme, subscribeWorkspaceTheme } from "../../lib/workspaceTheme";
-import { cellCropUrl } from "../../lib/mergeCells";
+import type { LiveValue } from "../../lib/liveValue";
+import type { PreviewCamera } from "../preview/MultiLayerPreview";
 
 export interface CellRECanvasHandle {
   /** Re-fit the cell into the viewport. */
   fit: () => void;
+  fitDie: () => void;
   zoomBy: (factor: number) => void;
   /** Read the current cursor's world (cell-local) point — for the page's
    *  status bar readout. */
@@ -135,7 +139,11 @@ interface Props {
    *  it instead of the instance's pixels (the die overlay still follows
    *  `cell`). */
   imageCanonical?: boolean;
+  /** Position of a type's template on its source die when no instance exists. */
+  templateOrigin?: Pick<Cell, "x" | "y" | "rotation" | "flippedH" | "flippedV">;
   showEnvironment?: boolean;
+  environmentOverlayId?: string;
+  previewCamera?: LiveValue<PreviewCamera | null>;
   /** Full die annotations — used to draw the die-viewer overlay (wires +
    *  vias clipped to the cell's die rect). Absent ⇒ no overlay. */
   annotations?: DieAnnotations;
@@ -283,7 +291,10 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     cellScale = 1,
     imageUrl,
     imageCanonical = false,
+    templateOrigin,
     showEnvironment = false,
+    environmentOverlayId,
+    previewCamera,
     annotations,
     extraction,
     activeTool,
@@ -325,6 +336,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
   const viewRef = useRef<View>({ ox: 0, oy: 0, zoom: 1 });
   const sizeRef = useRef({ w: 1, h: 1 });
   const cursorRef = useRef<Point | null>(null);
+  const pointerScreenRef = useRef<Point | null>(null);
   const snappedCursorRef = useRef<Point | null>(null);
   /** Last value passed to `onCanvasHover`, encoded as a stable key — drives
    *  change-detection so we only fire the callback when the cursor crosses
@@ -520,19 +532,52 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
   // Preview first, full resolution once it arrives (see lib/progressiveImage).
   const getImage = useMemo(() => createProgressiveImageCache(redraw), [redraw]);
   const overlayLayers = useOverlayLayers((s) => s.layers);
+  const baseVisible = useOverlayLayers((s) => s.baseImageVisible);
+  const environmentScratch = useRef<HTMLCanvasElement | null>(null);
+  const redrawEnvironment = useCallback(() => redraw(), [redraw]);
+  const photoOrigin = cell ?? templateOrigin;
+  const environmentOn = !!(showEnvironment && die && photoOrigin);
+  useEffect(() => () => forgetRegionListener(redrawEnvironment), [environmentOn, redrawEnvironment]);
+  useLayoutEffect(() => () => previewCamera?.set(null), [previewCamera]);
 
   // ── Fit ────────────────────────────────────────────────────────────
-  const fit = useCallback(() => {
+  const fit = useCallback((frameScale = 1) => {
     const { w: cw, h: ch } = sizeRef.current;
-    const ct = propsRef.current.cellType;
-    viewRef.current = fitBox(ct.cropRect.width, ct.cropRect.height, cw, ch);
+    const { width, height } = propsRef.current.cellType.cropRect;
+    const view = fitBox(width * frameScale, height * frameScale, cw, ch);
+    viewRef.current = {
+      ...view,
+      ox: view.ox - width * (frameScale - 1) / 2,
+      oy: view.oy - height * (frameScale - 1) / 2
+    };
     redraw();
   }, [redraw]);
+  const initialFrameScale = environmentOn ? 3 : 1;
 
   useImperativeHandle(
     ref,
     () => ({
       fit,
+      fitDie: () => {
+        if (!die || !photoOrigin) return;
+        const w = cellType.cropRect.width / cellScale;
+        const h = cellType.cropRect.height / cellScale;
+        const center = toCanonical({
+          x: die.width / 2 - photoOrigin.x,
+          y: die.height / 2 - photoOrigin.y
+        }, photoOrigin, w, h);
+        const turned = cell?.rotation === 90 || cell?.rotation === 270;
+        const { w: cw, h: ch } = sizeRef.current;
+        const width = (turned ? die.height : die.width) * cellScale;
+        const height = (turned ? die.width : die.height) * cellScale;
+        const view = fitBox(width, height, cw, ch);
+        viewRef.current = {
+          ...view,
+          ox: view.ox + center.x * cellScale - width / 2,
+          oy: view.oy + center.y * cellScale - height / 2
+        };
+        redraw();
+      },
       zoomBy: (factor: number) => {
         const v = viewRef.current;
         const { w, h } = sizeRef.current;
@@ -544,20 +589,20 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
       },
       getCursor: () => cursorRef.current
     }),
-    [fit, redraw]
+    [fit, redraw, die, photoOrigin, cellType.cropRect, cellScale, cell?.rotation]
   );
 
   // Re-fit when the canonical box changes (a different cell type, or the
   // type turned a quarter turn). Don't re-fit on other same-type edits
   // (would yank zoom).
-  const fitKey = `${cellType.id}|${cellType.cropRect.width}x${cellType.cropRect.height}`;
+  const fitKey = `${cellType.id}|${cellType.cropRect.width}x${cellType.cropRect.height}|${environmentOn}`;
   const fitKeyRef = useRef("");
   useEffect(() => {
     if (fitKey !== fitKeyRef.current) {
       fitKeyRef.current = fitKey;
-      fit();
+      fit(initialFrameScale);
     }
-  }, [fitKey, fit]);
+  }, [fitKey, fit, initialFrameScale]);
 
   // ── Resize ─────────────────────────────────────────────────────────
   useLayoutEffect(() => {
@@ -566,15 +611,24 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     const ro = new ResizeObserver(() => {
       const r = host.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) {
-        const first = sizeRef.current.w === 1 && sizeRef.current.h === 1;
+        const previous = sizeRef.current;
+        const first = previous.w === 1 && previous.h === 1;
         sizeRef.current = { w: r.width, h: r.height };
-        if (first) fit();
-        else redraw();
+        if (first) fit(initialFrameScale);
+        else {
+          const v = viewRef.current;
+          viewRef.current = {
+            ...v,
+            ox: v.ox + (previous.w - r.width) / (2 * v.zoom),
+            oy: v.oy + (previous.h - r.height) / (2 * v.zoom)
+          };
+          redraw();
+        }
       }
     });
     ro.observe(host);
     return () => ro.disconnect();
-  }, [fit, redraw]);
+  }, [fit, initialFrameScale, redraw]);
 
   // ── Keyboard (space pan; Esc / Enter / Delete) ─────────────────────
   useEffect(() => {
@@ -1072,6 +1126,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     const cssX = e.clientX - rect.left;
     const cssY = e.clientY - rect.top;
     const rawWorld = toWorld(cssX, cssY);
+    pointerScreenRef.current = { x: cssX, y: cssY };
     cursorRef.current = rawWorld;
     snappedCursorRef.current = snapCellPoint(rawWorld, e.altKey);
 
@@ -1663,32 +1718,74 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     // template crop when there's no instance to orient through — and the
     // fork's oriented crop as the fallback. The base-image toggle (Space+B)
     // still hides it, leaving only the overlays below.
-    const img = getImage(imageUrl);
-    const baseVisible = useOverlayLayers.getState().baseImageVisible;
     // An instance on another die is read in that die's pixels (its box is
     // 1/cellScale of this one's) and drawn scaled up to this die's.
     const k = cellScale;
     const instanceBox = { cropRect: { x: 0, y: 0, width: box.w / k, height: box.h / k } };
-    if (showEnvironment && cell && die) {
-      const margin = Math.max(box.w, box.h) * 0.3;
-      const contextRegion = dieRegion(die, {
-        x: cell.x - margin, y: cell.y - margin,
-        width: box.w + margin * 2, height: box.h + margin * 2
-      }, v.zoom * dpr * k, redraw);
-      if (contextRegion) {
+    const environmentOverlay = environmentOn && environmentOverlayId
+      ? overlayLayers.find((entry) => entry.serverFilename === environmentOverlayId)
+      : undefined;
+    const alignedOverlay = !!(environmentOverlay?.source?.ready || environmentOverlay?.image);
+    if (die && photoOrigin && (previewCamera || environmentOn)) {
+      const photoPoint = (x: number, y: number) => {
+        const p = applyOrientation({ x: x / k, y: y / k }, photoOrigin, box.w / k, box.h / k);
+        return { x: p.x + photoOrigin.x, y: p.y + photoOrigin.y };
+      };
+      const right = v.ox + cw / v.zoom;
+      const bottom = v.oy + ch / v.zoom;
+      if (previewCamera) {
+        const pointer = pointerScreenRef.current;
+        previewCamera.set({
+          center: photoPoint((v.ox + right) / 2, (v.oy + bottom) / 2),
+          cursor: pointer ? photoPoint(v.ox + pointer.x / v.zoom, v.oy + pointer.y / v.zoom) : null,
+          zoom: v.zoom * k
+        });
+      }
+
+      if (environmentOn && (alignedOverlay || v.ox < 0 || v.oy < 0 || right > box.w || bottom > box.h)) {
+        const a = photoPoint(v.ox, v.oy);
+        const b = photoPoint(right, bottom);
+        const offsetX = environmentOverlay?.offsetX ?? 0;
+        const offsetY = environmentOverlay?.offsetY ?? 0;
+        const visible = normalizeRect({ x: a.x - offsetX, y: a.y - offsetY, width: b.x - a.x, height: b.y - a.y });
+        const source = environmentOverlay?.source?.ready
+          ? overlayPyramid(die.id, environmentOverlay.source)
+          : baseVisible && !alignedOverlay ? diePyramid(die) : null;
         ctx.save();
-        ctx.globalAlpha = 0.3;
+        // A selected overlay uses the same alignment on both sides of the
+        // boundary. For the base image leave the existing cell image intact.
+        if (!alignedOverlay) {
+          ctx.beginPath();
+          ctx.rect(v.ox, v.oy, cw / v.zoom, ch / v.zoom);
+          ctx.rect(0, 0, box.w, box.h);
+          ctx.clip("evenodd");
+        }
         if (k !== 1) ctx.scale(k, k);
-        enterCellDieFrame(ctx, cell, box.w / k, box.h / k);
-        const r = contextRegion.rect;
-        ctx.drawImage(contextRegion.canvas, r.x, r.y, r.width, r.height);
+        enterCellDieFrame(ctx, photoOrigin, box.w / k, box.h / k);
+        ctx.translate(offsetX, offsetY);
+        ctx.imageSmoothingEnabled = v.zoom * k < 3;
+        if (source) {
+          // Compose only what the viewport can display; panning never loads a
+          // full-resolution bitmap of the whole die.
+          forgetRegionListener(redrawEnvironment);
+          const scale = Math.min(v.zoom * dpr * k, 1024 / Math.max(visible.width, visible.height));
+          const context = imageRegion(source, visible, scale, redrawEnvironment,
+            (environmentScratch.current ??= document.createElement("canvas")));
+          if (context) {
+            const r = context.rect;
+            ctx.drawImage(context.canvas, r.x, r.y, r.width, r.height);
+          }
+        } else if (environmentOverlay?.image) {
+          ctx.drawImage(environmentOverlay.image, 0, 0);
+        }
         ctx.restore();
       }
     }
     const region =
-      baseVisible && cell && die && !imageCanonical
+      baseVisible && cell && die && !imageCanonical && !alignedOverlay
         ? dieRegion(die, cellFootprint(cell, instanceBox), v.zoom * dpr * k, redraw)
         : null;
+    const img = alignedOverlay ? null : getImage(imageUrl);
     ctx.save();
     if (hovering) ctx.globalAlpha = DIM_ALPHA;
     ctx.imageSmoothingEnabled = v.zoom < 3;
@@ -1710,7 +1807,7 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
         else ctx.drawImage(img, 0, 0, box.w, box.h);
       }
       // else: base image hidden via Space+B — show only overlays below.
-    } else {
+    } else if (!alignedOverlay) {
       ctx.fillStyle = theme.gridMinor;
       ctx.fillRect(0, 0, box.w, box.h);
     }
@@ -1730,14 +1827,17 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
     // ── Overlay images (clipped to cell area) ────────────────────────
     // Draw each non-hidden overlay composited at its world offset,
     // clipped to the cell's die rect so it aligns with the crop image.
-    if (cell && !imageCanonical && die) {
+    if (cell && !imageCanonical) {
       for (const entry of overlayLayers) {
-        if (entry.hidden || entry.opacity <= 0 || !entry.serverFilename) continue;
-        const overlayImage = getImage(cellCropUrl(die.id, cell, entry.serverFilename));
-        if (!overlayImage) continue;
+        if (!entry.image || entry.hidden || entry.opacity <= 0) continue;
         ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, box.w, box.h);
+        ctx.clip();
         ctx.globalAlpha = entry.opacity;
-        drawCellCrop(ctx, overlayImage, cell, box);
+        if (k !== 1) ctx.scale(k, k);
+        enterCellDieFrame(ctx, cell, box.w / k, box.h / k);
+        ctx.drawImage(entry.image, entry.offsetX, entry.offsetY);
         ctx.restore();
       }
     }
@@ -2481,6 +2581,8 @@ export const CellRECanvas = forwardRef<CellRECanvasHandle, Props>(function CellR
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
         onPointerLeave={() => {
+          pointerScreenRef.current = null;
+          if (previewCamera) redraw();
           if (!dragRef.current) hoverCornerRef.current = null;
           // Cursor left the canvas — clear status/highlight. Only fire if we
           // had a hover (avoids redundant null callbacks while dragging in

@@ -18,6 +18,10 @@
     "keyboardShortcuts": "Горячие клавиши (Ctrl+/)",
     "signedInAs": "Вы вошли как {{username}}"
   },
+  "reCell": {
+    "showEnvironment": "Показать окружение",
+    "fitDie": "Весь кристалл"
+  },
   "signOut": "Выйти",
   "panel": {
     "showLeft": "Показать левую панель",

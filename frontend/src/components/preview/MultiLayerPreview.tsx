@@ -4,7 +4,7 @@ import type { DieMetadata } from "shared";
 import { fetchOverlayImageList } from "../../api/overlayImages";
 import { useOverlayLayers } from "../../state/overlayLayers";
 import { usePreferences, type OverlayLayerPersistedSettings } from "../../state/preferences";
-import { diePyramid, forgetRegionListener, imageRegion, type RegionPyramid } from "../../renderer/dieRegion";
+import { diePyramid, forgetRegionListener, imageRegion, overlayPyramid, type RegionPyramid } from "../../renderer/dieRegion";
 import type { Point } from "../../lib/geometry";
 
 export interface PreviewCamera {
@@ -60,10 +60,9 @@ function usePhotos(die: DieMetadata | null, currentDieId: string): Photo[] {
         const offset = { x: entry.offsetX, y: entry.offsetY };
         const source = entry.source;
         if (source?.ready && source.levels.length) {
-          const url = `${folder}/${encodeURIComponent(source.id)}/tiles`;
           photos.push({
             id: `overlay:${source.id}`, name: entry.name, offset,
-            pyramid: { ...source, key: url, tileUrl: (z, x, y) => `${url}/${z}/${x}/${y}` }
+            pyramid: overlayPyramid(die.id, source)
           });
         } else if (entry.image) {
           photos.push({
@@ -80,7 +79,7 @@ function usePhotos(die: DieMetadata | null, currentDieId: string): Photo[] {
         const url = `${folder}/${encodeURIComponent(source.id)}`;
         if (source.ready && source.levels.length) {
           photos.push({
-            ...photo, pyramid: { ...source, key: url, tileUrl: (z, x, y) => `${url}/tiles/${z}/${x}/${y}` }
+            ...photo, pyramid: overlayPyramid(die.id, source)
           });
         } else if (source.legacy && source.width > 0 && source.height > 0) {
           photos.push({ ...photo, legacy: { url: `${url}/original`, width: source.width, height: source.height } });

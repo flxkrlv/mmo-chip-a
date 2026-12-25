@@ -42,8 +42,11 @@ import { shouldIgnoreShortcut } from "../lib/keyboard";
 import { CELL_RE_HOTKEYS, eventKey, isHelpShortcut } from "../lib/hotkeys";
 import { ShortcutsPanel } from "../components/dieViewer/ShortcutsPanel";
 import { useOverlayHotkeys } from "../lib/useOverlayHotkeys";
-import { useOverlayLayers, saveOverlaySettingsToPrefs } from "../state/overlayLayers";
-import { MultiOverlayLayerSelector } from "../components/OverlayLayerSelector";
+import { topVisibleOverlaySourceId, useOverlayLayers } from "../state/overlayLayers";
+import { OverlayLayerSelector } from "../components/OverlayLayerSelector";
+import { MultiLayerPreview, PreviewToggle, type PreviewCamera, type PreviewContext } from "../components/preview/MultiLayerPreview";
+import { createLiveValue } from "../lib/liveValue";
+import { useI18n } from "../i18n/useI18n";
 import { useAutoLoadOverlayLayers } from "../lib/useAutoLoadOverlayLayers";
 import {
   PASTE_OFFSET,
@@ -84,6 +87,7 @@ import {
   buildUnmatchAction,
   cellTypeById,
   cellTypeCropUrl,
+  cellCropUrl,
   membersOf,
   orientOf,
   rotateView
@@ -152,6 +156,7 @@ export function RECellPage() {
 }
 
 function RE({ dieId }: { dieId: string }) {
+  const { t } = useI18n();
   const navigate = useNavigate();
   const [params, setSearchParams] = useSearchParams();
   const die = useDie(dieId).data;
@@ -160,6 +165,9 @@ function RE({ dieId }: { dieId: string }) {
   useOverlayHotkeys();
   useAutoLoadOverlayLayers(dieId);
   const overlayLayers = useOverlayLayers((s) => s.layers);
+  const previewOverlaySourceId = useMemo(() => topVisibleOverlaySourceId(), [overlayLayers]);
+  const [multiLayerOpen, setMultiLayerOpen] = useState(false);
+  const photoCamera = useMemo(() => createLiveValue<PreviewCamera | null>(null), []);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [leftCollapsed, toggleLeft] = usePanelCollapsed("re.left");
   const [rightCollapsed, toggleRight] = usePanelCollapsed("re.right");
@@ -171,14 +179,6 @@ function RE({ dieId }: { dieId: string }) {
     try { localStorage.setItem(`re-cell-environment:${dieId}`, String(showCellEnvironment)); }
     catch { /* local preferences may be unavailable */ }
   }, [dieId, showCellEnvironment]);
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const unsubscribe = useOverlayLayers.subscribe(() => {
-      if (timer !== null) clearTimeout(timer);
-      timer = setTimeout(() => saveOverlaySettingsToPrefs(dieId), 500);
-    });
-    return () => { unsubscribe(); if (timer !== null) clearTimeout(timer); };
-  }, [dieId]);
   useEffect(() => {
     const handler = () => setShortcutsOpen((v) => !v);
     window.addEventListener("toggle-shortcuts", handler);
@@ -364,7 +364,19 @@ function RE({ dieId }: { dieId: string }) {
     [cellType, activeCellId, remoteMembersOf]
   );
   const cell = remoteCell ? remoteCell.cell : localCell;
-  const remoteDie = useDie(remoteCell?.dieId).data;
+  const foreignPhotoType = !cell && cellType ? library.foreign.get(cellType.id) : undefined;
+  const remotePhotoId = remoteCell?.dieId ?? foreignPhotoType?.ownerDieId;
+  const remoteDie = useDie(remotePhotoId).data;
+  const photoDie = (remotePhotoId ? remoteDie : die) ?? null;
+  const photoScale = remoteCell?.ratio ?? foreignPhotoType?.ratio ?? 1;
+  const templateOrigin = foreignPhotoType?.type.cropRect ?? cellType?.cropRect;
+  const photoContexts = useMemo<PreviewContext[]>(() => [{
+    id: "cell",
+    label: t("shell:tabs.reCell"),
+    die: photoDie,
+    getCamera: photoCamera.get,
+    subscribe: photoCamera.subscribe
+  }], [photoDie, photoCamera, t]);
 
   // ── Cell extraction (shared between canvas + right panel) ────────
   // Single-source the hook here so the canvas's diffusion-type overlay and
@@ -877,9 +889,19 @@ function RE({ dieId }: { dieId: string }) {
   //   ⌘C / ⌘V — copy / paste selected shapes (cross-cell-type supported)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (shouldIgnoreShortcut(e)) return;
       const key = eventKey(e);
       const meta = e.metaKey || e.ctrlKey;
+      if (key === "f" && !meta && !e.altKey && !e.shiftKey && canvasRef.current) {
+        // The surroundings checkbox can retain focus after being toggled.
+        const fromCheckbox = e.target instanceof HTMLInputElement && e.target.type === "checkbox";
+        const shortcut = fromCheckbox ? { key: e.key, keyCode: e.keyCode, isComposing: e.isComposing } : e;
+        if (!shouldIgnoreShortcut(shortcut)) {
+          e.preventDefault();
+          canvasRef.current.fit();
+        }
+        return;
+      }
+      if (shouldIgnoreShortcut(e)) return;
       if (meta && !e.altKey && key === "z") {
         e.preventDefault();
         if (e.shiftKey) void dispatcher.redo();
@@ -961,7 +983,14 @@ function RE({ dieId }: { dieId: string }) {
     : !cell && cellType
       ? (foreignImageUrl ?? cellTypeCropUrl(dieId, cellType))
       : null;
-  const selectedOverlayImageUrl = imageUrl;
+  // Use the existing single-layer crop for the main canvas. Preview panes
+  // select photos independently of this selector.
+  const selectedOverlayImageUrl = previewOverlaySourceId && !remotePhotoId && cellType
+    ? cell
+      ? cellCropUrl(dieId, cell, previewOverlaySourceId)
+      : cellTypeCropUrl(dieId, cellType, previewOverlaySourceId)
+    : imageUrl;
+  const showImageControls = canvasTab === "image" && !!cellType && !!photoDie;
   const cellInstanceCount = cellType
     ? membersOf(annotations!, cellType.id).length
     : 0;
@@ -988,11 +1017,22 @@ function RE({ dieId }: { dieId: string }) {
       <SubBar
         right={
           <>
-            <MultiOverlayLayerSelector baseName={baseImageName} />
-            <label className="check" title="Show the die area around the cell">
-              <input type="checkbox" checked={showCellEnvironment} onChange={(event) => setShowCellEnvironment(event.target.checked)} />
-              окружение
-            </label>
+            <OverlayLayerSelector baseName={baseImageName} />
+            {showImageControls && (
+              <>
+                <ToolDivider />
+                <PreviewToggle open={multiLayerOpen} onClick={() => setMultiLayerOpen((open) => !open)} />
+                <label className="check" style={{ marginInline: 6 }}>
+                  <input type="checkbox" checked={showCellEnvironment} onChange={(event) => setShowCellEnvironment(event.target.checked)} />
+                  {t("shell:reCell.showEnvironment")}
+                </label>
+                {showCellEnvironment && (
+                  <button type="button" className="btn sm" onClick={() => canvasRef.current?.fitDie()}>
+                    {t("shell:reCell.fitDie")}
+                  </button>
+                )}
+              </>
+            )}
             <ToolDivider />
             <PanelToggle side="right" collapsed={rightCollapsed} onClick={toggleRight} />
           </>
@@ -1163,12 +1203,14 @@ function RE({ dieId }: { dieId: string }) {
                 ref={canvasRef}
                 cellType={cellType}
                 cell={cell}
-                // An instance on another die: its die's tiles, at the ratio.
-                die={(remoteCell ? remoteDie : die) ?? null}
-                cellScale={remoteCell?.ratio ?? 1}
-                 imageUrl={selectedOverlayImageUrl}
-                 imageCanonical={cleanSpecimen !== null || !cell}
-                 showEnvironment={showCellEnvironment}
+                die={photoDie}
+                cellScale={photoScale}
+                templateOrigin={templateOrigin}
+                imageUrl={selectedOverlayImageUrl}
+                imageCanonical={cleanSpecimen !== null || selectedOverlayImageUrl !== imageUrl}
+                showEnvironment={showCellEnvironment}
+                environmentOverlayId={remotePhotoId ? undefined : previewOverlaySourceId}
+                previewCamera={multiLayerOpen ? photoCamera : undefined}
                 // The die overlay (wires / vias drawn on the die) belongs to
                 // one physical instance; over the type's median image it
                 // would point at pixels that aren't there.
@@ -1250,6 +1292,9 @@ function RE({ dieId }: { dieId: string }) {
                 ? "select a cell type on the left to begin"
                 : "loading annotations…"}
             </div>
+          )}
+          {showImageControls && multiLayerOpen && (
+            <MultiLayerPreview contexts={photoContexts} currentDieId={dieId} onClose={() => setMultiLayerOpen(false)} />
           )}
         </div>
 

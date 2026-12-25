@@ -18,6 +18,10 @@
     "keyboardShortcuts": "Keyboard shortcuts (Ctrl+/)",
     "signedInAs": "Signed in as {{username}}"
   },
+  "reCell": {
+    "showEnvironment": "Show surroundings",
+    "fitDie": "Fit whole die"
+  },
   "signOut": "Sign out",
   "panel": {
     "showLeft": "Show left panel",

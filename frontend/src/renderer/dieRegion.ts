@@ -54,6 +54,11 @@ export function diePyramid(die: DieMetadata): RegionPyramid {
   };
 }
 
+export function overlayPyramid(dieId: string, source: Pick<DieMetadata, "levels" | "tileSize" | "tileFormat"> & { id: string }): RegionPyramid {
+  const url = `/api/dies/${encodeURIComponent(dieId)}/overlay-images/${encodeURIComponent(source.id)}/tiles`;
+  return { ...source, key: url, tileUrl: (z, x, y) => `${url}/${z}/${x}/${y}` };
+}
+
 interface TileEntry {
   /** HTMLImageElement (jpg/png tiles) or ImageBitmap/canvas (qoi tiles). */
   image: CanvasImageSource | null;

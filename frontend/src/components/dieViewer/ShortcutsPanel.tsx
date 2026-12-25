@@ -93,6 +93,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   {
     title: "RE Cell",
     items: [
+      { key: "F", label: "Fit selected cell" },
       { key: "R", label: "Rect tool" },
       { key: "P", label: "Polygon tool" },
       { key: "O", label: "Point / via tool" },
