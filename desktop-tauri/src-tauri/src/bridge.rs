@@ -1,14 +1,16 @@
-//! `window.chipDesktop` bridge: init script plus the three Rust commands it
+//! `window.chipDesktop` bridge: init script plus the native Rust commands it
 //! calls. Every command fails closed unless the bridge is enabled for this
 //! launch (never in `--connect`), the caller is the main window, and the
 //! caller's URL is still on the allowed origin. The runtime capability grants
-//! `allow-desktop-info` / `allow-desktop-window` / `allow-desktop-drag` only
-//! to that origin, so the check is belt and braces, not the only guard.
+//! the desktop command permissions only to that origin, so the check is belt
+//! and braces, not the only guard.
 
 use serde::Serialize;
 use tauri::{State, WebviewWindow};
 
 use crate::security::{is_http, origin_matches};
+use crate::sidecar;
+use crate::sidecar_install::{self, SidecarStatus};
 use crate::state::AppState;
 
 const INIT_TEMPLATE: &str = include_str!("bridge.js");
@@ -54,8 +56,38 @@ pub fn desktop_info(window: WebviewWindow, state: State<'_, AppState>) -> Result
     version: AppState::app_version().to_string(),
     backend_url: state.target_url.clone(),
     frameless: true,
-    ml_sidecar: state.sidecar_installed,
+    ml_sidecar: sidecar::find_plugin(&state.resources).is_some(),
   })
+}
+
+fn sidecar_running(state: &AppState) -> bool {
+  match state.sidecar.lock() {
+    Ok(guard) => guard.as_ref().map(|child| !child.has_exited()).unwrap_or(false),
+    Err(_) => false,
+  }
+}
+
+fn sidecar_status(state: &AppState) -> SidecarStatus {
+  sidecar_install::status(&state.resources, &state.sidecar_install, sidecar_running(state))
+}
+
+#[tauri::command]
+pub fn desktop_sidecar_status(
+  window: WebviewWindow,
+  state: State<'_, AppState>,
+) -> Result<SidecarStatus, String> {
+  verify_caller(&window, &state)?;
+  Ok(sidecar_status(&state))
+}
+
+#[tauri::command]
+pub fn desktop_sidecar_install(
+  window: WebviewWindow,
+  state: State<'_, AppState>,
+) -> Result<SidecarStatus, String> {
+  verify_caller(&window, &state)?;
+  sidecar_install::start_install(&state.resources, &state.sidecar_install)?;
+  Ok(sidecar_status(&state))
 }
 
 #[tauri::command]

@@ -1,6 +1,6 @@
 [package]
 name = "mmo-chip-desktop"
-version = "2.1.0"
+version = "2.2.0"
 description = "mmo-chip desktop shell (Tauri 2)"
 authors = ["flxkrlv"]
 license = "BSD-3-Clause"

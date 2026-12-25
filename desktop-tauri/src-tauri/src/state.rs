@@ -17,7 +17,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::cli::{normalize_server_url, Args, DEFAULT_SERVER_PORT};
 use crate::logging::log;
+use crate::paths::Resources;
 use crate::process::ManagedChild;
+use crate::sidecar_install::SidecarInstall;
 
 pub const WINDOW_FILE: &str = "window.json";
 pub const CONNECTION_FILE: &str = "connection.json";
@@ -209,11 +211,12 @@ pub struct AppState {
   pub bridge_enabled: bool,
   pub user_data: PathBuf,
   pub log_file: Option<PathBuf>,
+  pub resources: Resources,
   pub backend_port: u16,
   pub backend: Mutex<Option<ManagedChild>>,
   pub sidecar: Mutex<Option<ManagedChild>>,
-  pub sidecar_installed: bool,
   pub sidecar_probe_stop: Arc<AtomicBool>,
+  pub sidecar_install: Arc<Mutex<SidecarInstall>>,
   pub lan_urls: Vec<String>,
   /// Debounced window.json writer job queue (see `window::spawn_bounds_writer`).
   pub bounds_tx: Mutex<Option<Sender<crate::window::BoundsJob>>>,
@@ -246,6 +249,7 @@ impl AppState {
   /// (backend first, then sidecar). Idempotent: a second call finds `None`.
   pub fn stop_children(&self) {
     self.sidecar_probe_stop.store(true, Ordering::SeqCst);
+    crate::sidecar_install::stop(&self.sidecar_install);
     let backend = self
       .backend
       .lock()

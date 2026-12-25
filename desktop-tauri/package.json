@@ -1,7 +1,7 @@
 {
   "name": "mmo-chip-tauri-desktop",
   "private": true,
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "mmo-chip desktop shell (Tauri 2)",
   "author": "flxkrlv <flxkrlv@users.noreply.github.com>",
   "license": "BSD-3-Clause",

@@ -1,11 +1,12 @@
-# Tauri 2 Desktop Build
+# Tauri 2 Desktop Build (main desktop version)
 
-The Tauri shell lives in `desktop-tauri/` and replaces Electron's role as the
-desktop window wrapper. The frontend and Node backend are the same sources used
-by the web app and the Electron shell; `scripts/stage-desktop.mjs --target tauri`
-assembles the payload, and the shell bundles a pinned official Node.js runtime
-to run the backend. See [TAURI_MIGRATION_DESIGN.md](TAURI_MIGRATION_DESIGN.md)
-for the architecture and security model.
+The Tauri shell lives in `desktop-tauri/` and is the main desktop version.
+Electron (`desktop/`) is retained as legacy. The frontend and Node backend are
+the same sources used by the web app and the legacy Electron shell;
+`scripts/stage-desktop.mjs --target tauri` assembles the payload, and the shell
+bundles a pinned official Node.js runtime to run the backend. See
+[TAURI_MIGRATION_DESIGN.md](TAURI_MIGRATION_DESIGN.md) for the architecture and
+security model.
 
 Status: Windows x64 build, installers, portable ZIP and smoke tests verified
 locally. Linux packaging commands and CI job are provided but have not been run
@@ -129,15 +130,37 @@ clients.
 **ML sidecar is an optional plugin, not bundled ready-to-run.** Staging copies
 `ml/sidecar.py` sources and `installers/setup_ml.{bat,ps1,sh}` but no Python
 venv, so a fresh install has `mlSidecar: false` and ML features answer
-"sidecar unreachable". To install it, run `setup_ml.bat` (or
-`setup_ml.ps1`/`setup_ml.sh`) from next to `mmo-chip.exe`; it creates
-`resources/app/ml/.venv` with Python and torch. On the next launch in local or
-`--serve` mode the shell starts the sidecar and probes `/health` in the
-background (up to 10 minutes for the first torch import). `--connect` and
-`--dev-vite` never start it. Without the plugin the shell still probes an
-already-running sidecar on `127.0.0.1:8001` (or the port in
-`CHIPTOOL_ML_SIDECAR_URL`), so an external install can answer. Reinstalling or
-replacing the app folder wipes `.venv`; re-run the installer afterwards.
+"sidecar unreachable".
+
+Install it from the GUI: open **Settings → ML Sidecar**. The panel shows live
+Sidecar Status (platform, plugin installed, sidecar running, system Python
+3.10+ availability, installer script path, install state and a bounded log).
+Press **Run Install script** and the Tauri shell picks the platform script
+automatically - `installers/setup_ml.ps1` through PowerShell on Windows,
+`installers/setup_ml.sh` through bash on Linux/macOS - and passes the explicit
+app directory. It runs in the background, streams stdout/stderr into
+`logs/mmo-chip.log` and the panel log, and blocks duplicate installs while one
+is running. Closing the app cancels an in-flight installer. After it succeeds,
+restart `mmo-chip.exe` so the shell starts the sidecar. The native commands are
+`desktop_sidecar_status` and `desktop_sidecar_install`, exposed through
+`window.chipDesktop.sidecarStatus()` / `sidecarInstall()`; like the other
+desktop commands they fail closed in `--connect` mode and for non-main-window
+callers.
+
+The installer creates `resources/app/ml/.venv` with Python, PyTorch and the ML
+dependencies (system Python 3.10+ on PATH and network access are required; the
+download can be several GB). The manual scripts remain available as a fallback:
+run `installers/setup_ml.bat` (double-click) or `installers/setup_ml.ps1` on
+Windows and `installers/setup_ml.sh` on Linux/macOS from the app folder; the
+scripts also detect the Tauri `installers/` layout when launched without an
+explicit app directory.
+
+On the next launch in local or `--serve` mode the shell starts the sidecar and
+probes `/health` in the background (up to 10 minutes for the first torch
+import). `--connect` and `--dev-vite` never start it. Without the plugin the
+shell still probes an already-running sidecar on `127.0.0.1:8001` (or the port
+in `CHIPTOOL_ML_SIDECAR_URL`), so an external install can answer. Reinstalling
+or replacing the app folder wipes `.venv`; re-run the installer afterwards.
 
 **MCP is the same backend endpoint, not a separate Electron feature.** The
 backend serves `POST /mcp` and `/api/mcp/*` in every mode. In Tauri local mode

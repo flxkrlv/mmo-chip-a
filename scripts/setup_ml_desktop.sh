@@ -19,6 +19,11 @@ set -e
 # ── locate the app dir ─────────────────────────────────────────────
 APP_DIR="${1:-$(cd "$(dirname "$0")" && pwd)}"
 ML_DIR="$APP_DIR/resources/app/ml"
+if [ ! -f "$ML_DIR/sidecar.py" ] && [ -f "$APP_DIR/../resources/app/ml/sidecar.py" ]; then
+    # Tauri layout: installers/setup_ml.sh next to resources/.
+    APP_DIR="$(cd "$APP_DIR/.." && pwd)"
+    ML_DIR="$APP_DIR/resources/app/ml"
+fi
 
 if [ ! -f "$ML_DIR/sidecar.py" ]; then
     echo "ERROR: ML sources not found at $ML_DIR" >&2

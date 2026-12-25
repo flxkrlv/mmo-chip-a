@@ -1,12 +1,13 @@
-# Desktop build (Electron)
+# Desktop build (Electron, legacy)
 
-> Gate 10 adds a Tauri 2 shell in `desktop-tauri/`. See the
+> **Legacy.** The main desktop version is Tauri 2 in `desktop-tauri/`; see the
 > [Tauri build guide](TAURI_BUILD.md), [migration design](TAURI_MIGRATION_DESIGN.md),
 > [benchmark report](gate10-benchmark-report.md) and [final report](gate10-final-report.md).
-> Electron remains in `desktop/` and this document still describes it. Both
-> shells share the backend's `<dataRoot>/.instance.lock`, so two backends cannot
-> write the same data directory at once. Tauri local mode is loopback-only;
-> the Electron local mode described below retains its existing port exposure.
+> Electron remains in `desktop/` as legacy and this document still describes it.
+> Both shells share the backend's `<dataRoot>/.instance.lock`, so two backends
+> cannot write the same data directory at once. Tauri local mode is
+> loopback-only; the Electron local mode described below retains its existing
+> port exposure.
 
 The desktop app is the same repo, packaged: an Electron window around the Node
 backend, with the simulators bundled. One command rebuilds everything after a
@@ -165,9 +166,10 @@ the Intel route needs no IPEX. If even uv stalls, `PIP_INDEX_URL` (mirror) or
   hits 100 MB+ payloads on some hosts: `npx electron-builder --win nsis`).
 - No code signing / notarization yet.
 - ML sidecar is not bundled (torch is huge): it installs as an optional
-  plugin via `setup_ml.ps1` / `setup_ml.sh` at the app root — see
+  plugin via `setup_ml.ps1` / `setup_ml.sh` at the app root - see
   "ML sidecar as an optional plugin" above. ngspice/vyges/MCP all work out
-  of the box. (A UI "download ML pack" button remains a follow-up.)
+  of the box. GUI-driven installation lives in the main Tauri shell
+  (**Settings → ML Sidecar**).
 - No auto-update plumbing yet (electron-updater wants signed builds first).
 - Chromium sandbox is disabled for the packaged app (launcher env) because of
   the machine-specific early-init crash; revisit when the root cause is known

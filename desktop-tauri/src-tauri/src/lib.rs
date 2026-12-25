@@ -26,6 +26,7 @@ mod paths;
 mod process;
 mod security;
 mod sidecar;
+mod sidecar_install;
 mod state;
 mod tray;
 mod window;
@@ -147,11 +148,9 @@ fn setup(app: &AppHandle) -> Result<(), LaunchFailure> {
   // â”€â”€ optional ML sidecar (local/serve only, never --connect/dev) â”€â”€â”€â”€â”€â”€â”€â”€â”€
   let probe_stop = Arc::new(AtomicBool::new(false));
   let mut sidecar_child = None;
-  let mut sidecar_installed = false;
   if matches!(mode, LaunchMode::Local | LaunchMode::Serve) {
-    let (child, installed) = sidecar::start_sidecar(&resources, &user_data, probe_stop.clone());
+    let (child, _installed) = sidecar::start_sidecar(&resources, &user_data, probe_stop.clone());
     sidecar_child = child;
-    sidecar_installed = installed;
   }
 
   // â”€â”€ target URL + connect preflight/retry â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -198,11 +197,12 @@ fn setup(app: &AppHandle) -> Result<(), LaunchFailure> {
     bridge_enabled,
     user_data,
     log_file: log_file.clone(),
+    resources: resources.clone(),
     backend_port,
     backend: Mutex::new(backend_child),
     sidecar: Mutex::new(sidecar_child),
-    sidecar_installed,
     sidecar_probe_stop: probe_stop,
+    sidecar_install: Arc::new(Mutex::new(sidecar_install::SidecarInstall::new())),
     lan_urls,
     bounds_tx: Mutex::new(Some(window::spawn_bounds_writer())),
     last_maximized: AtomicBool::new(false),
@@ -219,7 +219,9 @@ fn setup(app: &AppHandle) -> Result<(), LaunchFailure> {
       .window(window::MAIN_WINDOW_LABEL)
       .permission("allow-desktop-info")
       .permission("allow-desktop-window")
-      .permission("allow-desktop-drag");
+      .permission("allow-desktop-drag")
+      .permission("allow-desktop-sidecar-status")
+      .permission("allow-desktop-sidecar-install");
     if let Err(error) = app.add_capability(capability) {
       log(&format!("ERROR: capability registration failed: {error}"));
       if let Some(state) = app.try_state::<AppState>() {
@@ -285,7 +287,9 @@ pub fn run() {
     .invoke_handler(tauri::generate_handler![
       bridge::desktop_info,
       bridge::desktop_window,
-      bridge::desktop_drag
+      bridge::desktop_drag,
+      bridge::desktop_sidecar_status,
+      bridge::desktop_sidecar_install
     ])
     .setup(|app| {
       let handle = app.handle().clone();

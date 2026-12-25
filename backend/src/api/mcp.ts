@@ -62,7 +62,7 @@ import {
  */
 
 const SERVER_NAME = "mmo-chip";
-const SERVER_VERSION = "2.1.0";
+const SERVER_VERSION = "2.2.0";
 const PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const MCP_MODES: McpWriteMode[] = ["off", "create", "edit"];
 

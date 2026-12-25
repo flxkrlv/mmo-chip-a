@@ -376,7 +376,7 @@ The **Pin planner** tab maps die I/O pins to package pins using a footprint from
 
 ## CV cell detection and vectorization
 
-Both features live in the right panel of the Die Viewer and depend on the optional Python ML sidecar. Without it they are unavailable; the rest of the application works.
+Both features live in the right panel of the Die Viewer and depend on the optional Python ML sidecar. In the Tauri desktop app, open **Settings → ML Sidecar** to see Sidecar Status and press **Run Install script** to install it for the current platform; the rest of the application works without it.
 
 ### CV tab
 
@@ -421,12 +421,12 @@ Data leaving the machine: the configured provider receives the prompt payload. *
 ## Diagnostics and common issues
 
 - **Node version.** Use Node.js 20.18+ (20.x), 22.x or 24.16+. Older Node 20.x fails on the lockfile requirement (20.18.1); Windows Node 24.0–24.15 crashes in the Vite proxy (libuv), fixed in 24.16.
-- **`npm run dev` shows an ML sidecar error (`ENOENT`).** Python or the ML environment is missing. The backend and frontend keep running; cell detection and vectorization stay unavailable. Run the two-terminal setup (`npm run dev -w backend`, `npm run dev -w frontend`) to skip the sidecar launcher, or install the ML dependencies.
+- **`npm run dev` shows an ML sidecar error (`ENOENT`).** Python or the ML environment is missing. The backend and frontend keep running; cell detection and vectorization stay unavailable. Run the two-terminal setup (`npm run dev -w backend`, `npm run dev -w frontend`) to skip the sidecar launcher, or install the ML dependencies. In the Tauri desktop app install them from **Settings → ML Sidecar → Run Install script**.
 - **Port already in use.** The backend uses port 3001; if it is occupied the backend fails with `EADDRINUSE`. Vite normally uses 5173 and moves to the next free port (for example 5174) when 5173 is busy — open the URL printed by Vite.
 - **401 responses from `/api/...`.** `JWT_SECRET` is set on the server, so log in. Without `JWT_SECRET` authentication is disabled for everyone who can reach the server.
 - **No internet exposure.** Do not run an unauthenticated server on a shared network. Set `JWT_SECRET` and restrict access.
 - **Stitching fails on large layouts.** Output is limited to 32,768 px per side and 160 MP; choose **Fit within 4096 px**.
 - **ngspice `.step`/`.param` do not work.** Switch from WASM to server-side ngspice and set the binary path; the machine must have ngspice installed.
-- **Template matching or vectorization is greyed out.** The ML sidecar is not available.
+- **Template matching or vectorization is greyed out.** The ML sidecar is not available. In the Tauri desktop app open **Settings → ML Sidecar**: the status shows whether the plugin is installed and Python 3.10+ is available, and **Run Install script** installs the environment.
 - **MCP client waits on the first call.** Approve the die in the GUI prompt (up to 50 s).
 - **ERC findings.** See [ERC](erc.md) and configure rules per project in ERC settings.

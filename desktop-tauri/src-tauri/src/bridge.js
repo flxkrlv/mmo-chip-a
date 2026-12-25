@@ -47,6 +47,12 @@
       if (action !== "minimize" && action !== "toggle-maximize" && action !== "close") return;
       invoke("desktop_window", { action: action }).catch(function () {});
     },
+    sidecarStatus: function () {
+      return invoke("desktop_sidecar_status", {});
+    },
+    sidecarInstall: function () {
+      return invoke("desktop_sidecar_install", {});
+    },
     onState: function (listener) {
       if (typeof listener !== "function") return function () {};
       listeners.push(listener);

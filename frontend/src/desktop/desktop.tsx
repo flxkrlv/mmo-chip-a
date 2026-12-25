@@ -4,6 +4,21 @@ import type { CSSProperties, ReactNode } from "react";
  * Desktop (Electron) bridge exposed by desktop/preload.cjs.
  * Undefined in the plain web build / Vite dev — every consumer must no-op.
  */
+export type SidecarInstallPhase = "idle" | "running" | "succeeded" | "failed";
+
+export interface SidecarStatus {
+  platform: string;
+  installed: boolean;
+  running: boolean;
+  pythonAvailable: boolean;
+  installScriptAvailable: boolean;
+  installScript: string | null;
+  phase: SidecarInstallPhase;
+  exitCode: number | null;
+  message: string | null;
+  log: string;
+}
+
 export interface ChipDesktopBridge {
   platform: string;
   frameless: boolean;
@@ -17,6 +32,9 @@ export interface ChipDesktopBridge {
     mlSidecar: boolean;
   }>;
   window: (action: "minimize" | "toggle-maximize" | "close") => void;
+  /** Tauri shell: live sidecar status and GUI-driven installer (absent in Electron). */
+  sidecarStatus?: () => Promise<SidecarStatus>;
+  sidecarInstall?: () => Promise<SidecarStatus>;
   /** State pushes from the main process (maximize toggles). */
   onState: (listener: (state: { maximized: boolean }) => void) => () => void;
 }

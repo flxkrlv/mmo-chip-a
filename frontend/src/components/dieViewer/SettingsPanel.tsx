@@ -35,6 +35,7 @@ import {
   type PreviewStatus
 } from "../../lib/userSettingsFile";
 import { buildVersion, fetchAppVersion } from "../../lib/appVersion";
+import { chipDesktop, type SidecarInstallPhase, type SidecarStatus } from "../../desktop/desktop";
 
 type Props = {
   open: boolean;
@@ -72,7 +73,7 @@ type Props = {
   setNgspicePath: (v: string) => void;
 };
 
-type TabKey = "general" | "appearance" | "editor" | "hotkeys" | "project" | "import-export" | "about";
+type TabKey = "general" | "appearance" | "editor" | "hotkeys" | "project" | "sidecar" | "import-export" | "about";
 
 const TABS: Array<{ key: TabKey; labelKey: TranslationKey }> = [
   { key: "general", labelKey: "settings:tabs.general" },
@@ -80,6 +81,7 @@ const TABS: Array<{ key: TabKey; labelKey: TranslationKey }> = [
   { key: "editor", labelKey: "settings:tabs.editor" },
   { key: "hotkeys", labelKey: "settings:tabs.hotkeys" },
   { key: "project", labelKey: "settings:tabs.project" },
+  { key: "sidecar", labelKey: "settings:tabs.sidecar" },
   { key: "import-export", labelKey: "settings:tabs.importExport" },
   { key: "about", labelKey: "settings:tabs.about" }
 ];
@@ -624,6 +626,193 @@ function ProjectTab() {
   );
 }
 
+const PHASE_LABEL_KEYS: Record<SidecarInstallPhase, TranslationKey> = {
+  idle: "settings:sidecar.phaseIdle",
+  running: "settings:sidecar.phaseRunning",
+  succeeded: "settings:sidecar.phaseSucceeded",
+  failed: "settings:sidecar.phaseFailed"
+};
+
+function SidecarTab() {
+  const { t } = useI18n();
+  const available = typeof chipDesktop?.sidecarStatus === "function";
+  const [status, setStatus] = useState<SidecarStatus | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const refresh = async () => {
+    if (!chipDesktop?.sidecarStatus) return;
+    try {
+      const next = await chipDesktop.sidecarStatus();
+      setStatus(next);
+      setError(null);
+    } catch (cause) {
+      setError(t("settings:sidecar.error", { error: cause instanceof Error ? cause.message : String(cause) }));
+    }
+  };
+
+  useEffect(() => {
+    if (!available) return;
+    let cancelled = false;
+    const poll = async () => {
+      if (!chipDesktop?.sidecarStatus) return;
+      try {
+        const next = await chipDesktop.sidecarStatus();
+        if (!cancelled) {
+          setStatus(next);
+          setError(null);
+        }
+      } catch (cause) {
+        if (!cancelled) {
+          setError(t("settings:sidecar.error", { error: cause instanceof Error ? cause.message : String(cause) }));
+        }
+      }
+    };
+    void poll();
+    const timer = window.setInterval(() => void poll(), 1500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [available, t]);
+
+  const runInstall = async () => {
+    if (!chipDesktop?.sidecarInstall || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await chipDesktop.sidecarInstall();
+      setStatus(next);
+    } catch (cause) {
+      setError(t("settings:sidecar.error", { error: cause instanceof Error ? cause.message : String(cause) }));
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!available) {
+    return (
+      <div style={{ fontSize: 11, color: "var(--ink2)", lineHeight: 1.5 }}>
+        <div style={sectionTitleStyle}>{t("settings:sidecar.section")}</div>
+        <div>{t("settings:sidecar.unavailable")}</div>
+        <div style={{ fontSize: 10, color: "var(--ink3)", marginTop: 6 }}>
+          {t("settings:sidecar.manualHint")}
+        </div>
+      </div>
+    );
+  }
+
+  const running = status?.phase === "running" || busy;
+  const phase = status?.phase ?? "idle";
+  const yesNo = (value: boolean) => t(value ? "settings:sidecar.yes" : "settings:sidecar.no");
+  const row = (label: string, value: string, tone?: "ok" | "err" | "dim") => (
+    <div style={{ display: "flex", gap: 8, fontSize: 11, padding: "3px 0" }}>
+      <span style={{ width: 170, color: "var(--ink3)" }}>{label}</span>
+      <span
+        style={{
+          color: tone === "ok" ? "var(--ok)" : tone === "err" ? "var(--err)" : tone === "dim" ? "var(--ink3)" : "var(--ink)"
+        }}
+      >
+        {value}
+      </span>
+    </div>
+  );
+
+  return (
+    <>
+      <div style={{ marginBottom: 16 }}>
+        <div style={sectionTitleStyle}>{t("settings:sidecar.section")}</div>
+        {row(t("settings:sidecar.platform"), status?.platform ?? "unknown")}
+        {row(
+          t("settings:sidecar.installed"),
+          status ? yesNo(status.installed) : "…",
+          status?.installed ? "ok" : undefined
+        )}
+        {row(
+          t("settings:sidecar.running"),
+          status ? yesNo(status.running) : "…",
+          status?.running ? "ok" : undefined
+        )}
+        {row(t("settings:sidecar.python"), status ? yesNo(status.pythonAvailable) : "…")}
+        {row(
+          t("settings:sidecar.script"),
+          status
+            ? status.installScriptAvailable
+              ? status.installScript ?? "…"
+              : t("settings:sidecar.notFound")
+            : "…",
+          status && !status.installScriptAvailable ? "err" : status?.installScript ? "dim" : undefined
+        )}
+        {row(
+          t("settings:sidecar.phase"),
+          status ? t(PHASE_LABEL_KEYS[phase]) : "…",
+          phase === "failed" ? "err" : phase === "succeeded" ? "ok" : undefined
+        )}
+        {status?.message && (
+          <div style={{ fontSize: 10, color: phase === "failed" ? "var(--err)" : "var(--ink2)", marginTop: 4 }}>
+            {status.message}
+          </div>
+        )}
+      </div>
+
+      <div style={{ marginBottom: 16 }}>
+        <div style={{ fontSize: 10, color: "var(--ink3)", lineHeight: 1.5, marginBottom: 8 }}>
+          {t("settings:sidecar.installNote")}
+        </div>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="btn sm on"
+            disabled={running || !status?.installScriptAvailable}
+            onClick={() => void runInstall()}
+          >
+            {running
+              ? t("settings:sidecar.phaseRunning")
+              : status?.installed
+                ? t("settings:sidecar.reinstall")
+                : t("settings:sidecar.runInstall")}
+          </button>
+          <button type="button" className="btn sm" onClick={() => void refresh()}>
+            {t("settings:sidecar.refresh")}
+          </button>
+        </div>
+        {error && (
+          <div style={{ fontSize: 10, color: "var(--err)", marginTop: 6 }}>{error}</div>
+        )}
+        {(phase === "succeeded" || status?.installed) && (
+          <div style={{ fontSize: 10, color: "var(--ok)", marginTop: 6 }}>
+            {t("settings:sidecar.restartNote")}
+          </div>
+        )}
+      </div>
+
+      <div>
+        <div style={sectionTitleStyle}>{t("settings:sidecar.logTitle")}</div>
+        <pre
+          style={{
+            margin: 0,
+            padding: "8px 10px",
+            maxHeight: 230,
+            overflow: "auto",
+            border: "1px solid var(--l2)",
+            borderRadius: 4,
+            background: "var(--l1)",
+            color: "var(--ink2)",
+            fontFamily: "var(--mono)",
+            fontSize: 9.5,
+            lineHeight: 1.45,
+            whiteSpace: "pre-wrap",
+            wordBreak: "break-word"
+          }}
+        >
+          {status?.log || t("settings:sidecar.logEmpty")}
+        </pre>
+      </div>
+    </>
+  );
+}
+
 const REPO_BASE = "https://github.com/flxkrlv/mmo-chip-a";
 
 const ABOUT_LINKS: Array<{ labelKey: TranslationKey; url: string }> = [
@@ -1096,7 +1285,7 @@ export function SettingsPanel({
           border: "1px solid var(--l2)",
           borderRadius: 8,
           boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
-          maxWidth: tab === "import-export" || tab === "hotkeys" ? 680 : 520,
+          maxWidth: tab === "import-export" || tab === "hotkeys" || tab === "sidecar" ? 680 : 520,
           width: "90%",
           maxHeight: "82vh",
           display: "flex",
@@ -1204,6 +1393,7 @@ export function SettingsPanel({
 
           {tab === "hotkeys" && <HotkeysTab />}
           {tab === "project" && <ProjectTab />}
+          {tab === "sidecar" && <SidecarTab />}
           {tab === "import-export" && <ImportExportTab />}
           {tab === "about" && <AboutTab />}
         </div>

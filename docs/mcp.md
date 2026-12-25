@@ -12,7 +12,7 @@ MCP client  --HTTP POST /mcp-->  backend :3001  -->  project data
 ## Connect
 
 The endpoint is shown in the die viewer's **MCP** tab. For local development it is
-`http://127.0.0.1:3001/mcp`. The packaged desktop apps (Electron and Tauri) run the
+`http://127.0.0.1:3001/mcp`. The packaged desktop apps (Tauri main, Electron legacy) run the
 same backend and expose `POST /mcp` on their backend port — `:3101` by default (Tauri
 uses the next free port if `:3101` is occupied; set `MMOCHECK_PORT` to pin it). There is
 no separate Electron-only MCP server; check the startup log or the MCP tab for the

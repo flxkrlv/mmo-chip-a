@@ -8,6 +8,8 @@ fn main() {
             "desktop_info",
             "desktop_window",
             "desktop_drag",
+            "desktop_sidecar_status",
+            "desktop_sidecar_install",
         ]),
     );
     tauri_build::try_build(attributes).expect("failed to run tauri-build");

@@ -46,6 +46,9 @@ if (-not $AppDir) {
   # In-bundle copy: the script sits at the app root next to resources\.
   if (Test-Path (Join-Path $here "resources\app\ml\sidecar.py")) {
     $AppDir = $here
+  } elseif (Test-Path (Join-Path $here "..\resources\app\ml\sidecar.py")) {
+    # Tauri layout: installers\setup_ml.ps1 next to resources\.
+    $AppDir = [System.IO.Path]::GetFullPath((Join-Path $here ".."))
   } else {
     # Repo copy: default to the freshly built unpacked dist.
     $AppDir = Join-Path $here "..\desktop\build\dist\win-unpacked"
