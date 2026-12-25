@@ -18,6 +18,9 @@ If you are looking for an open-source option for parts of the workflow from die 
 
 The Die Viewer keeps the base image and aligned overlays in the same coordinate system. Follow a net across the die, then zoom in on a contact and switch layers to check where the connection continues. For large tiled or pyramidal TIFF images, the viewer reads the tiles needed for the current view.
 
+![Die viewer with annotations](imgs/die_viewer.png)
+*Die viewer with extracted devices, nets and overlay layers.*
+
 Trace wires on up to six metal layers (ME1–ME6). A crossing between different layers only connects through a matching via annotation. The outline tree lets you find a named net or cell and locate it on the die.
 
 ### Combine photos and align images
@@ -32,9 +35,15 @@ Cell matching and automatic vectorization require the optional Python ML sidecar
 
 Inside a cell, draw the device regions and contacts. For a MOS transistor, the extractor uses the well to determine polarity and the intersections of polysilicon and diffusion to identify gates. For a bipolar transistor, it uses the marked collector, base and emitter regions. The [device table](#device-extraction) lists the parameters available for each type.
 
+![BJT and passive devices on a die](imgs/BJT_die_example.png)
+*Extracted BJTs, resistors, diodes and capacitors annotated on the die.*
+
 ### Organize a flat extraction into functional blocks
 
 Draw a rectangular or polygonal floorplan region around a group of devices. Name the block and assign aliases to the nets crossing its boundary. A region can be exported as a subcircuit with internal nets and explicit ports, so you can inspect the block in isolation and see how it connects to the rest of the circuit.
+
+![Hierarchical block overview](imgs/block_view_example.png)
+*Hierarchical block overview of floorplan blocks.*
 
 ### Read the netlist and schematic side by side
 
@@ -43,6 +52,12 @@ The analog workspace offers **Code**, **Schematic** and **Graph** views. Select 
 [NetlistDraw](https://github.com/flxkrlv/NetlistDraw) recognizes common structures such as current mirrors and differential pairs and uses them to guide placement. Turn on the semantic overlay to see which groups were recognized. The pattern set is limited, so some circuits still need manual rearrangement.
 
 For a simpler view, collapse series or parallel resistor and capacitor networks and compatible parallel transistors into equivalent components. Inspect the members of a group when you need to relate the equivalent value back to individual devices. Hierarchy, equivalent blocks, the semantic overlay and bulk-lead display affect layout and rendering only; the exported netlist does not change.
+
+![Analog Netlist schematic](imgs/BJT_bandgap_schmatic_example.png)
+*Analog Netlist workspace: Spectre netlist with equivalent blocks and a schematic for a bandgap subcircuit.*
+
+![Charge-pump block schematic](imgs/block_chargepump_exampple.png)
+*Block-level schematic with hierarchy and equivalent blocks inside a charge-pump block.*
 
 ### Check connections and compare revisions
 
