@@ -24,4 +24,8 @@ desktop/package-lock.json
 desktop/launcher/target/
 desktop/electron-scratch/
 
+dist-tauri/
+desktop-tauri/.node-cache/
+desktop-tauri/build/
+
 fe-dev-*.log

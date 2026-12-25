@@ -4,6 +4,8 @@
 //   package.json (root + shared/frontend/backend workspaces)
 //   package-lock.json (root + the four workspace entries, never deps)
 //   desktop/package.json + desktop/package-lock.json (electron-builder artifact name)
+//   desktop-tauri/package.json + package-lock.json, src-tauri/tauri.conf.json,
+//   src-tauri/Cargo.toml (Tauri shell + installer/portable artifact names)
 //   backend/src/api/mcp.ts SERVER_VERSION (MCP serverInfo.version)
 //
 //   npm run version:set -- 2.1.0
@@ -29,6 +31,7 @@ for (const f of [
   "frontend/package.json",
   "backend/package.json",
   "desktop/package.json",
+  "desktop-tauri/package.json",
 ]) {
   writeJson(f, (d) => (d.version = version));
 }
@@ -45,6 +48,25 @@ writeJson("desktop/package-lock.json", (l) => {
   l.version = version;
   if (l.packages?.[""]) l.packages[""].version = version;
 });
+writeJson("desktop-tauri/package-lock.json", (l) => {
+  l.version = version;
+  if (l.packages?.[""]) l.packages[""].version = version;
+});
+writeJson("desktop-tauri/src-tauri/tauri.conf.json", (d) => (d.version = version));
+
+// Cargo.toml package version (the [package] table's own version line only).
+const cargoPath = "desktop-tauri/src-tauri/Cargo.toml";
+const cargo = readFileSync(cargoPath, "utf8");
+const patchedCargo = cargo.replace(
+  /(\[package\][\s\S]*?^version = ")[^"]*(")/m,
+  `$1${version}$2`,
+);
+if (patchedCargo === cargo && !cargo.includes(`version = "${version}"`)) {
+  console.error(`${cargoPath}: [package] version pattern not found`);
+  process.exit(1);
+}
+writeFileSync(cargoPath, patchedCargo);
+console.log(`${cargoPath} -> ${version}`);
 
 // MCP initialize answer: serverInfo.version
 const mcpPath = "backend/src/api/mcp.ts";

@@ -14,9 +14,11 @@
  *     scripts/netlist-export.ts        the child script the backend re-spawns
  *     node_modules/                    prod deps + tsx + clipper2-wasm
  *
- * Output: desktop/build/staging/resources/{app,bin}
+ * Output: desktop/build/staging/resources/{app,bin}  (Electron default)
+ *         desktop-tauri/build/staging/resources/{app,bin,runtime} +
+ *         desktop-tauri/build/staging/installers   (--target tauri)
  *
- * Usage: node scripts/stage-desktop.mjs [--skip-install]
+ * Usage: node scripts/stage-desktop.mjs [--skip-install] [--target electron|tauri]
  */
 import { spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -24,10 +26,22 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const stagingRoot = path.join(repoRoot, "desktop", "build", "staging");
+const targetArgIndex = process.argv.indexOf("--target");
+const target = targetArgIndex !== -1 ? process.argv[targetArgIndex + 1] : "electron";
+if (target !== "electron" && target !== "tauri") {
+  console.error(`stage: unknown --target ${target ?? "(missing)"} — use electron or tauri`);
+  process.exit(1);
+}
+const isTauri = target === "tauri";
+const stagingRoot = isTauri
+  ? path.join(repoRoot, "desktop-tauri", "build", "staging")
+  : path.join(repoRoot, "desktop", "build", "staging");
 const staging = path.join(stagingRoot, "resources");
 const appRoot = path.join(staging, "app");
 const binRoot = path.join(staging, "bin");
+const runtimeRoot = path.join(staging, "runtime");
+const installersRoot = path.join(stagingRoot, "installers");
+const workRoot = isTauri ? path.join(repoRoot, "desktop-tauri", "build") : path.join(repoRoot, "desktop", "build");
 
 const skipInstall = process.argv.includes("--skip-install");
 
@@ -44,11 +58,19 @@ function copy(from, to) {
 rmSync(staging, { recursive: true, force: true });
 mkdirSync(appRoot, { recursive: true });
 mkdirSync(binRoot, { recursive: true });
+if (isTauri) {
+  mkdirSync(runtimeRoot, { recursive: true });
+  // The installers directory must exist before `tauri build` validates the
+  // bundle.resources map; fetch-node-runtime.mjs fills runtime/ afterwards.
+  rmSync(installersRoot, { recursive: true, force: true });
+  mkdirSync(installersRoot, { recursive: true });
+}
 
 // Windows launcher (tiny Rust exe that sets ELECTRON_DISABLE_SANDBOX and
 // spawns the app): needed because Chromium's sandbox init crashes Electron
 // before main.js on some machines. Best-effort — cargo may be absent.
-{
+// Tauri needs no launcher (no Chromium sandbox bootstrap).
+if (!isTauri) {
   const launcherDir = path.join(repoRoot, "desktop", "launcher");
   if (existsSync(path.join(launcherDir, "Cargo.toml"))) {
     const env = { ...process.env, CARGO_TARGET_DIR: path.join(repoRoot, "desktop", "build", "launcher-target") };
@@ -111,14 +133,17 @@ console.log("stage: ml sidecar sources…");
   }
 }
 
-// The plugin installers land at the packaged app root (extraFiles in
-// electron-builder.yml), next to mmo-chip.exe — a zip user can install ML
-// without a repo checkout. Windows users get a .bat shim because Explorer
+// The plugin installers land next to the app entry point: at the packaged
+// Electron root (extraFiles in electron-builder.yml), or under
+// `installers/` for Tauri. Windows users get a .bat shim because Explorer
 // blocks .ps1 double-clicks by default.
 console.log("stage: ml plugin installers…");
-copyFileSync(path.join(repoRoot, "scripts", "setup_ml_desktop.ps1"), path.join(stagingRoot, "setup_ml.ps1"));
-copyFileSync(path.join(repoRoot, "scripts", "setup_ml_desktop.sh"), path.join(stagingRoot, "setup_ml.sh"));
-copyFileSync(path.join(repoRoot, "scripts", "setup_ml_desktop.bat"), path.join(stagingRoot, "setup_ml.bat"));
+{
+  const installersDir = isTauri ? installersRoot : stagingRoot;
+  copyFileSync(path.join(repoRoot, "scripts", "setup_ml_desktop.ps1"), path.join(installersDir, "setup_ml.ps1"));
+  copyFileSync(path.join(repoRoot, "scripts", "setup_ml_desktop.sh"), path.join(installersDir, "setup_ml.sh"));
+  copyFileSync(path.join(repoRoot, "scripts", "setup_ml_desktop.bat"), path.join(installersDir, "setup_ml.bat"));
+}
 
 // Node runtime packages: backend prod deps + tsx (netlist child) + clipper2-wasm.
 if (!skipInstall) {
@@ -162,7 +187,7 @@ if (!skipInstall) {
       zustand: "^5.0.2"
     }
   };
-  const manifestDir = path.join(repoRoot, "desktop", "build", "node-manifest");
+  const manifestDir = path.join(workRoot, "node-manifest");
   rmSync(manifestDir, { recursive: true, force: true });
   mkdirSync(manifestDir, { recursive: true });
   writeFileSync(path.join(manifestDir, "package.json"), JSON.stringify(manifest, null, 2));
@@ -190,4 +215,4 @@ if (existsSync(binRoot) && readdirSync(binRoot).length === 0) {
   console.warn("stage: bin/ is empty — run scripts/fetch-desktop-bins.mjs to bundle ngspice/vyges-lvs");
 }
 
-console.log(`stage: done → ${appRoot}`);
+console.log(`stage: done (${target}) → ${appRoot}`);

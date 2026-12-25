@@ -15,7 +15,7 @@
  * anything missing). vyges-lvs falls back to the built-in TS engine when the
  * cargo binary is absent, so bundling is always best-effort.
  *
- * Idempotent: re-running is a no-op. Usage: node scripts/fetch-desktop-bins.mjs
+ * Usage: node scripts/fetch-desktop-bins.mjs [--target electron|tauri]
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -24,7 +24,17 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const staging = path.join(repoRoot, "desktop", "build", "staging", "resources");
+const targetArgIndex = process.argv.indexOf("--target");
+const target = targetArgIndex !== -1 ? process.argv[targetArgIndex + 1] : "electron";
+if (target !== "electron" && target !== "tauri") {
+  console.error(`bins: unknown --target ${target ?? "(missing)"} — use electron or tauri`);
+  process.exit(1);
+}
+const isTauri = target === "tauri";
+const buildRoot = isTauri
+  ? path.join(repoRoot, "desktop-tauri", "build")
+  : path.join(repoRoot, "desktop", "build");
+const staging = path.join(buildRoot, "staging", "resources");
 const binRoot = path.join(staging, "bin");
 
 const NGSPICE_VERSION = "47";
@@ -74,7 +84,7 @@ async function installNgspiceWindows() {
     process.exit(1);
   }
 
-  const work = path.join(repoRoot, "desktop", "build", "ngspice-work");
+  const work = path.join(buildRoot, "ngspice-work");
   rmSync(work, { recursive: true, force: true });
   mkdirSync(work, { recursive: true });
   const archive = path.join(work, "ngspice.7z");
