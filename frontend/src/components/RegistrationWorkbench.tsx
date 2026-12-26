@@ -2735,6 +2735,7 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
         >
           <canvas
             ref={canvasRef}
+            className="registration-canvas"
             tabIndex={0}
             aria-label={paneTitle}
             data-testid={isRef ? "registration-ref-canvas" : "registration-move-canvas"}
@@ -2744,7 +2745,6 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
               width: "100%",
               height: "100%",
               display: "block",
-              outline: "none",
               touchAction: "none",
               cursor: spaceHeld
                 ? "grab"
@@ -3159,6 +3159,7 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
               >
                 <canvas
                   ref={compareCanvasRef}
+                  className="registration-canvas"
                   tabIndex={0}
                   aria-label={t("workspace:workbench.tabs.compare")}
                   data-testid="registration-compare-canvas"
@@ -3168,7 +3169,6 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
                     width: "100%",
                     height: "100%",
                     display: "block",
-                    outline: "none",
                     touchAction: "none",
                     cursor: spaceHeld
                       ? "grab"
@@ -3382,13 +3382,8 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
 
         {/* Right column */}
         <aside
-          style={{
-            width: 344,
-            flex: "0 0 344px",
-            borderLeft: "1px solid var(--l1)",
-            overflow: "auto",
-            padding: 10
-          }}
+          className="registration-sidebar"
+          aria-label={t("workspace:workbench.controls.sidebarAria")}
         >
           <CollapsibleSection
             title={t("workspace:workbench.sections.model")}
@@ -3463,6 +3458,7 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
             {fitError && (
               <div
                 className="m"
+                role="alert"
                 style={{
                   marginTop: 6,
                   fontSize: 10,
@@ -3716,6 +3712,7 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
             {importError && (
               <div
                 className="m"
+                role="alert"
                 style={{
                   fontSize: 10,
                   color: "var(--err)",
@@ -3965,6 +3962,7 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
                       className="btn sm"
                       onClick={() => nudgeSelected(-1, 0)}
                       title={t("workspace:workbench.points.nudgeHint")}
+                      aria-label={t("workspace:workbench.points.nudgeLeft")}
                     >
                       {"\u2190"}
                     </button>
@@ -3972,6 +3970,7 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
                       className="btn sm"
                       onClick={() => nudgeSelected(0, -1)}
                       title={t("workspace:workbench.points.nudgeHint")}
+                      aria-label={t("workspace:workbench.points.nudgeUp")}
                     >
                       {"\u2191"}
                     </button>
@@ -3979,6 +3978,7 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
                       className="btn sm"
                       onClick={() => nudgeSelected(0, 1)}
                       title={t("workspace:workbench.points.nudgeHint")}
+                      aria-label={t("workspace:workbench.points.nudgeDown")}
                     >
                       {"\u2193"}
                     </button>
@@ -3986,6 +3986,7 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
                       className="btn sm"
                       onClick={() => nudgeSelected(1, 0)}
                       title={t("workspace:workbench.points.nudgeHint")}
+                      aria-label={t("workspace:workbench.points.nudgeRight")}
                     >
                       {"\u2192"}
                     </button>

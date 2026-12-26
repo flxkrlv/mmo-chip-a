@@ -1884,18 +1884,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
 
         <div style={{ display: "flex", flex: "1 1 auto", minHeight: 0 }}>
           {/* Left column: library picker + sources */}
-          <aside
-            style={{
-              width: 252,
-              flex: "0 0 252px",
-              borderRight: "1px solid var(--l1)",
-              display: "flex",
-              flexDirection: "column",
-              minHeight: 0,
-              overflow: "auto",
-              padding: 10
-            }}
-          >
+          <aside className="workspace-library-aside">
             {mode === "stitch" && (
               <div style={{ display: "grid", gap: 7, marginBottom: 14 }}>
                 <strong style={{ fontSize: 13 }}>{t("workspace:stitch.add")}</strong>

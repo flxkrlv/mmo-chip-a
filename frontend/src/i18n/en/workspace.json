@@ -359,6 +359,10 @@
       "nudgeRef": "Ref",
       "nudgeMove": "Move",
       "nudgeHint": "Arrow keys nudge selected point 1 px; Shift = 10 px.",
+      "nudgeLeft": "Nudge left",
+      "nudgeRight": "Nudge right",
+      "nudgeUp": "Nudge up",
+      "nudgeDown": "Nudge down",
       "delete": "Delete point",
       "import": "Import",
       "exportCsv": "CSV",
@@ -502,7 +506,8 @@
       "escClear": "Esc clears selection/placement",
       "spacePan": "Space+drag pan - wheel zoom",
       "tabSplit": "Split",
-      "tabCompare": "Compare"
+      "tabCompare": "Compare",
+      "sidebarAria": "Registration settings"
     },
     "overlay": {
       "empty": "Assign a reference and a moving source to start.",
