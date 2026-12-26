@@ -24,15 +24,23 @@ import {
   WORKSPACE_MAX_OUTPUT_PIXELS,
   WORKSPACE_MAX_SOURCES,
   WORKSPACE_MAX_SOURCE_EDGE,
+  defaultExportConfig,
+  defaultRegistrationDisplay,
+  normalizeExportConfig,
+  normalizeRegistrationDisplay,
   stitchOutput,
   STITCH_MAX_PIXELS,
   normalizeStitchConfig,
   normalizeTransform,
   transformBounds,
   transformMatrix,
+  type WorkspaceAppliedRegistration,
   type WorkspaceAutoResult,
   type WorkspaceControlPoint,
+  type WorkspaceExportConfig,
   type WorkspaceMode,
+  type WorkspaceRegistration,
+  type WorkspaceRegistrationDisplay,
   type WorkspaceScope,
   type WorkspaceSession,
   type WorkspaceSessionsFile,
@@ -42,6 +50,17 @@ import {
   type WorkspaceTransform,
   workspaceSessionsPath
 } from "shared/imageWorkspace";
+import {
+  defaultModelSpec,
+  legacySimilarityFromTransform,
+  modelSummary,
+  normalizeModelSpec,
+  renderInverseMappedBand,
+  sanitizeRegistrationModel,
+  transformedBoundsForModel,
+  type RegistrationModel
+} from "shared/registration";
+import type { ImageLibraryProvenance } from "shared/imageLibrary";
 import {
   addImageToLibrary,
   globalLibraryDir,
@@ -172,9 +191,80 @@ function sanitizeControlPoints(raw: unknown): WorkspaceControlPoint[] {
     const id = typeof item.id === "string" && item.id.trim() ? item.id.trim().slice(0, 64) : `cp-${out.length}`;
     if (seen.has(id)) continue;
     seen.add(id);
-    out.push({ id, ref: point(item.ref), move: point(item.move) });
+    const role = item.role === "check" || item.role === "disabled" ? item.role : "fit";
+    out.push({ id, ref: point(item.ref), move: point(item.move), role });
   }
   return out;
+}
+
+function sanitizeAppliedRegistration(raw: unknown): WorkspaceAppliedRegistration | null {
+  if (!isRecord(raw)) return null;
+  const model = sanitizeRegistrationModel(raw.model);
+  if (!model) return null;
+  const spec = normalizeModelSpec(raw.spec);
+  if (spec.kind !== model.kind) spec.kind = model.kind;
+  const fitPointIds = Array.isArray(raw.fitPointIds)
+    ? raw.fitPointIds
+        .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
+        .map((value) => value.trim().slice(0, 64))
+        .slice(0, MAX_CONTROL_POINTS)
+    : [];
+  const applied: WorkspaceAppliedRegistration = {
+    spec,
+    model,
+    fitPointIds,
+    fitPointCount: Math.max(
+      0,
+      Math.min(MAX_CONTROL_POINTS, Math.round(finiteNumber(raw.fitPointCount, fitPointIds.length)))
+    ),
+    fitRms: Math.max(0, finiteNumber(raw.fitRms, 0)),
+    fittedAt:
+      typeof raw.fittedAt === "string" && raw.fittedAt.trim()
+        ? raw.fittedAt.trim().slice(0, 64)
+        : new Date(0).toISOString()
+  };
+  const finiteOrNull = (value: unknown, min: number): number | null | undefined => {
+    if (value === null) return null;
+    if (typeof value === "number" && Number.isFinite(value) && value >= min) return value;
+    return undefined;
+  };
+  const fitRmsUm = finiteOrNull(raw.fitRmsUm, 0);
+  if (fitRmsUm !== undefined) applied.fitRmsUm = fitRmsUm;
+  const checkRms = finiteOrNull(raw.checkRms, 0);
+  if (checkRms !== undefined) applied.checkRms = checkRms;
+  const checkRmsUm = finiteOrNull(raw.checkRmsUm, 0);
+  if (checkRmsUm !== undefined) applied.checkRmsUm = checkRmsUm;
+  if (typeof raw.checkPointCount === "number" && Number.isFinite(raw.checkPointCount) && raw.checkPointCount >= 0) {
+    applied.checkPointCount = Math.min(MAX_CONTROL_POINTS, Math.round(raw.checkPointCount));
+  }
+  if (typeof raw.signature === "string" && raw.signature.length > 0) {
+    applied.signature = raw.signature.slice(0, 65536);
+  }
+  return applied;
+}
+
+function sanitizeRegistration(raw: unknown, existing?: WorkspaceSession): WorkspaceRegistration {
+  const input = isRecord(raw) ? raw : existing?.registration ? (existing.registration as unknown as Record<string, unknown>) : {};
+  const selectedModel = normalizeModelSpec(input.selectedModel);
+  const appliedModel = sanitizeAppliedRegistration(input.appliedModel);
+  const display = input.display
+    ? normalizeRegistrationDisplay(
+        isRecord(input.display) ? (input.display as Partial<WorkspaceRegistrationDisplay>) : undefined
+      )
+    : normalizeRegistrationDisplay(
+        existing?.registration?.display ?? defaultRegistrationDisplay()
+      );
+  return { selectedModel, appliedModel, display };
+}
+
+function sanitizeSessionExportConfig(
+  raw: unknown,
+  schemaVersion: 1 | 2,
+  existing?: WorkspaceSession
+): WorkspaceExportConfig {
+  const source = raw !== undefined ? raw : existing?.exportConfig;
+  if (!isRecord(source)) return defaultExportConfig(schemaVersion);
+  return normalizeExportConfig(source as Partial<WorkspaceExportConfig>, schemaVersion);
 }
 
 export function sanitizeWorkspaceSession(
@@ -213,6 +303,8 @@ export function sanitizeWorkspaceSession(
   const method: WorkspaceSession["method"] =
     raw.method === "control-points" || raw.method === "auto" ? raw.method : "manual";
   const stitchRaw = isRecord(raw.stitch) ? (raw.stitch as Partial<WorkspaceStitchConfig>) : existing?.stitch;
+  const schemaVersion: 1 | 2 =
+    raw.schemaVersion === 2 || (raw.schemaVersion === undefined && existing?.schemaVersion === 2) ? 2 : 1;
   const session: WorkspaceSession = {
     id,
     name,
@@ -229,7 +321,10 @@ export function sanitizeWorkspaceSession(
     stitch: normalizeStitchConfig(stitchRaw ?? undefined),
     history: Array.isArray(raw.history)
       ? raw.history.filter((entry): entry is string => typeof entry === "string").slice(-MAX_HISTORY)
-      : []
+      : [],
+    schemaVersion,
+    registration: sanitizeRegistration(raw.registration, existing),
+    exportConfig: sanitizeSessionExportConfig(raw.exportConfig, schemaVersion, existing)
   };
   return session;
 }
@@ -526,6 +621,100 @@ export interface RenderRegisteredResult {
   asset: { id: string; name: string; width: number; height: number };
   width: number;
   height: number;
+  frame: "reference" | "movingBounds";
+  modelKind: RegistrationModel["kind"];
+  interpolation: string;
+}
+
+function buildRegistrationProvenance(params: {
+  session: WorkspaceSession;
+  source: WorkspaceSource;
+  referenceSource?: WorkspaceSource;
+  model: RegistrationModel;
+  applied: WorkspaceAppliedRegistration | null;
+  frame: string;
+  interpolation: string;
+  width: number;
+  height: number;
+}): ImageLibraryProvenance {
+  const ids = [params.referenceSource?.assetId, params.source.assetId].filter(
+    (value): value is string => typeof value === "string"
+  );
+  const provenance: ImageLibraryProvenance = {
+    kind: "registration-render",
+    createdAt: new Date().toISOString(),
+    sourceAssetIds: Array.from(new Set(ids)),
+    modelKind: params.model.kind,
+    modelSummary: modelSummary(params.model),
+    modelParameters: {
+      spec: params.applied?.spec ?? defaultModelSpec(params.model.kind),
+      fitPointCount: params.applied?.fitPointCount ?? null,
+      fitRms: params.applied?.fitRms ?? null,
+      ...(params.applied?.fitRmsUm !== undefined ? { fitRmsUm: params.applied.fitRmsUm } : {}),
+      ...(params.applied?.checkRms !== undefined ? { checkRms: params.applied.checkRms } : {})
+    },
+    exportFrame: params.frame,
+    interpolation: params.interpolation,
+    width: params.width,
+    height: params.height,
+    rendererVersion: 2
+  };
+  if (params.session.id) provenance.sessionId = params.session.id;
+  if (params.session.name) provenance.sessionName = params.session.name;
+  if (params.referenceSource) provenance.referenceAssetId = params.referenceSource.assetId;
+  provenance.movingAssetId = params.source.assetId;
+  return provenance;
+}
+
+async function archiveRegisteredPng(params: {
+  dataRoot: string;
+  project: WorkspaceProject;
+  session: WorkspaceSession;
+  source: WorkspaceSource;
+  png: Buffer;
+  width: number;
+  height: number;
+  provenance: ImageLibraryProvenance;
+}): Promise<RenderRegisteredResult> {
+  const tmpDir = path.join(params.dataRoot, "tmp");
+  await fs.mkdir(tmpDir, { recursive: true });
+  const tmpPath = path.join(tmpDir, `workspace-render-${crypto.randomBytes(6).toString("hex")}.png`);
+  try {
+    await fs.writeFile(tmpPath, params.png);
+    const libraryRoot = projectLibraryDirForDir(params.project.projectDir);
+    const baseName = params.source.name.replace(/\.[a-z0-9]{1,8}$/i, "") || "image";
+    const result = await addImageToLibrary(
+      libraryRoot,
+      tmpPath,
+      `${baseName}.registered.png`,
+      { name: `${params.session.name || baseName} registered`, provenance: params.provenance }
+    );
+    if (!result) throw new WorkspaceError(400, "Unable to archive rendered image", "archive_failed");
+    return {
+      asset: { id: result.asset.id, name: result.asset.name, width: result.asset.width, height: result.asset.height },
+      width: result.asset.width,
+      height: result.asset.height,
+      frame: params.provenance.exportFrame === "reference" ? "reference" : "movingBounds",
+      modelKind: (params.provenance.modelKind ?? "similarity") as RegistrationModel["kind"],
+      interpolation: params.provenance.interpolation ?? "bilinear"
+    };
+  } finally {
+    await fs.rm(tmpPath, { force: true }).catch(() => undefined);
+  }
+}
+
+function assertOutputLimits(width: number, height: number): void {
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width < 1 ||
+    height < 1 ||
+    width > WORKSPACE_MAX_OUTPUT_EDGE ||
+    height > WORKSPACE_MAX_OUTPUT_EDGE ||
+    width * height > WORKSPACE_MAX_OUTPUT_PIXELS
+  ) {
+    throw new WorkspaceError(400, "Registered output exceeds workspace limits", "output_too_large");
+  }
 }
 
 export async function renderRegisteredCopy(
@@ -542,46 +731,107 @@ export async function renderRegisteredCopy(
     throw new WorkspaceError(400, "Source exceeds the maximum edge", "source_too_large");
   }
   const image = await loadSourceRgba(resolved.filePath, resolved.format, 1);
-  const transform = normalizeTransform(session.transform);
-  const bounds = transformBounds(image.width, image.height, transform);
-  const originX = Math.floor(bounds.x);
-  const originY = Math.floor(bounds.y);
-  const width = Math.ceil(bounds.x + bounds.width) - originX;
-  const height = Math.ceil(bounds.y + bounds.height) - originY;
-  if (
-    width < 1 ||
-    height < 1 ||
-    width > WORKSPACE_MAX_OUTPUT_EDGE ||
-    height > WORKSPACE_MAX_OUTPUT_EDGE ||
-    width * height > WORKSPACE_MAX_OUTPUT_PIXELS
-  ) {
-    throw new WorkspaceError(400, "Registered output exceeds workspace limits", "output_too_large");
+  const schemaVersion: 1 | 2 = session.schemaVersion === 2 ? 2 : 1;
+  const exportConfig = normalizeExportConfig(session.exportConfig, schemaVersion);
+  const applied = session.registration?.appliedModel ?? null;
+  const frame = exportConfig.frame;
+  const interpolation = exportConfig.interpolation;
+  const legacyModel = legacySimilarityFromTransform(normalizeTransform(session.transform));
+  const model: RegistrationModel = applied?.model ?? legacyModel;
+  let referenceSource = session.sources.find((s) => s.id === session.referenceId);
+
+  // Legacy schema v1 path: moving-bounds similarity compositor kept byte-for-byte
+  // compatible with the Gate 7 renderer.
+  if (!applied && frame === "movingBounds") {
+    const transform = normalizeTransform(session.transform);
+    const bounds = transformBounds(image.width, image.height, transform);
+    const originX = Math.floor(bounds.x);
+    const originY = Math.floor(bounds.y);
+    const width = Math.ceil(bounds.x + bounds.width) - originX;
+    const height = Math.ceil(bounds.y + bounds.height) - originY;
+    assertOutputLimits(width, height);
+    const canvas = createRenderCanvas(width, height, { r: 0, g: 0, b: 0, a: 0 });
+    compositeTransformedLayer(canvas, image, { ...transform, dx: transform.dx - originX, dy: transform.dy - originY });
+    const png = await encodeRenderCanvas(canvas, "png");
+    const provenance = buildRegistrationProvenance({
+      session,
+      source,
+      referenceSource,
+      model: legacyModel,
+      applied: null,
+      frame,
+      interpolation: "bilinear",
+      width,
+      height
+    });
+    return archiveRegisteredPng({ dataRoot, project, session, source, png, width, height, provenance });
   }
-  const canvas = createRenderCanvas(width, height, { r: 0, g: 0, b: 0, a: 0 });
-  compositeTransformedLayer(canvas, image, { ...transform, dx: transform.dx - originX, dy: transform.dy - originY });
+
+  // Model-based inverse mapping into the reference frame (or model bounds).
+  let width: number;
+  let height: number;
+  let originX = 0;
+  let originY = 0;
+  if (frame === "reference") {
+    const refId = session.referenceId ?? session.sources.find((s) => s.id !== moveId)?.id ?? moveId;
+    const refSource = session.sources.find((s) => s.id === refId) ?? source;
+    referenceSource = refSource;
+    const sameSource =
+      refSource.id === source.id && refSource.scope === source.scope && refSource.assetId === source.assetId;
+    const refDims = sameSource
+      ? dims
+      : await (async () => {
+          const refResolved = await resolveWorkspaceSource(dataRoot, project.projectDir, refSource);
+          return readSourceDimensions(refResolved.filePath, refResolved.format);
+        })();
+    if (Math.max(refDims.width, refDims.height) > WORKSPACE_MAX_SOURCE_EDGE) {
+      throw new WorkspaceError(400, "Reference source exceeds the maximum edge", "source_too_large");
+    }
+    width = refDims.width;
+    height = refDims.height;
+    originX = 0;
+    originY = 0;
+  } else {
+    const bounds = transformedBoundsForModel(model, image.width, image.height, 64);
+    if (!bounds || !Number.isFinite(bounds.width) || !Number.isFinite(bounds.height) || bounds.width <= 0 || bounds.height <= 0) {
+      throw new WorkspaceError(400, "Registration model has no finite bounds", "degenerate_model");
+    }
+    originX = Math.floor(bounds.x);
+    originY = Math.floor(bounds.y);
+    width = Math.ceil(bounds.x + bounds.width) - originX;
+    height = Math.ceil(bounds.y + bounds.height) - originY;
+  }
+  assertOutputLimits(width, height);
+  const background =
+    exportConfig.background === "transparent"
+      ? { r: 0, g: 0, b: 0, a: 0 }
+      : parseHexColor(exportConfig.background);
+  const canvas = createRenderCanvas(width, height, background);
+  const bandRows = Math.max(16, Math.min(2048, exportConfig.bandRows));
+  for (let oy = 0; oy < height; oy += bandRows) {
+    renderInverseMappedBand(image, canvas, model, {
+      originX: 0,
+      originY: oy,
+      width,
+      height: Math.min(bandRows, height - oy),
+      referenceOriginX: originX,
+      referenceOriginY: originY,
+      interpolation
+    });
+  }
   const png = await encodeRenderCanvas(canvas, "png");
-  const tmpDir = path.join(dataRoot, "tmp");
-  await fs.mkdir(tmpDir, { recursive: true });
-  const tmpPath = path.join(tmpDir, `workspace-render-${crypto.randomBytes(6).toString("hex")}.png`);
-  try {
-    await fs.writeFile(tmpPath, png);
-    const libraryRoot = projectLibraryDirForDir(project.projectDir);
-    const baseName = source.name.replace(/\.[a-z0-9]{1,8}$/i, "") || "image";
-    const result = await addImageToLibrary(
-      libraryRoot,
-      tmpPath,
-      `${baseName}.registered.png`,
-      { name: `${session.name || baseName} registered` }
-    );
-    if (!result) throw new WorkspaceError(400, "Unable to archive rendered image", "archive_failed");
-    return {
-      asset: { id: result.asset.id, name: result.asset.name, width: result.asset.width, height: result.asset.height },
-      width: result.asset.width,
-      height: result.asset.height
-    };
-  } finally {
-    await fs.rm(tmpPath, { force: true }).catch(() => undefined);
-  }
+  const provenance = buildRegistrationProvenance({
+    session,
+    source,
+    referenceSource,
+    model,
+    applied,
+    frame,
+    interpolation,
+    width,
+    height
+  });
+  return archiveRegisteredPng({ dataRoot, project, session, source, png, width, height, provenance });
 }
 
 // ── Stitch job manager ──────────────────────────────────────────
@@ -764,7 +1014,26 @@ export function createStitchJobManager(config: { dataRoot: string }): StitchJobM
           libraryRoot,
           tmpPath,
           `${baseName}.stitched.jpg`,
-          { name: `${baseName} stitched` }
+          {
+            name: `${baseName} stitched`,
+            provenance: {
+              kind: "stitch-render",
+              createdAt: new Date().toISOString(),
+              sessionId: session.id,
+              sessionName: session.name,
+              sourceAssetIds: Array.from(new Set(session.sources.map((s) => s.assetId))).slice(0, 32),
+              exportFrame: "stitch",
+              width: layout.width,
+              height: layout.height,
+              rendererVersion: 2,
+              modelParameters: {
+                layout: layout.config.layout,
+                featherPx: layout.config.featherPx,
+                outputMaxEdge: layout.config.outputMaxEdge,
+                scale: layout.scale ?? 1
+              }
+            }
+          }
         );
         if (!archived) throw new WorkspaceError(500, "Unable to archive stitched image", "archive_failed");
         update({

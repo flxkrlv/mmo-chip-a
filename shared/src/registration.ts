@@ -189,7 +189,7 @@ export function modelKindLabelKey(kind: RegistrationModelKind): string {
 // ── Small linear algebra helpers ────────────────────────────────
 
 function finitePoint(point: WorkspacePoint | null | undefined): point is WorkspacePoint {
-  return Boolean(point) && Number.isFinite(point.x) && Number.isFinite(point.y);
+  return point != null && Number.isFinite(point.x) && Number.isFinite(point.y);
 }
 
 function clampNumber(value: number, min: number, max: number): number {
@@ -1960,7 +1960,12 @@ export function isValidRegistrationModel(raw: unknown): raw is RegistrationModel
     }
     case "piecewiseAffine": {
       if (!Array.isArray(m.vertices) || !Array.isArray(m.triangles) || m.triangles.length === 0) return false;
-      if (!m.vertices.every((p) => p && typeof p === "object" && allFinite([(p as WorkspacePoint).x, (p as WorkspacePoint).y]))) {
+      const vertexCount = m.vertices.length;
+      if (
+        !m.vertices.every(
+          (p) => p && typeof p === "object" && allFinite([(p as WorkspacePoint).x, (p as WorkspacePoint).y])
+        )
+      ) {
         return false;
       }
       return m.triangles.every((tri) => {
@@ -1977,9 +1982,9 @@ export function isValidRegistrationModel(raw: unknown): raw is RegistrationModel
           t.a >= 0 &&
           t.b >= 0 &&
           t.c >= 0 &&
-          t.a < m.vertices.length &&
-          t.b < m.vertices.length &&
-          t.c < m.vertices.length &&
+          t.a < vertexCount &&
+          t.b < vertexCount &&
+          t.c < vertexCount &&
           Boolean(matrix) &&
           allFinite([matrix?.a, matrix?.b, matrix?.c, matrix?.d, matrix?.e, matrix?.f])
         );

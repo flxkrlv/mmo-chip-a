@@ -11,6 +11,13 @@
 //
 // Pivot defaults to the moving image centre (stored in pivotX/Y).
 
+import type {
+  ControlPointRole,
+  RegistrationInterpolation,
+  RegistrationModel,
+  RegistrationModelSpec
+} from "./registration.js";
+
 export interface WorkspacePoint {
   x: number;
   y: number;
@@ -31,10 +38,175 @@ export interface WorkspaceControlPoint {
   id: string;
   ref: WorkspacePoint;
   move: WorkspacePoint;
+  /** Fit/validation role; missing means `fit` for schema v1 sessions. */
+  role?: ControlPointRole;
 }
 
 export type WorkspaceMode = "registration" | "stitch";
 export type WorkspaceScope = "global" | "project";
+
+export type WorkspaceComparisonMode =
+  | "overlay"
+  | "difference"
+  | "sideBySide"
+  | "checkerboard"
+  | "swipe"
+  | "blink"
+  | "beforeAfter";
+
+export interface WorkspaceRegistrationDisplay {
+  comparisonMode: WorkspaceComparisonMode;
+  /** Overlay moving opacity over the reference, 0..1. */
+  blend: number;
+  /** Checkerboard cell size in native reference pixels. */
+  checkerSize: number;
+  /** Swipe divider position, 0..1 from left. */
+  swipePosition: number;
+  /** Blink interval in milliseconds. */
+  blinkIntervalMs: number;
+  grayscale: boolean;
+  invert: boolean;
+  showGrid: boolean;
+  showResiduals: boolean;
+  showMarkers: boolean;
+  linkedNavigation: boolean;
+  showLoupe: boolean;
+  gridColumns: number;
+  gridRows: number;
+}
+
+export interface WorkspaceAppliedRegistration {
+  spec: RegistrationModelSpec;
+  model: RegistrationModel;
+  /** Control-point ids that contributed to the fit (role = fit). */
+  fitPointIds: string[];
+  fitPointCount: number;
+  fitRms: number;
+  fitRmsUm?: number | null;
+  checkRms?: number | null;
+  checkRmsUm?: number | null;
+  checkPointCount?: number;
+  /** Signature of fit inputs at fit time, used for stale detection. */
+  signature?: string;
+  fittedAt: string;
+}
+
+export interface WorkspaceRegistration {
+  selectedModel: RegistrationModelSpec;
+  appliedModel: WorkspaceAppliedRegistration | null;
+  display: WorkspaceRegistrationDisplay;
+}
+
+export type WorkspaceExportFrame = "reference" | "movingBounds";
+
+export interface WorkspaceExportConfig {
+  frame: WorkspaceExportFrame;
+  interpolation: RegistrationInterpolation;
+  /** Rows rendered per band in the server renderer. */
+  bandRows: number;
+  /** Tile size used by tiled preview/export clients. */
+  tileSize: number;
+  /** "transparent" or a `#rrggbb` background colour. */
+  background: "transparent" | string;
+}
+
+export function defaultRegistrationDisplay(): WorkspaceRegistrationDisplay {
+  return {
+    comparisonMode: "overlay",
+    blend: 0.5,
+    checkerSize: 32,
+    swipePosition: 0.5,
+    blinkIntervalMs: 700,
+    grayscale: false,
+    invert: false,
+    showGrid: false,
+    showResiduals: true,
+    showMarkers: true,
+    linkedNavigation: true,
+    showLoupe: false,
+    gridColumns: 12,
+    gridRows: 8
+  };
+}
+
+export function normalizeRegistrationDisplay(
+  raw: Partial<WorkspaceRegistrationDisplay> | null | undefined
+): WorkspaceRegistrationDisplay {
+  const defaults = defaultRegistrationDisplay();
+  const input = raw && typeof raw === "object" ? raw : {};
+  const modes: WorkspaceComparisonMode[] = [
+    "overlay",
+    "difference",
+    "sideBySide",
+    "checkerboard",
+    "swipe",
+    "blink",
+    "beforeAfter"
+  ];
+  const number = (value: unknown, fallback: number, min: number, max: number): number =>
+    typeof value === "number" && Number.isFinite(value)
+      ? Math.min(max, Math.max(min, value))
+      : fallback;
+  const int = (value: unknown, fallback: number, min: number, max: number): number =>
+    Math.round(number(value, fallback, min, max));
+  return {
+    comparisonMode:
+      typeof input.comparisonMode === "string" && (modes as string[]).includes(input.comparisonMode)
+        ? (input.comparisonMode as WorkspaceComparisonMode)
+        : defaults.comparisonMode,
+    blend: number(input.blend, defaults.blend, 0, 1),
+    checkerSize: int(input.checkerSize, defaults.checkerSize, 4, 256),
+    swipePosition: number(input.swipePosition, defaults.swipePosition, 0, 1),
+    blinkIntervalMs: int(input.blinkIntervalMs, defaults.blinkIntervalMs, 100, 5000),
+    grayscale: input.grayscale === true,
+    invert: input.invert === true,
+    showGrid: input.showGrid === true,
+    showResiduals: input.showResiduals !== false,
+    showMarkers: input.showMarkers !== false,
+    linkedNavigation: input.linkedNavigation !== false,
+    showLoupe: input.showLoupe === true,
+    gridColumns: int(input.gridColumns, defaults.gridColumns, 2, 64),
+    gridRows: int(input.gridRows, defaults.gridRows, 2, 64)
+  };
+}
+
+export function defaultExportConfig(schemaVersion: 1 | 2 = 2): WorkspaceExportConfig {
+  return {
+    frame: schemaVersion === 2 ? "reference" : "movingBounds",
+    interpolation: "bilinear",
+    bandRows: 128,
+    tileSize: 512,
+    background: "transparent"
+  };
+}
+
+export function normalizeExportConfig(
+  raw: Partial<WorkspaceExportConfig> | null | undefined,
+  schemaVersion: 1 | 2 = 2
+): WorkspaceExportConfig {
+  const defaults = defaultExportConfig(schemaVersion);
+  const input = raw && typeof raw === "object" ? raw : {};
+  const clampInt = (value: unknown, fallback: number, min: number, max: number): number => {
+    const n = typeof value === "number" && Number.isFinite(value) ? Math.round(value) : fallback;
+    return Math.min(max, Math.max(min, n));
+  };
+  const interpolation: RegistrationInterpolation =
+    input.interpolation === "nearest" || input.interpolation === "bicubic"
+      ? input.interpolation
+      : "bilinear";
+  const background =
+    typeof input.background === "string" && /^#[0-9a-fA-F]{6}$/.test(input.background)
+      ? input.background.toLowerCase()
+      : "transparent";
+  return {
+    frame:
+      input.frame === "reference" || input.frame === "movingBounds" ? input.frame : defaults.frame,
+    interpolation,
+    bandRows: clampInt(input.bandRows, defaults.bandRows, 16, 2048),
+    tileSize: clampInt(input.tileSize, defaults.tileSize, 64, 4096),
+    background
+  };
+}
 
 export interface WorkspaceSource {
   id: string;
@@ -94,6 +266,10 @@ export interface WorkspaceSession {
   auto?: WorkspaceAutoResult | null;
   stitch?: WorkspaceStitchConfig;
   history?: string[];
+  /** Session schema version. Missing means legacy v1 (moving-bounds export). */
+  schemaVersion?: 1 | 2;
+  registration?: WorkspaceRegistration;
+  exportConfig?: WorkspaceExportConfig;
 }
 
 export interface WorkspaceSessionsFile {

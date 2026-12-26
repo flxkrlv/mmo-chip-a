@@ -33,6 +33,8 @@ import {
   type ImageLibraryFormat,
   type ImageLibraryListQuery,
   type ImageLibraryListResponse,
+  type ImageLibraryProvenance,
+  type ImageLibraryProvenanceKind,
   type ImageLibrarySort,
   type ImageLibraryUsage,
   type ImageLibraryUsageRef
@@ -180,6 +182,102 @@ function normalizeCollections(raw: unknown): ImageLibraryCollection[] {
   return list;
 }
 
+const PROVENANCE_KINDS: ImageLibraryProvenanceKind[] = [
+  "registration-render",
+  "stitch-render",
+  "registered-copy"
+];
+
+function sanitizeJsonValue(value: unknown, depth = 0): unknown {
+  if (depth > 8) return undefined;
+  if (value === null) return null;
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
+  if (typeof value === "string") return value.length > 4096 ? value.slice(0, 4096) : value;
+  if (Array.isArray(value)) {
+    return value.slice(0, 512).map((item) => sanitizeJsonValue(item, depth + 1) ?? null);
+  }
+  if (typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    let count = 0;
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+      if (count >= 128) break;
+      if (!/^[A-Za-z0-9_.:-]{1,64}$/.test(key)) continue;
+      const sanitized = sanitizeJsonValue(item, depth + 1);
+      if (sanitized === undefined) continue;
+      out[key] = sanitized;
+      count++;
+    }
+    return out;
+  }
+  return undefined;
+}
+
+export function sanitizeImageProvenance(raw: unknown): ImageLibraryProvenance | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const input = raw as Record<string, unknown>;
+  const kind: ImageLibraryProvenanceKind = (PROVENANCE_KINDS as string[]).includes(String(input.kind))
+    ? (input.kind as ImageLibraryProvenanceKind)
+    : "registered-copy";
+  const optionalString = (value: unknown, max: number): string | undefined =>
+    typeof value === "string" && value.trim() ? value.trim().slice(0, max) : undefined;
+  const optionalAssetId = (value: unknown): string | undefined =>
+    typeof value === "string" && ASSET_ID_PATTERN.test(value) ? value : undefined;
+  const sourceAssetIds = Array.isArray(input.sourceAssetIds)
+    ? Array.from(
+        new Set(
+          input.sourceAssetIds.filter(
+            (value): value is string => typeof value === "string" && ASSET_ID_PATTERN.test(value)
+          )
+        )
+      ).slice(0, 32)
+    : [];
+  const provenance: ImageLibraryProvenance = {
+    kind,
+    createdAt:
+      typeof input.createdAt === "string" && input.createdAt.trim()
+        ? input.createdAt.trim().slice(0, 64)
+        : new Date(0).toISOString(),
+    sourceAssetIds
+  };
+  const sessionId = optionalString(input.sessionId, 64);
+  if (sessionId) provenance.sessionId = sessionId;
+  const sessionName = optionalString(input.sessionName, 200);
+  if (sessionName) provenance.sessionName = sessionName;
+  const referenceAssetId = optionalAssetId(input.referenceAssetId);
+  if (referenceAssetId) provenance.referenceAssetId = referenceAssetId;
+  const movingAssetId = optionalAssetId(input.movingAssetId);
+  if (movingAssetId) provenance.movingAssetId = movingAssetId;
+  const modelKind = optionalString(input.modelKind, 40);
+  if (modelKind) provenance.modelKind = modelKind;
+  const modelSummary = optionalString(input.modelSummary, 500);
+  if (modelSummary) provenance.modelSummary = modelSummary;
+  if (input.modelParameters && typeof input.modelParameters === "object" && !Array.isArray(input.modelParameters)) {
+    const params = sanitizeJsonValue(input.modelParameters);
+    if (params && typeof params === "object" && !Array.isArray(params)) {
+      provenance.modelParameters = params as Record<string, unknown>;
+    }
+  }
+  const exportFrame = optionalString(input.exportFrame, 40);
+  if (exportFrame) provenance.exportFrame = exportFrame;
+  const interpolation = optionalString(input.interpolation, 40);
+  if (interpolation) provenance.interpolation = interpolation;
+  if (typeof input.width === "number" && Number.isFinite(input.width) && input.width > 0) {
+    provenance.width = Math.round(input.width);
+  }
+  if (typeof input.height === "number" && Number.isFinite(input.height) && input.height > 0) {
+    provenance.height = Math.round(input.height);
+  }
+  if (
+    typeof input.rendererVersion === "number" &&
+    Number.isFinite(input.rendererVersion) &&
+    input.rendererVersion >= 0
+  ) {
+    provenance.rendererVersion = Math.round(input.rendererVersion);
+  }
+  return provenance;
+}
+
 function normalizeAsset(raw: unknown): ImageLibraryAsset | null {
   if (!raw || typeof raw !== "object") return null;
   const entry = raw as Partial<ImageLibraryAsset>;
@@ -204,7 +302,8 @@ function normalizeAsset(raw: unknown): ImageLibraryAsset | null {
     : [];
   if (!collections.includes(IMAGE_LIBRARY_DEFAULT_COLLECTION)) collections.unshift(IMAGE_LIBRARY_DEFAULT_COLLECTION);
   const now = new Date(0).toISOString();
-  return {
+  const provenance = sanitizeImageProvenance((entry as { provenance?: unknown }).provenance);
+  const asset: ImageLibraryAsset = {
     id: entry.id,
     name,
     originalFilename,
@@ -216,6 +315,8 @@ function normalizeAsset(raw: unknown): ImageLibraryAsset | null {
     updatedAt: typeof entry.updatedAt === "string" ? entry.updatedAt : now,
     collections
   };
+  if (provenance) asset.provenance = provenance;
+  return asset;
 }
 
 export async function readImageLibraryIndex(root: string): Promise<ImageLibraryIndex> {
@@ -328,19 +429,24 @@ export async function saveImageAsset(
     format: ImageLibraryFormat;
     name?: string;
     collections?: string[];
+    provenance?: ImageLibraryProvenance;
   }
 ): Promise<AddImageResult> {
   return withLibraryLock(root, async () => {
     const hash = await hashLibraryFile(params.filePath);
     const index = await readImageLibraryIndex(root);
+    const provenance = sanitizeImageProvenance(params.provenance);
     const existing = index.assets.find((asset) => asset.id === hash);
     if (existing) {
       const resolved = await findAssetFile(root, existing);
       if (resolved) {
-        if (resolved.format !== existing.format) {
-          existing.format = resolved.format;
-          await writeImageLibraryIndex(root, index);
+        let dirty = resolved.format !== existing.format;
+        if (dirty) existing.format = resolved.format;
+        if (provenance && JSON.stringify(existing.provenance ?? null) !== JSON.stringify(provenance)) {
+          existing.provenance = provenance;
+          dirty = true;
         }
+        if (dirty) await writeImageLibraryIndex(root, index);
         return { asset: existing, created: false };
       }
     }
@@ -362,6 +468,7 @@ export async function saveImageAsset(
       updatedAt: now,
       collections: [IMAGE_LIBRARY_DEFAULT_COLLECTION]
     };
+    if (provenance) asset.provenance = provenance;
     if (existing) {
       // Index referenced bytes whose file vanished: keep original timestamps/name.
       asset.name = existing.name;
@@ -382,7 +489,7 @@ export async function addImageToLibrary(
   root: string,
   filePath: string,
   originalFilename: string,
-  options: { name?: string; collections?: string[] } = {}
+  options: { name?: string; collections?: string[]; provenance?: ImageLibraryProvenance } = {}
 ): Promise<AddImageResult | null> {
   const head = await fs.readFile(filePath).catch(() => Buffer.alloc(0));
   if (!head.length) return null;
@@ -443,7 +550,8 @@ export async function addImageToLibrary(
     height,
     format,
     name: options.name,
-    collections: options.collections
+    collections: options.collections,
+    provenance: options.provenance
   });
   if (options.collections && options.collections.length > 0) {
     const updated = await updateLibraryAsset(root, result.asset.id, {
@@ -644,7 +752,7 @@ function sanitizeCollectionsList(
 export async function updateLibraryAsset(
   root: string,
   id: string,
-  patch: { name?: string; collections?: string[] }
+  patch: { name?: string; collections?: string[]; provenance?: ImageLibraryProvenance | null }
 ): Promise<ImageLibraryAsset | null> {
   if (!ASSET_ID_PATTERN.test(id)) return null;
   return withLibraryLock(root, async () => {
@@ -657,6 +765,12 @@ export async function updateLibraryAsset(
     }
     if (Array.isArray(patch.collections)) {
       asset.collections = sanitizeCollectionsList(patch.collections, index.collections);
+    }
+    if (patch.provenance === null) {
+      delete asset.provenance;
+    } else if (patch.provenance !== undefined) {
+      const provenance = sanitizeImageProvenance(patch.provenance);
+      if (provenance) asset.provenance = provenance;
     }
     asset.updatedAt = new Date().toISOString();
     await writeImageLibraryIndex(root, index);
