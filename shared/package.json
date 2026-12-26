@@ -13,6 +13,7 @@
     "./settings": "./src/settings.ts",
     "./imageLibrary": "./src/imageLibrary.ts",
     "./imageWorkspace": "./src/imageWorkspace.ts",
+    "./registration": "./src/registration.ts",
     "./qoi": "./src/qoi.ts"
   }
 }
