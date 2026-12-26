@@ -14,6 +14,7 @@
     "./imageLibrary": "./src/imageLibrary.ts",
     "./imageWorkspace": "./src/imageWorkspace.ts",
     "./registration": "./src/registration.ts",
+    "./registrationFixtures": "./src/registrationFixtures.ts",
     "./qoi": "./src/qoi.ts"
   }
 }
