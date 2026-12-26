@@ -32,6 +32,11 @@ import { useDies } from "../api/dies";
 import { useDialog } from "../components/Dialog";
 import { NumberField } from "../components/NumberField";
 import { ImagesWorkspaceTabs } from "../components/ImagesWorkspaceTabs";
+import {
+  RegistrationWorkbench,
+  type RegistrationWorkbenchHandle,
+  type RegistrationWorkbenchSummary
+} from "../components/RegistrationWorkbench";
 import { AppShell } from "../components/shell/AppShell";
 import { StatusBar } from "../components/shell/StatusBar";
 import { useToast } from "../components/Toast";
@@ -50,8 +55,13 @@ import {
   type WorkspaceHistory
 } from "../lib/workspaceHistory";
 import {
+  cloneWorkbenchSnapshot,
+  createDefaultWorkbenchSnapshot,
+  workbenchSnapshotFromSession,
+  type WorkbenchSnapshot
+} from "../lib/registrationWorkbench";
+import {
   buildWorkspaceSessionSnapshot,
-  drawRegistrationPreview,
   drawStitchPreview,
   fitTransformToReference,
   fitWorkspaceViewport,
@@ -69,77 +79,29 @@ import { WorkspaceTileManager } from "../lib/workspaceTiles";
 import { gridItems, newStitchConfig, stitchHit } from "../lib/stitchEditor";
 import { StitchPanel } from "../components/StitchPanel";
 import {
-  computeTransformGizmoGeometry,
-  cursorForGizmoHit,
-  drawTransformGizmo,
-  hitTestTransformGizmo,
-  moveTransformByScreenDelta,
-  pivotTransformToLocal,
-  rotateTransformByPointer,
-  scaleTransformToPointer,
-  type GizmoScaleHandle
-} from "../lib/workspaceTransformGizmo";
-import {
-  WORKSPACE_DEFAULT_BACKGROUND,
   STITCH_MAX_EDGE,
   stitchOutput,
   WORKSPACE_MAX_SCALE,
   WORKSPACE_MAX_SOURCES,
   WORKSPACE_MIN_SCALE,
-  fitTransformFromControlPoints,
   identityTransform,
   invertTransform,
   normalizeStitchConfig,
   normalizeTransform,
   type WorkspaceAutoResult,
-  type WorkspaceControlPoint,
   type WorkspaceMode,
-  type WorkspacePoint,
   type WorkspaceSession,
   type WorkspaceSource,
   type WorkspaceStitchConfig,
   type WorkspaceTransform
 } from "shared/imageWorkspace";
 
-const MAX_CONTROL_POINTS = 512;
 const LIBRARY_PAGE_LIMIT = 200;
 const PREVIEW_FALLBACK_DIM = 512;
-const GIZMO_ACCENT = "#4da3ff";
-const GIZMO_PIVOT = "#ffc857";
 
 type CanvasDrag =
   | { kind: "tile"; pointerId: number; sourceId: string; start: WorkspaceTransform; startX: number; startY: number; scale: number; moved: boolean }
-  | { kind: "pan"; pointerId: number; lastX: number; lastY: number }
-  | {
-      kind: "move";
-      pointerId: number;
-      start: WorkspaceTransform;
-      startX: number;
-      startY: number;
-      viewport: WorkspaceViewport;
-    }
-  | {
-      kind: "scale";
-      pointerId: number;
-      start: WorkspaceTransform;
-      handle: GizmoScaleHandle;
-      width: number;
-      height: number;
-      viewport: WorkspaceViewport;
-    }
-  | {
-      kind: "rotate";
-      pointerId: number;
-      start: WorkspaceTransform;
-      startPointer: WorkspacePoint;
-      viewport: WorkspaceViewport;
-    }
-  | {
-      kind: "pivot";
-      pointerId: number;
-      start: WorkspaceTransform;
-      viewport: WorkspaceViewport;
-    };
+  | { kind: "pan"; pointerId: number; lastX: number; lastY: number };
 
 function SectionTitle({ children }: { children: ReactNode }) {
   return (
@@ -309,12 +271,12 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
   const [sessionCreatedAt, setSessionCreatedAt] = useState<string | null>(null);
   const [name, setName] = useState(t("workspace:untitled"));
   const [mode, setMode] = useState<WorkspaceMode>("registration");
+  const [schemaVersion, setSchemaVersion] = useState<1 | 2>(2);
   const [sources, setSources] = useState<WorkspaceSource[]>([]);
   const [referenceId, setReferenceId] = useState<string | null>(null);
   const [moveId, setMoveId] = useState<string | null>(null);
   const [transform, setTransform] = useState<WorkspaceTransform>(() => identityTransform());
   const [history, setHistory] = useState<WorkspaceHistory>(() => createWorkspaceHistory());
-  const [controlPoints, setControlPoints] = useState<WorkspaceControlPoint[]>([]);
   const [method, setMethod] = useState<WorkspaceSession["method"]>("manual");
   const [autoResult, setAutoResult] = useState<WorkspaceAutoResult | null>(null);
   const [stitch, setStitch] = useState(newStitchConfig);
@@ -326,11 +288,18 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
   const [stitchFuture, setStitchFuture] = useState<WorkspaceStitchConfig[]>([]);
   const activeTile = sources.find(s => s.id === selectedTile) ?? sources[0];
   const fileInput = useRef<HTMLInputElement>(null);
-  const [fitInfo, setFitInfo] = useState<{ method: string; rms: number } | null>(null);
 
-  // Preview / view state
-  const [previewMode, setPreviewMode] = useState<"overlay" | "sxs" | "diff">("overlay");
-  const [blend, setBlend] = useState(1);
+  // Advanced registration workbench state (kept in a ref while unmounted).
+  const wbRef = useRef<RegistrationWorkbenchHandle>(null);
+  const wbCacheRef = useRef<WorkbenchSnapshot>(createDefaultWorkbenchSnapshot(2));
+  const [wbSeed, setWbSeed] = useState<{ token: number; snapshot: WorkbenchSnapshot }>(() => ({
+    token: 0,
+    snapshot: createDefaultWorkbenchSnapshot(2)
+  }));
+  const [wbSummary, setWbSummary] = useState<RegistrationWorkbenchSummary | null>(null);
+  const [wbHistory, setWbHistory] = useState({ canUndo: false, canRedo: false });
+
+  // Preview / view state (stitch canvas)
   const [viewport, setViewport] = useState<WorkspaceViewport>({ scale: 1, offsetX: 0, offsetY: 0 });
   const [canvasSize, setCanvasSize] = useState({ width: 800, height: 520 });
   const [fitNonce, setFitNonce] = useState(0);
@@ -351,6 +320,10 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     width: number;
     height: number;
     kind: "registered" | "stitch";
+    frame?: "reference" | "movingBounds";
+    modelKind?: string;
+    interpolation?: string;
+    legacy?: boolean;
   } | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -358,7 +331,6 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
   const dragRef = useRef<CanvasDrag | null>(null);
   const transformRef = useRef(transform);
   const sourceSeqRef = useRef(0);
-  const cpSeqRef = useRef(0);
   const tileManagerRef = useRef<WorkspaceTileManager | null>(null);
   if (!tileManagerRef.current) tileManagerRef.current = new WorkspaceTileManager();
   const tileManager = tileManagerRef.current;
@@ -456,32 +428,10 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     })) };
   }, [nativeLayout, stitch]);
 
-  const gizmoDims = useMemo(() => {
-    if (!moveSource) return null;
-    const drawable = images.get(moveSource.id);
-    return drawable ? { width: drawable.width, height: drawable.height } : null;
-  }, [images, moveSource]);
-
-  const gizmoGeometry = useMemo(() => {
-    if (mode !== "registration" || previewMode === "sxs" || !gizmoDims) return null;
-    return computeTransformGizmoGeometry(
-      gizmoDims.width,
-      gizmoDims.height,
-      transform,
-      viewport
-    );
-  }, [gizmoDims, mode, previewMode, transform, viewport]);
-
   const fitContent = useMemo(() => {
-    if (mode === "registration") {
-      return {
-        width: Math.max(1, referenceSource?.width ?? PREVIEW_FALLBACK_DIM),
-        height: Math.max(1, referenceSource?.height ?? PREVIEW_FALLBACK_DIM)
-      };
-    }
     if (previewLayout.ok) return { width: previewLayout.width, height: previewLayout.height };
     return { width: PREVIEW_FALLBACK_DIM, height: PREVIEW_FALLBACK_DIM };
-  }, [mode, referenceSource, previewLayout]);
+  }, [previewLayout]);
 
   const fitViewport = useMemo(
     () => fitWorkspaceViewport(fitContent.width, fitContent.height, canvasSize.width, canvasSize.height),
@@ -489,7 +439,11 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
   );
   const zoomPercent = Math.max(1, Math.round((viewport.scale / fitViewport.scale) * 100));
 
-  const buildSnapshot = useCallback((): WorkspaceSession => {
+  const buildSnapshot = useCallback((wbSnapshot?: WorkbenchSnapshot): WorkspaceSession => {
+    const wb =
+      wbSnapshot ??
+      (mode === "registration" ? wbRef.current?.getSnapshot() : null) ??
+      wbCacheRef.current;
     return buildWorkspaceSessionSnapshot({
       sessionId,
       name,
@@ -499,24 +453,27 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
       referenceId,
       moveId,
       transform,
-      controlPoints,
+      controlPoints: wb.controlPoints,
       method,
       auto: autoResult,
-      stitch: normalizeStitchConfig(stitch)
+      stitch: normalizeStitchConfig(stitch),
+      schemaVersion,
+      registration: wb.registration,
+      exportConfig: wb.exportConfig
     });
   }, [
+    mode,
     sessionId,
     name,
-    mode,
     sessionCreatedAt,
     sources,
     referenceId,
     moveId,
     transform,
-    controlPoints,
     method,
     autoResult,
-    stitch
+    stitch,
+    schemaVersion
   ]);
 
   // ---- Load sessions ----
@@ -626,54 +583,38 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     [applyTransformEdit, transform]
   );
 
-  // Live pointer edits update the preview without pushing history; the drag
-  // gesture commits one history entry on pointerup.
-  const applyLiveTransform = useCallback((next: WorkspaceTransform) => {
-    const normalized = normalizeTransform(next);
-    transformRef.current = normalized;
-    setTransform(normalized);
+  const seedWorkbench = useCallback((snapshot: WorkbenchSnapshot) => {
+    const copy = cloneWorkbenchSnapshot(snapshot);
+    wbCacheRef.current = copy;
+    setWbSeed((prev) => ({ token: prev.token + 1, snapshot: cloneWorkbenchSnapshot(copy) }));
   }, []);
 
-  const canUndo = !busy && (mode === "stitch" ? stitchPast : history.past).length > 0;
-  const canRedo = !busy && (mode === "stitch" ? stitchFuture : history.future).length > 0;
+  const switchMode = useCallback(
+    (next: WorkspaceMode) => {
+      if (next === mode) return;
+      if (mode === "registration") {
+        const live = wbRef.current?.getSnapshot();
+        if (live) wbCacheRef.current = cloneWorkbenchSnapshot(live);
+      }
+      if (next === "registration") {
+        setWbSeed((prev) => ({
+          token: prev.token + 1,
+          snapshot: cloneWorkbenchSnapshot(wbCacheRef.current)
+        }));
+      }
+      setMode(next);
+    },
+    [mode]
+  );
+
+  const handleWorkbenchStateChange = useCallback((snapshot: WorkbenchSnapshot) => {
+    wbCacheRef.current = snapshot;
+  }, []);
+
   const rememberStitch = useCallback(() => {
     setStitchPast(past => [...past.slice(-49), stitch]);
     setStitchFuture([]);
   }, [stitch]);
-
-  const undo = useCallback(() => {
-    if (!canUndo) return;
-    if (mode === "stitch") {
-      setStitch(stitchPast[stitchPast.length - 1]);
-      setFitNonce(n => n + 1);
-      setStitchPast(stitchPast.slice(0, -1));
-      setStitchFuture(future => [...future, stitch]);
-      return;
-    }
-    const result = undoWorkspaceHistory(history, transform);
-    if (!result) return;
-    setHistory(result.history);
-    transformRef.current = result.transform;
-    setTransform(result.transform);
-    setMethod("manual");
-  }, [canUndo, mode, stitch, stitchPast, history, transform]);
-
-  const redo = useCallback(() => {
-    if (!canRedo) return;
-    if (mode === "stitch") {
-      setStitch(stitchFuture[stitchFuture.length - 1]);
-      setFitNonce(n => n + 1);
-      setStitchFuture(stitchFuture.slice(0, -1));
-      setStitchPast(past => [...past, stitch]);
-      return;
-    }
-    const result = redoWorkspaceHistory(history, transform);
-    if (!result) return;
-    setHistory(result.history);
-    transformRef.current = result.transform;
-    setTransform(result.transform);
-    setMethod("manual");
-  }, [canRedo, mode, stitch, stitchFuture, history, transform]);
 
   const nudge = useCallback(
     (dx: number, dy: number) => {
@@ -719,16 +660,20 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
   }, [applyTransformEdit, moveSource, referenceSource, toast, t]);
 
   // ---- Session actions ----
+  // ---- Session actions ----
   const resetDraft = useCallback(() => {
     setSessionId(null);
     setSessionCreatedAt(null);
     setName(t("workspace:untitled"));
+    setSchemaVersion(2);
+    seedWorkbench(createDefaultWorkbenchSnapshot(2));
+    setWbSummary(null);
+    setWbHistory({ canUndo: false, canRedo: false });
     setSources([]);
     setReferenceId(null);
     setMoveId(null);
     setTransform(identityTransform());
     setHistory(createWorkspaceHistory());
-    setControlPoints([]);
     setMethod("manual");
     setAutoResult(null);
     setStitch(newStitchConfig());
@@ -737,13 +682,10 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     setStitchPast([]);
     setStitchFuture([]);
     selectTile(null);
-    setFitInfo(null);
     setStitchJob(null);
     setResultImage(null);
-    setPreviewMode("overlay");
-    setBlend(1);
     setFitNonce((nonce) => nonce + 1);
-  }, [t]);
+  }, [seedWorkbench, t]);
 
   const handleNewSession = useCallback(async () => {
     if (sources.length > 0) {
@@ -760,16 +702,20 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
         resetDraft();
         return;
       }
+      const version: 1 | 2 = session.schemaVersion === 2 ? 2 : 1;
       setSessionId(session.id);
       setSessionCreatedAt(session.createdAt);
       setName(session.name);
       setMode(session.mode);
+      setSchemaVersion(version);
+      seedWorkbench(workbenchSnapshotFromSession(session));
+      setWbSummary(null);
+      setWbHistory({ canUndo: false, canRedo: false });
       setSources(session.sources);
       setReferenceId(session.referenceId);
       setMoveId(session.moveId);
       setTransform(normalizeTransform(session.transform));
       setHistory(createWorkspaceHistory());
-      setControlPoints(session.controlPoints);
       setMethod(session.method);
       setAutoResult(session.auto ?? null);
       setStitch(normalizeStitchConfig({ ...session.stitch, outputMaxEdge: STITCH_MAX_EDGE }));
@@ -778,14 +724,11 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
       setStitchPast([]);
       setStitchFuture([]);
       selectTile(null);
-      setFitInfo(null);
       setStitchJob(null);
       setResultImage(null);
-      setPreviewMode("overlay");
-      setBlend(1);
       setFitNonce((nonce) => nonce + 1);
     },
-    [resetDraft, sessions]
+    [resetDraft, seedWorkbench, sessions]
   );
 
   const saveSession = useCallback(async () => {
@@ -884,7 +827,6 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
       setStitchFuture([]);
       setSources(next);
       setAutoResult(null);
-      setFitInfo(null);
       const ref = referenceId ?? next[0].id;
       setReferenceId(ref);
       if (!moveId) setMoveId(next.find(s => s.id !== ref)?.id ?? null);
@@ -921,7 +863,6 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
       setStitch(prev => ({ ...prev, items: prev.items?.filter(item => item.sourceId !== id) }));
       setSources(next);
       setAutoResult(null);
-      setFitInfo(null);
       let nextReference = referenceId === id ? null : referenceId;
       if (!next.some((source) => source.id === nextReference)) nextReference = next[0]?.id ?? null;
       let nextMove = moveId === id ? null : moveId;
@@ -943,7 +884,6 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
         setMoveId(previousReference && previousReference !== id ? previousReference : null);
       }
       setAutoResult(null);
-      setFitInfo(null);
     },
     [moveId, referenceId]
   );
@@ -957,7 +897,6 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
         setReferenceId(previousMove && previousMove !== id ? previousMove : null);
       }
       setAutoResult(null);
-      setFitInfo(null);
     },
     [moveId, referenceId]
   );
@@ -975,68 +914,6 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     },
     []
   );
-
-  // ---- Control points ----
-  const addControlPoint = useCallback(() => {
-    if (controlPoints.length >= MAX_CONTROL_POINTS) {
-      toast.warning(
-        t("workspace:toasts.controlPointLimit"),
-        t("workspace:toasts.controlPointLimitDetail", { max: MAX_CONTROL_POINTS })
-      );
-      return;
-    }
-    const id = `cp-${Date.now().toString(36)}-${++cpSeqRef.current}`;
-    setControlPoints((prev) => [
-      ...prev,
-      {
-        id,
-        ref: {
-          x: (referenceSource?.width ?? 0) / 2,
-          y: (referenceSource?.height ?? 0) / 2
-        },
-        move: {
-          x: (moveSource?.width ?? 0) / 2,
-          y: (moveSource?.height ?? 0) / 2
-        }
-      }
-    ]);
-    setFitInfo(null);
-  }, [controlPoints.length, moveSource, referenceSource, toast, t]);
-
-  const updateControlPoint = useCallback(
-    (id: string, role: "ref" | "move", axis: "x" | "y", value: number) => {
-      setControlPoints((prev) =>
-        prev.map((point) => {
-          if (point.id !== id) return point;
-          const updated = { ...point[role], [axis]: value };
-          return role === "ref" ? { ...point, ref: updated } : { ...point, move: updated };
-        })
-      );
-    },
-    []
-  );
-
-  const removeControlPoint = useCallback((id: string) => {
-    setControlPoints((prev) => prev.filter((point) => point.id !== id));
-    setFitInfo(null);
-  }, []);
-
-  const fitControlPoints = useCallback(() => {
-    const result = fitTransformFromControlPoints(
-      controlPoints.map((point) => ({ ref: point.ref, move: point.move }))
-    );
-    if (!result) {
-      toast.warning(t("workspace:toasts.noControlPoints"), t("workspace:toasts.noControlPointsDetail"));
-      return;
-    }
-    applyTransformEdit(result.transform, false);
-    setMethod("control-points");
-    setFitInfo({ method: result.method, rms: result.rms });
-    toast.success(
-      t("workspace:toasts.transformFitted"),
-      t("workspace:toasts.transformFittedDetail", { method: result.method, rms: result.rms.toFixed(3) })
-    );
-  }, [applyTransformEdit, controlPoints, toast, t]);
 
   // ---- Auto registration ----
   const runAutoRegister = useCallback(async () => {
@@ -1080,36 +957,46 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
   }, [applyTransformEdit, autoResult, toast, t]);
 
   // ---- Render registered copy ----
-  const renderCopy = useCallback(async () => {
-    if (!moveSource) {
-      toast.warning(t("workspace:toasts.noMovingSource"), t("workspace:toasts.noMovingSourceDetail"));
-      return;
-    }
-    setRendering(true);
-    try {
-      const response = await renderWorkspaceCopy(dieId, buildSnapshot());
-      setResultImage({
-        assetId: response.asset.id,
-        name: response.asset.name,
-        width: response.width,
-        height: response.height,
-        kind: "registered"
-      });
-      setLibraryRefresh((n) => n + 1);
-      toast.success(
-        t("workspace:toasts.registeredSaved"),
-        t("workspace:toasts.registeredSavedDetail", {
+  // ---- Render registered copy ----
+  const renderCopy = useCallback(
+    async (wbSnapshot?: WorkbenchSnapshot) => {
+      if (!moveSource) {
+        toast.warning(t("workspace:toasts.noMovingSource"), t("workspace:toasts.noMovingSourceDetail"));
+        return;
+      }
+      setRendering(true);
+      try {
+        const snapshot = buildSnapshot(wbSnapshot);
+        const usedLegacy = !snapshot.registration?.appliedModel;
+        const response = await renderWorkspaceCopy(dieId, snapshot);
+        setResultImage({
+          assetId: response.asset.id,
           name: response.asset.name,
           width: response.width,
-          height: response.height
-        })
-      );
-    } catch (error) {
-      toast.error(t("workspace:toasts.renderFailed"), (error as Error).message);
-    } finally {
-      setRendering(false);
-    }
-  }, [buildSnapshot, dieId, moveSource, toast, t]);
+          height: response.height,
+          kind: "registered",
+          frame: response.frame,
+          modelKind: response.modelKind,
+          interpolation: response.interpolation,
+          legacy: usedLegacy
+        });
+        setLibraryRefresh((n) => n + 1);
+        toast.success(
+          t("workspace:toasts.registeredSaved"),
+          t("workspace:toasts.registeredSavedDetail", {
+            name: response.asset.name,
+            width: response.width,
+            height: response.height
+          })
+        );
+      } catch (error) {
+        toast.error(t("workspace:toasts.renderFailed"), (error as Error).message);
+      } finally {
+        setRendering(false);
+      }
+    },
+    [buildSnapshot, dieId, moveSource, toast, t]
+  );
 
   // ---- Stitch config / job ----
   const updateStitch = useCallback((patch: Partial<WorkspaceStitchConfig>) => {
@@ -1178,8 +1065,9 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     }
   }, [dieId, stitchJob, toast, t]);
 
-  // ---- Canvas size observer ----
+  // ---- Canvas size observer (stitch) ----
   useEffect(() => {
+    if (mode !== "stitch") return;
     const element = wrapperRef.current;
     if (!element) return;
     const update = () => {
@@ -1193,13 +1081,14 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     const observer = new ResizeObserver(update);
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [mode]);
 
   // Keep the viewport fixed while a tile changes the mosaic bounds.
-  const fitKey = mode === "stitch" ? sourceKey : `${fitContent.width}:${fitContent.height}`;
+  const fitKey = sourceKey;
   useEffect(() => {
+    if (mode !== "stitch") return;
     const fit = { ...fitViewport };
-    if (mode === "stitch" && nativeLayout.ok && previewLayout.ok) {
+    if (nativeLayout.ok && previewLayout.ok) {
       const origin = nativeLayout.placements[0].transform;
       const world = previewLayout.placements[0].transform;
       fit.offsetX += (origin.dx - world.dx) * fit.scale;
@@ -1208,10 +1097,11 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     setViewport(fit);
     // fitNonce lets Reset view / double-click force a re-fit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fitKey, canvasSize.width, canvasSize.height, fitNonce, mode, referenceId]);
+  }, [fitKey, canvasSize.width, canvasSize.height, fitNonce, mode]);
 
-  // ---- Draw preview ----
+  // ---- Draw stitch preview ----
   useEffect(() => {
+    if (mode !== "stitch") return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -1223,31 +1113,6 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     }
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    if (mode === "registration") {
-      drawRegistrationPreview(ctx, {
-        cssWidth: canvasSize.width,
-        cssHeight: canvasSize.height,
-        dpr,
-        viewport,
-        mode: previewMode,
-        blend,
-        background: WORKSPACE_DEFAULT_BACKGROUND,
-        reference: referenceSource ? images.get(referenceSource.id) ?? null : null,
-        moving: moveSource ? images.get(moveSource.id) ?? null : null,
-        transform,
-        tiles: tileManager,
-        referenceId: referenceSource ? tileSourceKeys.get(referenceSource.id) ?? null : null,
-        movingId: moveSource ? tileSourceKeys.get(moveSource.id) ?? null : null
-      });
-      if (gizmoGeometry && previewMode !== "sxs") {
-        drawTransformGizmo(ctx, gizmoGeometry, {
-          dpr,
-          accent: GIZMO_ACCENT,
-          pivotColor: GIZMO_PIVOT
-        });
-      }
-      return;
-    }
     if (previewLayout.ok) {
       drawStitchPreview(ctx, {
         cssWidth: canvasSize.width,
@@ -1271,12 +1136,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     ctx.fillRect(0, 0, canvasSize.width, canvasSize.height);
   }, [
     mode,
-    previewMode,
-    blend,
     viewport,
-    transform,
-    referenceSource,
-    moveSource,
     images,
     canvasSize,
     previewLayout,
@@ -1285,18 +1145,17 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     sources,
     tileOpacity,
     showLabels,
-    gizmoGeometry,
     tileManager,
     tileSourceKeys,
     tileTick
   ]);
 
-  // ---- Wheel zoom (non-passive) ----
+  // ---- Wheel zoom (non-passive, stitch) ----
   useEffect(() => {
+    if (mode !== "stitch") return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const onWheel = (event: WheelEvent) => {
-      if (mode === "registration" && previewMode === "sxs") return;
       event.preventDefault();
       const rect = canvas.getBoundingClientRect();
       const anchor = { x: event.clientX - rect.left, y: event.clientY - rect.top };
@@ -1305,13 +1164,65 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     };
     canvas.addEventListener("wheel", onWheel, { passive: false });
     return () => canvas.removeEventListener("wheel", onWheel);
-  }, [mode, previewMode]);
+  }, [mode]);
+
+  // ---- Undo / redo (workbench first) ----
+  const undo = useCallback(() => {
+    if (busy) return;
+    if (mode === "registration") {
+      if (wbRef.current?.undo()) return;
+      const result = undoWorkspaceHistory(history, transform);
+      if (!result) return;
+      setHistory(result.history);
+      transformRef.current = result.transform;
+      setTransform(result.transform);
+      setMethod("manual");
+      return;
+    }
+    if (stitchPast.length === 0) return;
+    setStitch(stitchPast[stitchPast.length - 1]);
+    setFitNonce(n => n + 1);
+    setStitchPast(stitchPast.slice(0, -1));
+    setStitchFuture(future => [...future, stitch]);
+  }, [busy, mode, history, transform, stitch, stitchPast]);
+
+  const redo = useCallback(() => {
+    if (busy) return;
+    if (mode === "registration") {
+      if (wbRef.current?.redo()) return;
+      const result = redoWorkspaceHistory(history, transform);
+      if (!result) return;
+      setHistory(result.history);
+      transformRef.current = result.transform;
+      setTransform(result.transform);
+      setMethod("manual");
+      return;
+    }
+    if (stitchFuture.length === 0) return;
+    setStitch(stitchFuture[stitchFuture.length - 1]);
+    setFitNonce(n => n + 1);
+    setStitchFuture(stitchFuture.slice(0, -1));
+    setStitchPast(past => [...past, stitch]);
+  }, [busy, mode, history, transform, stitch, stitchFuture]);
+
+  const canUndo =
+    !busy &&
+    (mode === "stitch"
+      ? stitchPast.length > 0
+      : wbHistory.canUndo || history.past.length > 0);
+  const canRedo =
+    !busy &&
+    (mode === "stitch"
+      ? stitchFuture.length > 0
+      : wbHistory.canRedo || history.future.length > 0);
 
   // ---- Keyboard shortcuts ----
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (shouldIgnoreShortcut(event)) return;
+      if (mode === "registration" && wbRef.current?.handleKeyDown(event)) return;
       if (event.code === "Space") {
+        if (mode === "registration") return;
         const target = event.target as HTMLElement | null;
         if (target?.closest?.("button, a, [role='button']")) return;
         event.preventDefault();
@@ -1368,9 +1279,13 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
       }
     };
     const onKeyUp = (event: KeyboardEvent) => {
+      if (mode === "registration") wbRef.current?.handleKeyUp(event);
       if (event.code === "Space") setSpaceHeld(false);
     };
-    const onBlur = () => setSpaceHeld(false);
+    const onBlur = () => {
+      if (mode === "registration") wbRef.current?.handleBlur();
+      setSpaceHeld(false);
+    };
     window.addEventListener("keydown", onKey);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", onBlur);
@@ -1381,10 +1296,10 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     };
   }, [mode, nudge, redo, undo, busy, activeTile, previewLayout, updateManualItem, showLabels]);
 
-  // Reset the hover cursor when the preview mode changes.
+  // Reset the hover cursor when switching modes.
   useEffect(() => {
-    setCanvasCursor(mode === "registration" && previewMode !== "sxs" ? "default" : "grab");
-  }, [mode, previewMode]);
+    setCanvasCursor(mode === "stitch" ? "grab" : "default");
+  }, [mode]);
 
   // ---- Stitch polling ----
   const activeJobId = stitchJob && (stitchJob.status === "queued" || stitchJob.status === "running")
@@ -1457,9 +1372,10 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeJobId, activeJobStatus, dieId]);
 
-  // ---- Canvas pointer tools: layer gizmo + non-primary pan ----
+  // ---- Canvas pointer tools: pan + tile drag (stitch) ----
   const onPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLCanvasElement>) => {
+      if (mode !== "stitch") return;
       const canvas = event.currentTarget;
       const rect = canvas.getBoundingClientRect();
       const cssPoint = { x: event.clientX - rect.left, y: event.clientY - rect.top };
@@ -1479,96 +1395,22 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
       }
       if (event.button !== 0) return;
       canvas.focus({ preventScroll: true });
-      if (mode === "stitch") {
-        if (!previewLayout.ok || busy || !showLabels) return;
-        const hit = stitchHit(previewLayout.placements, sources, viewportToNative(cssPoint, viewport), activeTile?.id ?? null);
-        if (!hit) return;
-        selectTile(hit.sourceId);
-        canvas.setPointerCapture(event.pointerId);
-        dragRef.current = { kind: "tile", sourceId: hit.sourceId, pointerId: event.pointerId, start: hit.transform,
-          startX: event.clientX, startY: event.clientY, scale: viewport.scale, moved: false };
-        setCanvasCursor("grabbing");
-        return;
-      }
-      if (previewMode === "sxs" || !gizmoDims) return;
-      const start = transformRef.current;
-      const geometry = computeTransformGizmoGeometry(
-        gizmoDims.width,
-        gizmoDims.height,
-        start,
-        viewport
-      );
-      const hit = hitTestTransformGizmo(cssPoint, geometry);
+      if (!previewLayout.ok || busy || !showLabels) return;
+      const hit = stitchHit(previewLayout.placements, sources, viewportToNative(cssPoint, viewport), activeTile?.id ?? null);
       if (!hit) return;
-      event.preventDefault();
+      selectTile(hit.sourceId);
       canvas.setPointerCapture(event.pointerId);
-      if (hit.kind === "body") {
-        dragRef.current = {
-          kind: "move",
-          pointerId: event.pointerId,
-          start,
-          startX: event.clientX,
-          startY: event.clientY,
-          viewport
-        };
-        setCanvasCursor("move");
-      } else if (hit.kind === "handle") {
-        dragRef.current = {
-          kind: "scale",
-          pointerId: event.pointerId,
-          start,
-          handle: hit.handle,
-          width: gizmoDims.width,
-          height: gizmoDims.height,
-          viewport
-        };
-      } else if (hit.kind === "rotate") {
-        dragRef.current = {
-          kind: "rotate",
-          pointerId: event.pointerId,
-          start,
-          startPointer: viewportToNative(cssPoint, viewport),
-          viewport
-        };
-        setCanvasCursor("grabbing");
-      } else {
-        dragRef.current = {
-          kind: "pivot",
-          pointerId: event.pointerId,
-          start,
-          viewport
-        };
-        setCanvasCursor("crosshair");
-      }
+      dragRef.current = { kind: "tile", sourceId: hit.sourceId, pointerId: event.pointerId, start: hit.transform,
+        startX: event.clientX, startY: event.clientY, scale: viewport.scale, moved: false };
+      setCanvasCursor("grabbing");
     },
-    [gizmoDims, mode, previewMode, spaceHeld, viewport, previewLayout, sources, busy, activeTile, showLabels]
+    [mode, spaceHeld, viewport, previewLayout, sources, busy, activeTile, showLabels]
   );
 
   const onPointerMove = useCallback(
     (event: ReactPointerEvent<HTMLCanvasElement>) => {
       const drag = dragRef.current;
-      if (!drag || drag.pointerId !== event.pointerId) {
-        if (mode === "registration" && previewMode !== "sxs" && gizmoDims) {
-          const rect = event.currentTarget.getBoundingClientRect();
-          const point = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-          const geometry = computeTransformGizmoGeometry(
-            gizmoDims.width,
-            gizmoDims.height,
-            transformRef.current,
-            viewport
-          );
-          const hit = hitTestTransformGizmo(point, geometry);
-          const current = transformRef.current;
-          const nextCursor = cursorForGizmoHit(
-            hit,
-            current.rotationDeg,
-            current.flipX,
-            current.flipY
-          );
-          setCanvasCursor((cursor) => (cursor === nextCursor ? cursor : nextCursor));
-        }
-        return;
-      }
+      if (!drag || drag.pointerId !== event.pointerId) return;
       if (drag.kind === "tile") {
         const dx = Math.round((event.clientX - drag.startX) / drag.scale);
         const dy = Math.round((event.clientY - drag.startY) / drag.scale);
@@ -1577,47 +1419,13 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
         drag.moved = true;
         return;
       }
-      if (drag.kind === "pan") {
-        const dx = event.clientX - drag.lastX;
-        const dy = event.clientY - drag.lastY;
-        drag.lastX = event.clientX;
-        drag.lastY = event.clientY;
-        setViewport((current) => panWorkspaceViewport(current, dx, dy));
-        return;
-      }
-      const rect = event.currentTarget.getBoundingClientRect();
-      const cssPoint = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-      const pointerNative = viewportToNative(cssPoint, drag.viewport);
-      if (drag.kind === "move") {
-        applyLiveTransform(
-          moveTransformByScreenDelta(
-            drag.start,
-            event.clientX - drag.startX,
-            event.clientY - drag.startY,
-            drag.viewport,
-            event.shiftKey
-          )
-        );
-      } else if (drag.kind === "scale") {
-        applyLiveTransform(
-          scaleTransformToPointer(
-            drag.start,
-            drag.handle,
-            drag.width,
-            drag.height,
-            pointerNative
-          )
-        );
-      } else if (drag.kind === "rotate") {
-        const snapDeg = event.ctrlKey || event.metaKey ? 15 : 0;
-        applyLiveTransform(
-          rotateTransformByPointer(drag.start, drag.startPointer, pointerNative, snapDeg)
-        );
-      } else {
-        applyLiveTransform(pivotTransformToLocal(drag.start, pointerNative));
-      }
+      const dx = event.clientX - drag.lastX;
+      const dy = event.clientY - drag.lastY;
+      drag.lastX = event.clientX;
+      drag.lastY = event.clientY;
+      setViewport((current) => panWorkspaceViewport(current, dx, dy));
     },
-    [applyLiveTransform, gizmoDims, mode, previewMode, viewport, updateManualItem]
+    [updateManualItem]
   );
 
   const onPointerUp = useCallback(
@@ -1630,36 +1438,45 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
       } catch {
         // Pointer capture may already be gone after cancel/blur.
       }
-      if (drag.kind !== "pan" && drag.kind !== "tile") {
-        const end = transformRef.current;
-        if (!transformsEqual(drag.start, end)) {
-          setHistory((current) => pushWorkspaceHistory(current, drag.start, end));
-          setMethod("manual");
-        }
-      }
-      setCanvasCursor(
-        spaceHeld ? "grab" : mode === "registration" && previewMode !== "sxs" ? "default" : "grab"
-      );
+      setCanvasCursor("grab");
     },
-    [mode, previewMode, spaceHeld]
+    []
   );
 
   const statusItems: ReactNode[] = [
     t("workspace:status.sources", { count: sources.length, max: WORKSPACE_MAX_SOURCES }),
     mode === "registration"
-      ? t("workspace:status.registration", {
-          dx: transform.dx.toFixed(1),
-          dy: transform.dy.toFixed(1),
-          rot: transform.rotationDeg.toFixed(2),
-          scale: transform.scale.toFixed(3)
-        })
+      ? wbSummary
+        ? `${t("workspace:workbench.statusbar.summary", {
+            source: t(`workspace:workbench.sources.${wbSummary.source}`),
+            model: t(`workspace:workbench.modelKinds.${wbSummary.modelKind}`),
+            fit: wbSummary.fitRms.toFixed(3),
+            points: wbSummary.pointCount
+          })}${
+            wbSummary.checkCount > 0 && wbSummary.checkRms !== null
+              ? ` - ${t("workspace:workbench.statusbar.check", {
+                  rms: wbSummary.checkRms.toFixed(3),
+                  count: wbSummary.checkCount
+                })}`
+              : ""
+          }${
+            wbSummary.draftStale || wbSummary.appliedStale
+              ? ` - ${t("workspace:workbench.statusbar.stale")}`
+              : ""
+          }`
+        : t("workspace:status.registration", {
+            dx: transform.dx.toFixed(1),
+            dy: transform.dy.toFixed(1),
+            rot: transform.rotationDeg.toFixed(2),
+            scale: transform.scale.toFixed(3)
+          })
       : t("workspace:status.stitch", { layout: t(`workspace:stitch.${stitch.layout}`) }) +
         (previewLayout.ok
           ? t("workspace:status.stitchSize", { width: previewLayout.width, height: previewLayout.height })
           : ""),
-    mode === "registration"
-      ? t("workspace:status.blend", { percent: Math.round(blend * 100) })
-      : t("workspace:status.feather", { feather: stitch.featherPx }),
+    ...(mode === "stitch"
+      ? [t("workspace:status.feather", { feather: stitch.featherPx })]
+      : []),
     resultImage
       ? t("workspace:status.lastOutput", { name: resultImage.name })
       : t("workspace:status.noOutput")
@@ -1669,6 +1486,283 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     () => new Set(sources.map((source) => `${source.scope}:${source.assetId}`)),
     [sources]
   );
+
+  const knownModelKinds = [
+    "translation",
+    "similarity",
+    "affine",
+    "homography",
+    "polynomial2",
+    "polynomial3",
+    "tps",
+    "piecewiseAffine"
+  ];
+  const modelKindLabel = (kind: string): string =>
+    knownModelKinds.includes(kind) ? t(`workspace:workbench.modelKinds.${kind}`) : kind;
+  const interpolationLabel = (value: string): string =>
+    value === "nearest" || value === "bilinear" || value === "bicubic"
+      ? t(`workspace:workbench.export.interpolations.${value}`)
+      : value;
+
+  const basePanel = (
+    <div>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+        <NumberField
+          label={t("workspace:registration.dx")}
+          value={displayNumber(transform.dx)}
+          onChange={(value) => updateTransform({ dx: value })}
+          step={1}
+          width={96}
+        />
+        <NumberField
+          label={t("workspace:registration.dy")}
+          value={displayNumber(transform.dy)}
+          onChange={(value) => updateTransform({ dy: value })}
+          step={1}
+          width={96}
+        />
+        <NumberField
+          label={t("workspace:registration.rotDeg")}
+          value={displayNumber(transform.rotationDeg)}
+          onChange={(value) => updateTransform({ rotationDeg: value })}
+          step={0.1}
+          width={96}
+        />
+        <NumberField
+          label={t("workspace:registration.scale")}
+          value={displayNumber(transform.scale)}
+          onChange={(value) => updateTransform({ scale: value })}
+          step={0.01}
+          min={WORKSPACE_MIN_SCALE}
+          max={WORKSPACE_MAX_SCALE}
+          width={96}
+        />
+        <NumberField
+          label={t("workspace:registration.pivotX")}
+          value={displayNumber(transform.pivotX)}
+          onChange={(value) => updateTransform({ pivotX: value })}
+          step={1}
+          width={96}
+        />
+        <NumberField
+          label={t("workspace:registration.pivotY")}
+          value={displayNumber(transform.pivotY)}
+          onChange={(value) => updateTransform({ pivotY: value })}
+          step={1}
+          width={96}
+        />
+      </div>
+      <div className="row" style={{ flexWrap: "wrap", gap: 4, marginTop: 6 }}>
+        <button
+          className={"btn sm" + (transform.flipX ? " on" : "")}
+          onClick={() => updateTransform({ flipX: !transform.flipX })}
+        >
+          {t("workspace:registration.flipX")}
+        </button>
+        <button
+          className={"btn sm" + (transform.flipY ? " on" : "")}
+          onClick={() => updateTransform({ flipY: !transform.flipY })}
+        >
+          {t("workspace:registration.flipY")}
+        </button>
+        <button className="btn sm" onClick={resetTransform} title={t("workspace:registration.resetTitle")}>
+          {t("workspace:registration.reset")}
+        </button>
+        <button className="btn sm" onClick={invertTransformNow} title={t("workspace:registration.inverseTitle")}>
+          {t("workspace:registration.inverse")}
+        </button>
+        <button className="btn sm" onClick={fitToReference} disabled={!referenceSource || !moveSource}>
+          {t("workspace:registration.fitToRef")}
+        </button>
+      </div>
+      <div className="row" style={{ gap: 4, marginTop: 6 }}>
+        <span className="m" style={{ fontSize: 9.5, color: "var(--ink3)" }}>
+          {t("workspace:registration.nudge")}
+        </span>
+        <button className="btn sm" onClick={() => nudge(-1, 0)} title={t("workspace:registration.nudgeLeft")}>
+          {"\u2190"}
+        </button>
+        <button className="btn sm" onClick={() => nudge(0, -1)} title={t("workspace:registration.nudgeUp")}>
+          {"\u2191"}
+        </button>
+        <button className="btn sm" onClick={() => nudge(0, 1)} title={t("workspace:registration.nudgeDown")}>
+          {"\u2193"}
+        </button>
+        <button className="btn sm" onClick={() => nudge(1, 0)} title={t("workspace:registration.nudgeRight")}>
+          {"\u2192"}
+        </button>
+        <span className="m" style={{ fontSize: 9.5, color: "var(--ink3)" }}>
+          {t("workspace:registration.nudgeHint")}
+        </span>
+      </div>
+      <div className="m" style={{ fontSize: 9.5, color: "var(--ink3)", marginTop: 5, lineHeight: 1.55 }}>
+        {t("workspace:registration.formula")}
+      </div>
+    </div>
+  );
+
+  const autoPanel = (
+    <div>
+      <button
+        className="btn accent"
+        onClick={() => void runAutoRegister()}
+        disabled={
+          registering ||
+          !referenceSource ||
+          !moveSource ||
+          referenceSource.id === moveSource.id
+        }
+        style={{ width: "100%", justifyContent: "center" }}
+      >
+        {Ic.play}{" "}
+        {registering
+          ? t("workspace:registration.registering")
+          : t("workspace:registration.autoRegister")}
+      </button>
+      {autoResult && (
+        <div
+          style={{
+            marginTop: 6,
+            border: "1px solid var(--l1)",
+            borderRadius: 3,
+            padding: 8,
+            background: "var(--card)"
+          }}
+        >
+          <div className="row" style={{ justifyContent: "space-between", marginBottom: 4 }}>
+            <span className="chip">
+              {t("workspace:registration.score", { score: autoResult.score.toFixed(3) })}
+            </span>
+            {autoResult.lowConfidence ? (
+              <span className="chip warn">{t("workspace:registration.lowConfidence")}</span>
+            ) : (
+              <span className="chip ok">{t("workspace:registration.confident")}</span>
+            )}
+          </div>
+          <div className="m" style={{ fontSize: 10, color: "var(--ink2)", lineHeight: 1.65 }}>
+            {autoResult.method}
+            <br />
+            {t("workspace:registration.autoDxDy", {
+              dx: autoResult.dx.toFixed(3),
+              dy: autoResult.dy.toFixed(3)
+            })}
+            <br />
+            {t("workspace:registration.autoRotScale", {
+              rot: autoResult.rotationDeg.toFixed(3),
+              scale: autoResult.scale.toFixed(5)
+            })}
+            <br />
+            {t("workspace:registration.autoScoreTime", {
+              score: autoResult.score.toFixed(4),
+              ms: Math.round(autoResult.elapsedMs ?? 0)
+            })}
+          </div>
+          <button
+            className="btn accent"
+            onClick={applyAutoResult}
+            style={{ width: "100%", justifyContent: "center", marginTop: 6 }}
+          >
+            {t("workspace:registration.applyToTransform")}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
+  const resultBanner = resultImage ? (
+    <div
+      style={{
+        flex: "0 0 auto",
+        borderTop: "1px solid var(--l1)",
+        padding: "6px 10px",
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
+        background: "var(--card)"
+      }}
+    >
+      <img
+        src={libraryPreviewUrl("project", resultImage.assetId, dieId, resultImage.assetId)}
+        alt=""
+        style={{
+          height: 40,
+          width: 64,
+          objectFit: "contain",
+          background: "#121214",
+          border: "1px solid var(--l1)",
+          borderRadius: 3,
+          flex: "0 0 64px"
+        }}
+      />
+      <div style={{ minWidth: 0 }}>
+        <div
+          style={{
+            fontSize: 11,
+            color: "var(--ink)",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap"
+          }}
+        >
+          {resultImage.name}
+        </div>
+        <div className="m" style={{ fontSize: 10, color: "var(--ink3)" }}>
+          {resultImage.kind === "stitch"
+            ? t("workspace:result.stitched")
+            : t("workspace:result.registered")}{" "}
+          - {t("workspace:result.projectLibrary")} - {resultImage.width} x{" "}
+          {resultImage.height} px
+          {resultImage.kind === "registered" && resultImage.frame && (
+            <>
+              {" - "}
+              {t("workspace:workbench.resultProvenance.frame", {
+                frame:
+                  resultImage.frame === "reference"
+                    ? t("workspace:workbench.resultProvenance.frameReference")
+                    : t("workspace:workbench.resultProvenance.frameMoving")
+              })}
+            </>
+          )}
+          {resultImage.kind === "registered" && resultImage.modelKind && (
+            <>
+              {" - "}
+              {t("workspace:workbench.resultProvenance.model", {
+                model: modelKindLabel(resultImage.modelKind)
+              })}
+            </>
+          )}
+          {resultImage.kind === "registered" && resultImage.interpolation && (
+            <>
+              {" - "}
+              {t("workspace:workbench.resultProvenance.interpolation", {
+                interpolation: interpolationLabel(resultImage.interpolation)
+              })}
+            </>
+          )}
+          {resultImage.kind === "registered" && resultImage.legacy && (
+            <>
+              {" - "}
+              {t("workspace:workbench.resultProvenance.legacy")}
+            </>
+          )}
+        </div>
+      </div>
+      <div style={{ flex: 1 }} />
+      <a
+        className="btn sm"
+        href={libraryOriginalUrl("project", resultImage.assetId, dieId, resultImage.assetId)}
+        download
+      >
+        {Ic.download} {t("workspace:result.download")}
+      </a>
+      <button
+        className="btn sm"
+        onClick={() => navigate(`/images?die=${encodeURIComponent(dieId)}`)}
+      >
+        {Ic.image} {t("workspace:result.openLibrary")}
+      </button>
+    </div>
+  ) : null;
 
   return (
     <AppShell
@@ -1697,13 +1791,13 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
             <button
               className={"btn" + (mode === "registration" ? " on" : "")}
               disabled={busy}
-              onClick={() => setMode("registration")}
+              onClick={() => switchMode("registration")}
             >
               {t("workspace:toolbar.registration")}
             </button>
             <button
               className={"btn" + (mode === "stitch" ? " on" : "")}
-              onClick={() => setMode("stitch")}
+              onClick={() => switchMode("stitch")}
             >
               {t("workspace:toolbar.photoStitch")}
             </button>
@@ -2076,73 +2170,53 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
             </div>
           </aside>
 
-          {/* Center column: preview */}
-          <section
-            style={{
-              flex: "1 1 auto",
-              minWidth: 0,
-              minHeight: 0,
-              display: "flex",
-              flexDirection: "column"
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                flexWrap: "wrap",
-                gap: 8,
-                padding: "6px 10px",
-                borderBottom: "1px solid var(--l1)",
-                flex: "0 0 auto"
+          {mode === "registration" ? (
+            <RegistrationWorkbench
+              ref={wbRef}
+              sources={sources}
+              referenceSource={referenceSource}
+              moveSource={moveSource}
+              images={images}
+              tileManager={tileManager}
+              tileSourceKeys={tileSourceKeys}
+              tileTick={tileTick}
+              baseTransform={transform}
+              seed={wbSeed}
+              busy={busy}
+              rendering={rendering}
+              basePanel={basePanel}
+              autoPanel={autoPanel}
+              resultBanner={resultBanner}
+              onStateChange={handleWorkbenchStateChange}
+              onSummaryChange={setWbSummary}
+              onHistoryChange={setWbHistory}
+              onRenderCopy={(snapshot) => {
+                void renderCopy(snapshot);
               }}
-            >
-              {mode === "registration" ? (
-                <>
-                  <div className="row" style={{ gap: 0 }}>
-                    {(["overlay", "sxs", "diff"] as const).map((item) => (
-                      <button
-                        key={item}
-                        className={"btn sm" + (previewMode === item ? " on" : "")}
-                        onClick={() => setPreviewMode(item)}
-                      >
-                        {item === "overlay"
-                          ? t("workspace:preview.modeOverlay")
-                          : item === "sxs"
-                            ? t("workspace:preview.modeSxs")
-                            : t("workspace:preview.modeDiff")}
-                      </button>
-                    ))}
-                  </div>
-                  <label className="row m" style={{ fontSize: 10, color: "var(--ink3)", gap: 4 }}>
-                    {t("workspace:preview.movingOpacity")}
-                    <input
-                      type="range"
-                      min={0}
-                      max={1}
-                      step={0.05}
-                      value={blend}
-                      onChange={(event) => setBlend(Number(event.target.value))}
-                      style={{ width: 110, padding: 0, border: 0, background: "transparent" }}
-                    />
-                    <span style={{ color: "var(--ink2)", width: 34 }}>
-                      {Math.round(blend * 100)}%
-                    </span>
-                  </label>
-                  <div style={{ flex: 1 }} />
-                  <button
-                    className="btn sm"
-                    onClick={() => setFitNonce((n) => n + 1)}
-                    title={t("workspace:preview.fitViewTitle")}
-                  >
-                    {Ic.fit} {t("workspace:preview.fitView")}
-                  </button>
-                  <span className="m" style={{ fontSize: 10, color: "var(--ink3)", width: 42, textAlign: "right" }}>
-                    {zoomPercent}%
-                  </span>
-                </>
-              ) : (
-                <>
+            />
+          ) : (
+            <>
+              {/* Center column: stitch preview */}
+              <section
+                style={{
+                  flex: "1 1 auto",
+                  minWidth: 0,
+                  minHeight: 0,
+                  display: "flex",
+                  flexDirection: "column"
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: 8,
+                    padding: "6px 10px",
+                    borderBottom: "1px solid var(--l1)",
+                    flex: "0 0 auto"
+                  }}
+                >
                   {output.ok && <span className="chip">{output.width} × {output.height} px</span>}
                   <label className="row" style={{ gap: 5, fontSize: 11 }}>
                     <input type="checkbox" checked={showLabels} onChange={e => setShowLabels(e.target.checked)} />
@@ -2175,573 +2249,197 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
                   >
                     {Ic.fit}
                   </button>
-                </>
-              )}
-            </div>
+                </div>
 
-            <div
-              ref={wrapperRef}
-              onDragOver={event => { if (mode === "stitch") event.preventDefault(); }}
-              onDrop={event => {
-                if (mode !== "stitch") return;
-                event.preventDefault();
-                void importFiles(Array.from(event.dataTransfer.files));
-              }}
-              style={{
-                position: "relative",
-                flex: "1 1 auto",
-                minHeight: 180,
-                background: "#121214",
-                overflow: "hidden"
-              }}
-            >
-              <canvas
-                ref={canvasRef}
-                tabIndex={-1}
-                aria-label={t("workspace:preview.aria")}
-                style={{
-                  width: "100%",
-                  height: "100%",
-                  display: "block",
-                  outline: "none",
-                  cursor: spaceHeld ? "grab" : canvasCursor,
-                  touchAction: "none"
-                }}
-                onPointerDown={onPointerDown}
-                onPointerMove={onPointerMove}
-                onPointerUp={onPointerUp}
-                onPointerCancel={onPointerUp}
-                onMouseDown={(event) => {
-                  if (event.button === 1) event.preventDefault();
-                }}
-                onDoubleClick={() => setFitNonce((n) => n + 1)}
-              />
-
-              <div
-                style={{
-                  position: "absolute",
-                  top: 8,
-                  left: 10,
-                  display: "flex",
-                  gap: 6,
-                  pointerEvents: "none"
-                }}
-              >
-                <span className="chip dark">
-                  {mode === "registration"
-                    ? t("workspace:preview.chipRegistration")
-                    : t("workspace:preview.chipStitch")}
-                </span>
-                {mode === "registration" && (
-                  <span className="chip dark">
-                    {previewMode === "overlay"
-                      ? t("workspace:preview.modeOverlay")
-                      : previewMode === "sxs"
-                        ? t("workspace:preview.modeSxs")
-                        : t("workspace:preview.modeDiff")}
-                  </span>
-                )}
-                {mode === "registration" && referenceSource && moveSource && (
-                  <span className="chip dark">
-                    {referenceSource.name} / {moveSource.name}
-                  </span>
-                )}
-              </div>
-              <div
-                className="m"
-                style={{
-                  position: "absolute",
-                  bottom: 8,
-                  right: 10,
-                  fontSize: 10,
-                  color: "#cfcbc0",
-                  background: "rgba(18,18,20,0.72)",
-                  border: "1px solid rgba(255,255,255,0.08)",
-                  borderRadius: 3,
-                  padding: "2px 6px",
-                  pointerEvents: "none"
-                }}
-              >
-                {mode === "registration"
-                  ? t("workspace:preview.hintRegistration", { zoom: zoomPercent })
-                  : t("workspace:preview.hintStitch", { zoom: zoomPercent })}
-              </div>
-
-              {sources.length === 0 && (
                 <div
-                  style={{
-                    position: "absolute",
-                    inset: 0,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    pointerEvents: "none"
+                  ref={wrapperRef}
+                  onDragOver={event => { event.preventDefault(); }}
+                  onDrop={event => {
+                    event.preventDefault();
+                    void importFiles(Array.from(event.dataTransfer.files));
                   }}
-                >
-                  <div
-                    className="m"
-                    style={{
-                      fontSize: 11,
-                      color: "#8d8a82",
-                      background: "rgba(18,18,20,0.78)",
-                      border: "1px solid rgba(255,255,255,0.09)",
-                      borderRadius: 3,
-                      padding: "10px 14px",
-                      textAlign: "center",
-                      lineHeight: 1.7
-                    }}
-                  >
-                    {mode === "stitch" ? t("workspace:stitch.empty") : t("workspace:preview.emptyLead")}
-                    <br />
-                    {mode === "registration"
-                      ? t("workspace:preview.emptyRegistration")
-                      : t("workspace:preview.emptyStitch")}
-                  </div>
-                </div>
-              )}
-
-              {sources.length > 0 && mode === "registration" && (!referenceSource || !moveSource) && (
-                <div
-                  className="m"
                   style={{
-                    position: "absolute",
-                    left: 10,
-                    bottom: 10,
-                    fontSize: 10,
-                    color: "#e5c07b",
-                    background: "rgba(18,18,20,0.82)",
-                    border: "1px solid rgba(255,255,255,0.09)",
-                    borderRadius: 3,
-                    padding: "4px 7px",
-                    pointerEvents: "none"
-                  }}
-                >
-                  {t("workspace:preview.assignHint")}
-                </div>
-              )}
-
-              {mode === "stitch" && !previewLayout.ok && sources.length > 0 && (
-                <div
-                  style={{
-                    position: "absolute",
-                    inset: 0,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    pointerEvents: "none"
-                  }}
-                >
-                  <div
-                    className="m"
-                    style={{
-                      fontSize: 11,
-                      color: "#e5c07b",
-                      background: "rgba(18,18,20,0.86)",
-                      border: "1px solid rgba(255,255,255,0.09)",
-                      borderRadius: 3,
-                      padding: "8px 12px"
-                    }}
-                  >
-                    {t("workspace:preview.layoutRejected", { error: previewLayout.error })}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {mode === "stitch" && stitchJob && (stitchRunning || stitchJob.status === "error") && (
-              <div
-                style={{
-                  flex: "0 0 auto",
-                  borderTop: "1px solid var(--l1)",
-                  padding: "6px 10px",
-                  background: "var(--panel)"
-                }}
-              >
-                <div className="row" style={{ justifyContent: "space-between", fontSize: 10.5 }}>
-                  <span className="m" style={{ color: "var(--ink2)" }}>
-                    {stitchJob.status === "error" ? t("workspace:toasts.stitchFailed") :
-                      matching ? t("workspace:stitch.matching") : t("workspace:preview.stitching")}
-                  </span>
-                  <span className="m" style={{ color: "var(--ink3)" }}>
-                    {Math.round(stitchJob.progress)}%
-                  </span>
-                </div>
-                <ProgressBar
-                  value={stitchJob.progress}
-                  tone={
-                    stitchJob.status === "error"
-                      ? "var(--err)"
-                      : stitchJob.status === "cancelled"
-                        ? "var(--warn)"
-                        : stitchJob.status === "done"
-                          ? "var(--ok)"
-                          : "var(--accent)"
-                  }
-                />
-                <div className="m" style={{ fontSize: 10, color: "var(--ink3)", marginTop: 4 }}>
-                  {stitchJob.error === "unmatched_tiles" ? t("workspace:stitch.noMatch") : stitchJob.error}
-                </div>
-              </div>
-            )}
-
-            {resultImage && (
-              <div
-                style={{
-                  flex: "0 0 auto",
-                  borderTop: "1px solid var(--l1)",
-                  padding: "6px 10px",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                  background: "var(--card)"
-                }}
-              >
-                <img
-                  src={libraryPreviewUrl("project", resultImage.assetId, dieId, resultImage.assetId)}
-                  alt=""
-                  style={{
-                    height: 40,
-                    width: 64,
-                    objectFit: "contain",
+                    position: "relative",
+                    flex: "1 1 auto",
+                    minHeight: 180,
                     background: "#121214",
-                    border: "1px solid var(--l1)",
-                    borderRadius: 3,
-                    flex: "0 0 64px"
+                    overflow: "hidden"
                   }}
-                />
-                <div style={{ minWidth: 0 }}>
+                >
+                  <canvas
+                    ref={canvasRef}
+                    tabIndex={-1}
+                    aria-label={t("workspace:preview.aria")}
+                    style={{
+                      width: "100%",
+                      height: "100%",
+                      display: "block",
+                      outline: "none",
+                      cursor: spaceHeld ? "grab" : canvasCursor,
+                      touchAction: "none"
+                    }}
+                    onPointerDown={onPointerDown}
+                    onPointerMove={onPointerMove}
+                    onPointerUp={onPointerUp}
+                    onPointerCancel={onPointerUp}
+                    onMouseDown={(event) => {
+                      if (event.button === 1) event.preventDefault();
+                    }}
+                    onDoubleClick={() => setFitNonce((n) => n + 1)}
+                  />
+
                   <div
                     style={{
-                      fontSize: 11,
-                      color: "var(--ink)",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap"
+                      position: "absolute",
+                      top: 8,
+                      left: 10,
+                      display: "flex",
+                      gap: 6,
+                      pointerEvents: "none"
                     }}
                   >
-                    {resultImage.name}
-                  </div>
-                  <div className="m" style={{ fontSize: 10, color: "var(--ink3)" }}>
-                    {resultImage.kind === "stitch"
-                      ? t("workspace:result.stitched")
-                      : t("workspace:result.registered")}{" "}
-                    - {t("workspace:result.projectLibrary")} - {resultImage.width} x{" "}
-                    {resultImage.height} px
-                  </div>
-                </div>
-                <div style={{ flex: 1 }} />
-                <a
-                  className="btn sm"
-                  href={libraryOriginalUrl("project", resultImage.assetId, dieId, resultImage.assetId)}
-                  download
-                >
-                  {Ic.download} {t("workspace:result.download")}
-                </a>
-                <button
-                  className="btn sm"
-                  onClick={() => navigate(`/images?die=${encodeURIComponent(dieId)}`)}
-                >
-                  {Ic.image} {t("workspace:result.openLibrary")}
-                </button>
-              </div>
-            )}
-          </section>
-
-          {/* Right column: mode controls */}
-          <aside
-            style={{
-              width: 312,
-              flex: "0 0 312px",
-              borderLeft: "1px solid var(--l1)",
-              overflow: "auto",
-              padding: 10
-            }}
-          >
-            {mode === "registration" ? (
-              <>
-                <div style={{ marginBottom: 12 }}>
-                  <SectionTitle>{t("workspace:registration.transformTitle")}</SectionTitle>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-                    <NumberField
-                      label={t("workspace:registration.dx")}
-                      value={displayNumber(transform.dx)}
-                      onChange={(value) => updateTransform({ dx: value })}
-                      step={1}
-                      width={96}
-                    />
-                    <NumberField
-                      label={t("workspace:registration.dy")}
-                      value={displayNumber(transform.dy)}
-                      onChange={(value) => updateTransform({ dy: value })}
-                      step={1}
-                      width={96}
-                    />
-                    <NumberField
-                      label={t("workspace:registration.rotDeg")}
-                      value={displayNumber(transform.rotationDeg)}
-                      onChange={(value) => updateTransform({ rotationDeg: value })}
-                      step={0.1}
-                      width={96}
-                    />
-                    <NumberField
-                      label={t("workspace:registration.scale")}
-                      value={displayNumber(transform.scale)}
-                      onChange={(value) => updateTransform({ scale: value })}
-                      step={0.01}
-                      min={WORKSPACE_MIN_SCALE}
-                      max={WORKSPACE_MAX_SCALE}
-                      width={96}
-                    />
-                    <NumberField
-                      label={t("workspace:registration.pivotX")}
-                      value={displayNumber(transform.pivotX)}
-                      onChange={(value) => updateTransform({ pivotX: value })}
-                      step={1}
-                      width={96}
-                    />
-                    <NumberField
-                      label={t("workspace:registration.pivotY")}
-                      value={displayNumber(transform.pivotY)}
-                      onChange={(value) => updateTransform({ pivotY: value })}
-                      step={1}
-                      width={96}
-                    />
-                  </div>
-                  <div className="row" style={{ flexWrap: "wrap", gap: 4, marginTop: 6 }}>
-                    <button
-                      className={"btn sm" + (transform.flipX ? " on" : "")}
-                      onClick={() => updateTransform({ flipX: !transform.flipX })}
-                    >
-                      {t("workspace:registration.flipX")}
-                    </button>
-                    <button
-                      className={"btn sm" + (transform.flipY ? " on" : "")}
-                      onClick={() => updateTransform({ flipY: !transform.flipY })}
-                    >
-                      {t("workspace:registration.flipY")}
-                    </button>
-                    <button className="btn sm" onClick={resetTransform} title={t("workspace:registration.resetTitle")}>
-                      {t("workspace:registration.reset")}
-                    </button>
-                    <button className="btn sm" onClick={invertTransformNow} title={t("workspace:registration.inverseTitle")}>
-                      {t("workspace:registration.inverse")}
-                    </button>
-                    <button className="btn sm" onClick={fitToReference} disabled={!referenceSource || !moveSource}>
-                      {t("workspace:registration.fitToRef")}
-                    </button>
-                  </div>
-                  <div className="row" style={{ gap: 4, marginTop: 6 }}>
-                    <span className="m" style={{ fontSize: 9.5, color: "var(--ink3)" }}>
-                      {t("workspace:registration.nudge")}
-                    </span>
-                    <button className="btn sm" onClick={() => nudge(-1, 0)} title={t("workspace:registration.nudgeLeft")}>
-                      {"\u2190"}
-                    </button>
-                    <button className="btn sm" onClick={() => nudge(0, -1)} title={t("workspace:registration.nudgeUp")}>
-                      {"\u2191"}
-                    </button>
-                    <button className="btn sm" onClick={() => nudge(0, 1)} title={t("workspace:registration.nudgeDown")}>
-                      {"\u2193"}
-                    </button>
-                    <button className="btn sm" onClick={() => nudge(1, 0)} title={t("workspace:registration.nudgeRight")}>
-                      {"\u2192"}
-                    </button>
-                    <span className="m" style={{ fontSize: 9.5, color: "var(--ink3)" }}>
-                      {t("workspace:registration.nudgeHint")}
+                    <span className="chip dark">
+                      {t("workspace:preview.chipStitch")}
                     </span>
                   </div>
-                  <div className="m" style={{ fontSize: 9.5, color: "var(--ink3)", marginTop: 5, lineHeight: 1.55 }}>
-                    {t("workspace:registration.formula")}
-                  </div>
-                </div>
-
-                <div style={{ marginBottom: 12 }}>
-                  <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
-                    <SectionTitle>
-                      {t("workspace:registration.controlPoints", { count: controlPoints.length })}
-                    </SectionTitle>
-                    <button
-                      className="btn sm"
-                      onClick={addControlPoint}
-                      disabled={controlPoints.length >= MAX_CONTROL_POINTS}
-                    >
-                      {Ic.plus} {t("workspace:registration.addPair")}
-                    </button>
-                  </div>
-                  {controlPoints.length === 0 && (
-                    <div className="m" style={{ fontSize: 10, color: "var(--ink3)", lineHeight: 1.6, marginBottom: 6 }}>
-                      {t("workspace:registration.controlPointsEmpty")}
-                    </div>
-                  )}
-                  {controlPoints.map((point, index) => (
-                    <div
-                      key={point.id}
-                      style={{
-                        border: "1px solid var(--l1)",
-                        borderRadius: 3,
-                        padding: 6,
-                        marginBottom: 6,
-                        background: "var(--card)"
-                      }}
-                    >
-                      <div className="row" style={{ justifyContent: "space-between", marginBottom: 4 }}>
-                        <span className="m" style={{ fontSize: 10, color: "var(--ink3)" }}>
-                          {t("workspace:registration.pair", { index: index + 1 })}
-                        </span>
-                        <button
-                          className="btn ghost sm"
-                          onClick={() => removeControlPoint(point.id)}
-                          title={t("workspace:registration.removeControlPoint")}
-                        >
-                          {Ic.trash}
-                        </button>
-                      </div>
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>
-                        <NumberField
-                          stacked
-                          label={t("workspace:registration.moveX")}
-                          value={displayNumber(point.move.x)}
-                          onChange={(value) => updateControlPoint(point.id, "move", "x", value)}
-                          width={112}
-                        />
-                        <NumberField
-                          stacked
-                          label={t("workspace:registration.moveY")}
-                          value={displayNumber(point.move.y)}
-                          onChange={(value) => updateControlPoint(point.id, "move", "y", value)}
-                          width={112}
-                        />
-                        <NumberField
-                          stacked
-                          label={t("workspace:registration.refX")}
-                          value={displayNumber(point.ref.x)}
-                          onChange={(value) => updateControlPoint(point.id, "ref", "x", value)}
-                          width={112}
-                        />
-                        <NumberField
-                          stacked
-                          label={t("workspace:registration.refY")}
-                          value={displayNumber(point.ref.y)}
-                          onChange={(value) => updateControlPoint(point.id, "ref", "y", value)}
-                          width={112}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                  <button
-                    className="btn sm"
-                    onClick={fitControlPoints}
-                    disabled={controlPoints.length === 0}
-                    style={{ width: "100%", justifyContent: "center" }}
+                  <div
+                    className="m"
+                    style={{
+                      position: "absolute",
+                      bottom: 8,
+                      right: 10,
+                      fontSize: 10,
+                      color: "#cfcbc0",
+                      background: "rgba(18,18,20,0.72)",
+                      border: "1px solid rgba(255,255,255,0.08)",
+                      borderRadius: 3,
+                      padding: "2px 6px",
+                      pointerEvents: "none"
+                    }}
                   >
-                    {t("workspace:registration.fitFromPoints")}
-                  </button>
-                  {fitInfo && (
-                    <div className="m" style={{ fontSize: 10, color: "var(--ink2)", marginTop: 5 }}>
-                      {t("workspace:registration.fitted", {
-                        method: fitInfo.method,
-                        rms: fitInfo.rms.toFixed(3)
-                      })}
-                    </div>
-                  )}
-                </div>
+                    {t("workspace:preview.hintStitch", { zoom: zoomPercent })}
+                  </div>
 
-                <div style={{ marginBottom: 12 }}>
-                  <SectionTitle>{t("workspace:registration.autoTitle")}</SectionTitle>
-                  <button
-                    className="btn accent"
-                    onClick={() => void runAutoRegister()}
-                    disabled={
-                      registering ||
-                      !referenceSource ||
-                      !moveSource ||
-                      referenceSource.id === moveSource.id
-                    }
-                    style={{ width: "100%", justifyContent: "center" }}
-                  >
-                    {Ic.play}{" "}
-                    {registering
-                      ? t("workspace:registration.registering")
-                      : t("workspace:registration.autoRegister")}
-                  </button>
-                  {autoResult && (
+                  {sources.length === 0 && (
                     <div
                       style={{
-                        marginTop: 6,
-                        border: "1px solid var(--l1)",
-                        borderRadius: 3,
-                        padding: 8,
-                        background: "var(--card)"
+                        position: "absolute",
+                        inset: 0,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        pointerEvents: "none"
                       }}
                     >
-                      <div className="row" style={{ justifyContent: "space-between", marginBottom: 4 }}>
-                        <span className="chip">
-                          {t("workspace:registration.score", { score: autoResult.score.toFixed(3) })}
-                        </span>
-                        {autoResult.lowConfidence ? (
-                          <span className="chip warn">{t("workspace:registration.lowConfidence")}</span>
-                        ) : (
-                          <span className="chip ok">{t("workspace:registration.confident")}</span>
-                        )}
-                      </div>
-                      <div className="m" style={{ fontSize: 10, color: "var(--ink2)", lineHeight: 1.65 }}>
-                        {autoResult.method}
-                        <br />
-                        {t("workspace:registration.autoDxDy", {
-                          dx: autoResult.dx.toFixed(3),
-                          dy: autoResult.dy.toFixed(3)
-                        })}
-                        <br />
-                        {t("workspace:registration.autoRotScale", {
-                          rot: autoResult.rotationDeg.toFixed(3),
-                          scale: autoResult.scale.toFixed(5)
-                        })}
-                        <br />
-                        {t("workspace:registration.autoScoreTime", {
-                          score: autoResult.score.toFixed(4),
-                          ms: Math.round(autoResult.elapsedMs ?? 0)
-                        })}
-                      </div>
-                      <button
-                        className="btn accent"
-                        onClick={applyAutoResult}
-                        style={{ width: "100%", justifyContent: "center", marginTop: 6 }}
+                      <div
+                        className="m"
+                        style={{
+                          fontSize: 11,
+                          color: "#8d8a82",
+                          background: "rgba(18,18,20,0.78)",
+                          border: "1px solid rgba(255,255,255,0.09)",
+                          borderRadius: 3,
+                          padding: "10px 14px",
+                          textAlign: "center",
+                          lineHeight: 1.7
+                        }}
                       >
-                        {t("workspace:registration.applyToTransform")}
-                      </button>
+                        {t("workspace:stitch.empty")}
+                        <br />
+                        {t("workspace:preview.emptyStitch")}
+                      </div>
+                    </div>
+                  )}
+
+                  {!previewLayout.ok && sources.length > 0 && (
+                    <div
+                      style={{
+                        position: "absolute",
+                        inset: 0,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        pointerEvents: "none"
+                      }}
+                    >
+                      <div
+                        className="m"
+                        style={{
+                          fontSize: 11,
+                          color: "#e5c07b",
+                          background: "rgba(18,18,20,0.86)",
+                          border: "1px solid rgba(255,255,255,0.09)",
+                          borderRadius: 3,
+                          padding: "8px 12px"
+                        }}
+                      >
+                        {t("workspace:preview.layoutRejected", { error: previewLayout.error })}
+                      </div>
                     </div>
                   )}
                 </div>
 
-                <div>
-                  <SectionTitle>{t("workspace:registration.output")}</SectionTitle>
-                  <button
-                    className="btn accent"
-                    onClick={() => void renderCopy()}
-                    disabled={rendering || !moveSource}
-                    style={{ width: "100%", justifyContent: "center" }}
+                {stitchJob && (stitchRunning || stitchJob.status === "error") && (
+                  <div
+                    style={{
+                      flex: "0 0 auto",
+                      borderTop: "1px solid var(--l1)",
+                      padding: "6px 10px",
+                      background: "var(--panel)"
+                    }}
                   >
-                    {Ic.download}{" "}
-                    {rendering
-                      ? t("workspace:registration.rendering")
-                      : t("workspace:registration.saveRegisteredCopy")}
-                  </button>
-                  <div className="m" style={{ fontSize: 9.5, color: "var(--ink3)", marginTop: 5, lineHeight: 1.6 }}>
-                    {t("workspace:registration.outputNote")}
+                    <div className="row" style={{ justifyContent: "space-between", fontSize: 10.5 }}>
+                      <span className="m" style={{ color: "var(--ink2)" }}>
+                        {stitchJob.status === "error" ? t("workspace:toasts.stitchFailed") :
+                          matching ? t("workspace:stitch.matching") : t("workspace:preview.stitching")}
+                      </span>
+                      <span className="m" style={{ color: "var(--ink3)" }}>
+                        {Math.round(stitchJob.progress)}%
+                      </span>
+                    </div>
+                    <ProgressBar
+                      value={stitchJob.progress}
+                      tone={
+                        stitchJob.status === "error"
+                          ? "var(--err)"
+                          : stitchJob.status === "cancelled"
+                            ? "var(--warn)"
+                            : stitchJob.status === "done"
+                              ? "var(--ok)"
+                              : "var(--accent)"
+                      }
+                    />
+                    <div className="m" style={{ fontSize: 10, color: "var(--ink3)", marginTop: 4 }}>
+                      {stitchJob.error === "unmatched_tiles" ? t("workspace:stitch.noMatch") : stitchJob.error}
+                    </div>
                   </div>
-                </div>
-              </>
-            ) : (
-              <StitchPanel sources={sources} stitch={stitch} update={updateStitch} run={runStitch}
-                busy={busy} active={activeTile} edit={updateManualItem} output={output}
-                select={id => { selectTile(id); setShowLabels(true); }}
-                transform={previewLayout.ok ? previewLayout.placements.find(p => p.sourceId === activeTile?.id)?.transform : undefined}
-                opacity={tileOpacity} setOpacity={setTileOpacity} />
-            )}
-          </aside>
+                )}
+
+                {resultBanner}
+              </section>
+
+              {/* Right column: stitch controls */}
+              <aside
+                style={{
+                  width: 312,
+                  flex: "0 0 312px",
+                  borderLeft: "1px solid var(--l1)",
+                  overflow: "auto",
+                  padding: 10
+                }}
+              >
+                <StitchPanel sources={sources} stitch={stitch} update={updateStitch} run={runStitch}
+                  busy={busy} active={activeTile} edit={updateManualItem} output={output}
+                  select={id => { selectTile(id); setShowLabels(true); }}
+                  transform={previewLayout.ok ? previewLayout.placements.find(p => p.sourceId === activeTile?.id)?.transform : undefined}
+                  opacity={tileOpacity} setOpacity={setTileOpacity} />
+              </aside>
+            </>
+          )}
         </div>
       </div>
       <StatusBar items={statusItems} />
     </AppShell>
   );
 }
+

@@ -26,6 +26,9 @@ export interface RenderWorkspaceResult {
   asset: { id: string; name: string; width: number; height: number };
   width: number;
   height: number;
+  frame?: "reference" | "movingBounds";
+  modelKind?: string;
+  interpolation?: string;
 }
 
 function workspaceBase(dieId: string): string {

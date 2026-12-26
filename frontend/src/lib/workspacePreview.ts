@@ -680,9 +680,12 @@ export function buildWorkspaceSessionSnapshot(input: {
   method: WorkspaceSession["method"];
   auto: WorkspaceAutoResult | null;
   stitch: WorkspaceStitchConfig;
+  schemaVersion?: WorkspaceSession["schemaVersion"];
+  registration?: WorkspaceSession["registration"];
+  exportConfig?: WorkspaceSession["exportConfig"];
 }): WorkspaceSession {
   const now = new Date().toISOString();
-  return {
+  const snapshot: WorkspaceSession = {
     id: input.sessionId ?? "",
     name: input.name.trim() || "Untitled session",
     mode: input.mode,
@@ -698,4 +701,8 @@ export function buildWorkspaceSessionSnapshot(input: {
     stitch: input.stitch,
     history: []
   };
+  if (input.schemaVersion !== undefined) snapshot.schemaVersion = input.schemaVersion;
+  if (input.registration !== undefined) snapshot.registration = input.registration;
+  if (input.exportConfig !== undefined) snapshot.exportConfig = input.exportConfig;
+  return snapshot;
 }

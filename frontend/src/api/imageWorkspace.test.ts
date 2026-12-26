@@ -34,7 +34,15 @@ vi.mock("./client", () => ({
       return { result: { method: "ncc", params: {}, dx: 1, dy: 2, rotationDeg: 0, scale: 1, score: 0.9 } };
     }
     if (path.endsWith("/render")) {
-      return { ok: true, asset: { id: "a".repeat(64), name: "reg.png", width: 10, height: 20 }, width: 10, height: 20 };
+      return {
+        ok: true,
+        asset: { id: "a".repeat(64), name: "reg.png", width: 10, height: 20 },
+        width: 10,
+        height: 20,
+        frame: "reference",
+        modelKind: "affine",
+        interpolation: "bilinear"
+      };
     }
     return { jobId: "st-new", status: "queued" };
   }),
@@ -99,6 +107,9 @@ describe("image workspace API client", () => {
     const rendered = await renderWorkspaceCopy("die-1", session);
     expect(rendered.ok).toBe(true);
     expect(rendered.width).toBe(10);
+    expect(rendered.frame).toBe("reference");
+    expect(rendered.modelKind).toBe("affine");
+    expect(rendered.interpolation).toBe("bilinear");
     const started = await startWorkspaceStitch("die-1", session);
     expect(started).toEqual({ jobId: "st-new", status: "queued" });
     expect(calls.post.map((call) => call.path)).toEqual([

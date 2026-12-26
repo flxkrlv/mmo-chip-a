@@ -37,7 +37,9 @@ export function NumberField({
   max,
   stacked = false,
   commitOnChange = true,
-  onEditStart
+  onEditStart,
+  hideLabel = false,
+  ariaLabel
 }: {
   label: string;
   value: number;
@@ -55,6 +57,10 @@ export function NumberField({
   /** Called once before the first actual value change of a focus session.
    *  Lets the image editor open a single undo step for a whole field edit. */
   onEditStart?: () => void;
+  /** Hide the visible label (e.g. inside a compact table header column). */
+  hideLabel?: boolean;
+  /** Accessible name when the visible label is hidden or abbreviated. */
+  ariaLabel?: string;
 }) {
   const [draft, setDraft] = useState(String(value));
   const [, setEditing] = useState(false);
@@ -108,12 +114,12 @@ export function NumberField({
         fontSize: 10
       }}
     >
-      <span style={{ color: "var(--ink3)", whiteSpace: "nowrap" }}>{label}</span>
+      {!hideLabel && <span style={{ color: "var(--ink3)", whiteSpace: "nowrap" }}>{label}</span>}
       <input
         className="input"
         type="text"
         inputMode="decimal"
-        aria-label={label}
+        aria-label={ariaLabel ?? label}
         data-step={step}
         disabled={disabled}
         value={draft}
