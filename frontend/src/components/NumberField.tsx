@@ -65,6 +65,7 @@ export function NumberField({
   const [draft, setDraft] = useState(String(value));
   const [, setEditing] = useState(false);
   const editStartedRef = useRef(false);
+  const cancelBlurRef = useRef(false);
   const lastEmittedRef = useRef(value);
 
   useEffect(() => {
@@ -138,6 +139,10 @@ export function NumberField({
         }}
         onBlur={(e) => {
           setEditing(false);
+          if (cancelBlurRef.current) {
+            cancelBlurRef.current = false;
+            return;
+          }
           commit(e.target.value);
         }}
         onKeyDown={(e) => {
@@ -145,6 +150,7 @@ export function NumberField({
             commit(e.currentTarget.value);
             e.currentTarget.blur();
           } else if (e.key === "Escape") {
+            cancelBlurRef.current = true;
             setDraft(String(value));
             e.currentTarget.blur();
           } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {

@@ -1,0 +1,606 @@
+{
+  "generatedAt": "2026-12-27T02:07:35.370Z",
+  "environment": {
+    "node": "v24.22.3",
+    "platform": "win32",
+    "playwrightViewport": "1600x1000 @ dpr 2",
+    "dataRoot": "C:\\Users\\comes\\AppData\\Local\\Temp\\mmo-chip-registration-e2e-data"
+  },
+  "tests": {
+    "workbench": {
+      "independent": {
+        "affine": {
+          "transform": {
+            "a": 1.0279999999999998,
+            "b": -0.02600000000000057,
+            "tx": 9.200000000000106,
+            "c": 0.02100000000000047,
+            "d": 0.978,
+            "ty": -6.400000000000078
+          },
+          "all": {
+            "count": 30,
+            "rms": 6.296092946790572e-14,
+            "mean": 5.953538125115049e-14,
+            "median": 5.793932089493791e-14,
+            "max": 1.0875018478638741e-13,
+            "p95": 9.099386826154683e-14
+          },
+          "fit": {
+            "count": 24,
+            "rms": 6.677306220557178e-14,
+            "mean": 6.359789893549055e-14,
+            "median": 5.859285502108464e-14,
+            "max": 1.0875018478638741e-13,
+            "p95": 9.099386826154683e-14
+          },
+          "check": {
+            "count": 6,
+            "rms": 4.456260598390045e-14,
+            "mean": 4.328531051379031e-14,
+            "median": 4.5716166143067336e-14,
+            "max": 5.684341886080802e-14,
+            "p95": 5.684341886080802e-14
+          }
+        },
+        "looRms": 9.601095057930943e-14,
+        "translation": {
+          "all": {
+            "count": 30,
+            "rms": 3.9688106586197454,
+            "mean": 3.3042152822584736,
+            "median": 2.9059270985079184,
+            "max": 8.13972766418512,
+            "p95": 7.698780878225556
+          },
+          "fit": {
+            "count": 24,
+            "rms": 4.248377142627266,
+            "mean": 3.5869834380234447,
+            "median": 3.1402213865019775,
+            "max": 8.13972766418512,
+            "p95": 7.698780878225556
+          },
+          "check": {
+            "count": 6,
+            "rms": 2.561729266701938,
+            "mean": 2.1731426591985894,
+            "median": 1.934740985588372,
+            "max": 4.569131624360967,
+            "p95": 4.569131624360967
+          }
+        },
+        "similarity": {
+          "all": {
+            "count": 30,
+            "rms": 2.7399755558233325,
+            "mean": 2.564882340210951,
+            "median": 2.7053578541056247,
+            "max": 3.9797683636596544,
+            "p95": 3.979465167163476
+          },
+          "fit": {
+            "count": 24,
+            "rms": 2.942700957081188,
+            "mean": 2.811091165048309,
+            "median": 3.0188173873175375,
+            "max": 3.9797683636596544,
+            "p95": 3.979465167163476
+          },
+          "check": {
+            "count": 6,
+            "rms": 1.7027549856983935,
+            "mean": 1.580047040861517,
+            "median": 1.6174874992719273,
+            "max": 2.2826037811784947,
+            "p95": 2.2826037811784947
+          }
+        }
+      },
+      "initialChips": [
+        "Base transform",
+        "Similarity"
+      ],
+      "cursorText": "native 100, 80 px",
+      "zoom": {
+        "initial": 142,
+        "afterWheel": 159
+      },
+      "fitZoom": "142%",
+      "comparisonRows": [
+        [
+          "Translation",
+          "4.248",
+          "2.562",
+          "3.969",
+          "Use"
+        ],
+        [
+          "Similarity",
+          "2.943",
+          "1.703",
+          "2.740",
+          "Use"
+        ],
+        [
+          "Affine",
+          "0.000",
+          "0.000",
+          "0.000",
+          "Use"
+        ],
+        [
+          "Homography",
+          "0.000",
+          "0.000",
+          "0.000",
+          "Use"
+        ],
+        [
+          "Polynomial 2",
+          "0.000",
+          "0.000",
+          "0.000",
+          "Use"
+        ],
+        [
+          "Polynomial 3",
+          "0.000",
+          "0.000",
+          "0.000",
+          "Use"
+        ],
+        [
+          "Thin-plate spline",
+          "0.000",
+          "0.000",
+          "0.000",
+          "Use"
+        ],
+        [
+          "Piecewise affine",
+          "0.000",
+          "0.000",
+          "0.000",
+          "Use"
+        ]
+      ],
+      "otherModels": {
+        "homography": {
+          "chips": [
+            "Draft",
+            "Homography"
+          ]
+        },
+        "tps": {
+          "chips": [
+            "Draft",
+            "Thin-plate spline"
+          ]
+        }
+      },
+      "session": {
+        "id": "ws-7141d0a5f63b",
+        "schemaVersion": 2,
+        "controlPoints": 30,
+        "applied": {
+          "spec": {
+            "kind": "affine",
+            "allowReflection": false,
+            "tpsSmoothing": 0,
+            "piecewiseClamp": true
+          },
+          "model": {
+            "kind": "affine",
+            "a": 1.0280000000000005,
+            "b": -0.02600000000000005,
+            "c": 9.199999999999939,
+            "d": 0.021000000000000026,
+            "e": 0.9780000000000001,
+            "f": -6.40000000000002
+          },
+          "fitPointIds": [
+            "p01",
+            "p02",
+            "p03",
+            "p04",
+            "p05",
+            "p06",
+            "p07",
+            "p08",
+            "p10",
+            "p12",
+            "p13",
+            "p14",
+            "p16",
+            "p18",
+            "p19",
+            "p20",
+            "p22",
+            "p24",
+            "p25",
+            "p26",
+            "p27",
+            "p28",
+            "p29",
+            "p30"
+          ],
+          "fitPointCount": 24,
+          "fitRms": 5.0159150514984605e-14,
+          "fittedAt": "2026-12-27T02:06:26.768Z",
+          "checkRms": 3.2818563180946156e-14,
+          "checkPointCount": 6,
+          "signature": "d932cc1a8caef070:[[\"p01\",32.49650750139449,17.087904408929404,23.256757280323654,23.5168839530088],[\"p02\",92.46246577252792,18.566571816146052,81.5959583596792,23.776131585473195],[\"p03\",146.31084617035128,21.08493649203428,134.01431103893555,25.2255991413258],[\"p04\",199.273320348458,17.820523396433288,185.42188910669648,20.783909739460796],[\"p05\",259.13276539833873,24.172985791481658,243.7835059995763,26.02610650868155],[\"p06\",308.9574463347318,22.90576694892743,292.1920336962212,23.69093480706215],[\"p07\",32.09258845025487,67.01064413785446,24.154392703203484,74.54335571685806],[\"p08\",92.38764588656201,66.29920680884494,82.75694835036992,72.55757760070264],[\"p10\",201.44898108251775,69.20282530881693,188.86520628347063,73.248114495771],[\"p12\",312.6568897021017,73.37592086603445,297.0932491039857,75.19116833829321],[\"p13\",29.291683632121885,109.32121945452735,22.524845961481333,117.84069293388166],[\"p14\",84.68314531402682,115.65457073191428,76.54204065506346,123.15663382224739],[\"p16\",200.8462940665857,114.80932924389857,189.45803202753888,119.86780222016387],[\"p18\",311.613352966554,119.82594556414941,297.2792677283287,122.68208685261197],[\"p19\",33.64596786582749,156.30344085687,27.972568702651188,165.76279848068953],[\"p20\",86.21013203829499,161.56138946644765,79.21317115463316,170.03876571799628],[\"p22\",196.58380302621154,159.23005088273337,186.46202089865693,165.35209452337585],[\"p24\",304.53272412180434,161.1619027614093,291.46363431145437,165.0727673219517],[\"p25\",28.98553664066829,203.40311226632795,24.658908426528797,213.99312391551211],[\"p26\",83.33627835129546,206.31700334748314,77.57589724394492,215.83630828768946],[\"p27\",137.7002096557807,206.65851950610897,130.43922196426428,215.05040474934503],[\"p28\",197.31003823267352,207.42305796160173,188.41372351809406,214.58729015104473],[\"p29\",249.59254054325382,212.51835771864268,239.3762806079816,218.7029200673569],[\"p30\",306.61755009838566,209.83719399277726,294.74867141852155,214.7724661482498]]"
+        },
+        "exportConfig": {
+          "frame": "reference",
+          "interpolation": "bilinear",
+          "bandRows": 128,
+          "tileSize": 512,
+          "background": "transparent"
+        }
+      },
+      "exportPng": {
+        "width": 320,
+        "height": 240,
+        "alpha0": 4080,
+        "alpha255": 72720,
+        "partialAlpha": 0,
+        "leftColumnAlpha0": true,
+        "interiorTotal": 72694,
+        "interiorAlpha255": 72694,
+        "exteriorTotal": 4048,
+        "exteriorAlpha0": 4048,
+        "boxTotal": 45000,
+        "boxAlpha255": 45000,
+        "boxExportedVsReferenceRgbMad": 7.163385185185226,
+        "boxExportedVsReferenceRedMad": 7.711444444444444,
+        "boxMovingVsReferenceRgbMad": 47.75973333333148,
+        "boxMovingVsReferenceRedMad": 51.87453333333333,
+        "fullExportedVsReferenceRgbMad": 7.581119791666422
+      },
+      "exportAsset": {
+        "id": "b79d11864ff199042ff1a0b089234655ec79198505e050ed1f4b0f0d0aa10321",
+        "name": "Gate 7 Affine registered",
+        "originalFilename": "Affine Moving.registered.png",
+        "provenance": {
+          "kind": "registration-render",
+          "createdAt": "2026-12-27T02:06:27.692Z",
+          "sourceAssetIds": [
+            "bc70ebda658b06a09504c15b4246d8225231a2c34b642dd019fdf602bf373d17",
+            "d2a96732f5be9079c07c70e949dd6d3b63980d72620640402d2a71a84ee43df9"
+          ],
+          "sessionId": "ws-7141d0a5f63b",
+          "sessionName": "Gate 7 Affine",
+          "referenceAssetId": "bc70ebda658b06a09504c15b4246d8225231a2c34b642dd019fdf602bf373d17",
+          "movingAssetId": "d2a96732f5be9079c07c70e949dd6d3b63980d72620640402d2a71a84ee43df9",
+          "modelKind": "affine",
+          "modelSummary": "[1.0280, -0.0260, 9.2000, 0.0210, 0.9780, -6.4000]",
+          "modelParameters": {
+            "spec": {
+              "kind": "affine",
+              "allowReflection": false,
+              "tpsSmoothing": 0,
+              "piecewiseClamp": true
+            },
+            "fitPointCount": 24,
+            "fitRms": 5.0159150514984605e-14,
+            "checkRms": 3.2818563180946156e-14
+          },
+          "exportFrame": "reference",
+          "interpolation": "bilinear",
+          "width": 320,
+          "height": 240,
+          "rendererVersion": 2
+        }
+      },
+      "nccToast": "Auto-align complete\nscore 0.512 - 748 ms\n×",
+      "afterNccChips": [
+        "Applied",
+        "Affine"
+      ]
+    },
+    "editing": {
+      "nudge": {
+        "start": {
+          "role": "fit",
+          "refX": "259.133",
+          "refY": "24.173",
+          "moveX": "243.784",
+          "moveY": "26.026"
+        },
+        "afterRef": {
+          "role": "fit",
+          "refX": "260.133",
+          "refY": "34.173",
+          "moveX": "243.784",
+          "moveY": "26.026"
+        },
+        "afterMove": {
+          "role": "fit",
+          "refX": "260.133",
+          "refY": "34.173",
+          "moveX": "233.784",
+          "moveY": "25.026"
+        }
+      },
+      "drag": {
+        "deltaNative": [
+          31.081677704194263,
+          19.779249448123622
+        ],
+        "actual": {
+          "role": "fit",
+          "refX": "291.214",
+          "refY": "53.952",
+          "moveX": "233.784",
+          "moveY": "25.026"
+        },
+        "expected": {
+          "refX": 291.21467770419423,
+          "refY": 53.952249448123624
+        }
+      },
+      "placement": {
+        "refFirst": {
+          "role": "fit",
+          "refX": "100",
+          "refY": "50",
+          "moveX": "95",
+          "moveY": "55"
+        },
+        "moveFirst": {
+          "role": "fit",
+          "refX": "155",
+          "refY": "85",
+          "moveX": "150",
+          "moveY": "80"
+        }
+      },
+      "inputSemantics": {
+        "searchUnchanged": true,
+        "fieldArrowStep": 0.25,
+        "selectionPreserved": true
+      },
+      "resetRevert": {
+        "selectedPreserved": true,
+        "afterResetChips": [
+          "Base transform",
+          "Similarity"
+        ],
+        "afterRevertChips": [
+          "Base transform",
+          "Similarity"
+        ]
+      },
+      "importErrors": {
+        "invalidJson": true,
+        "invalidCsv": true,
+        "tooManyParse": true,
+        "mergeOverflow": true,
+        "countBeforeErrors": 31,
+        "mergeCount": 482
+      }
+    },
+    "compareDisplay": {
+      "modes": {
+        "overlay": {
+          "hash": 1065887407,
+          "colors": 4196,
+          "w": 2008,
+          "h": 1658
+        },
+        "difference": {
+          "hash": 3906571055,
+          "colors": 3733,
+          "w": 2008,
+          "h": 1666
+        },
+        "sideBySide": {
+          "hash": 2236778306,
+          "colors": 2352,
+          "w": 2008,
+          "h": 1666
+        },
+        "checkerboard": {
+          "hash": 465165590,
+          "colors": 3821,
+          "w": 2008,
+          "h": 1666
+        },
+        "swipe": {
+          "hash": 2576767061,
+          "colors": 3680,
+          "w": 2008,
+          "h": 1658
+        },
+        "blink": {
+          "hash": 1847818546,
+          "colors": 4732,
+          "w": 2008,
+          "h": 1666
+        },
+        "beforeAfter": {
+          "hash": 156694939,
+          "colors": 3860,
+          "w": 2008,
+          "h": 1658
+        }
+      },
+      "checker": {
+        "base": {
+          "hash": 465165590,
+          "colors": 3821,
+          "w": 2008,
+          "h": 1666
+        },
+        "cell64": {
+          "hash": 1342357986,
+          "colors": 3814,
+          "w": 2008,
+          "h": 1666
+        }
+      },
+      "swipe": {
+        "position50": {
+          "hash": 2576767061,
+          "colors": 3680,
+          "w": 2008,
+          "h": 1658
+        },
+        "position25": {
+          "hash": 233052540,
+          "colors": 4279,
+          "w": 2008,
+          "h": 1658
+        },
+        "draggedPosition": 0.62,
+        "dragged": {
+          "hash": 262683183,
+          "colors": 3433,
+          "w": 2008,
+          "h": 1658
+        }
+      },
+      "blink": {
+        "intervalMs": 200,
+        "samples": 2,
+        "transitions": 9,
+        "heldTransitions": 0,
+        "releasedTransitions": 6
+      },
+      "sideBySideStatic": true,
+      "filters": {
+        "gray": {
+          "hash": 3805004650,
+          "colors": 235,
+          "w": 2008,
+          "h": 1658
+        },
+        "grayInvert": {
+          "hash": 2826808782,
+          "colors": 235,
+          "w": 2008,
+          "h": 1658
+        },
+        "invertOnly": {
+          "hash": 3659051259,
+          "colors": 4226,
+          "w": 2008,
+          "h": 1658
+        },
+        "noMarkers": {
+          "hash": 3543932196,
+          "colors": 4211,
+          "w": 2008,
+          "h": 1658
+        },
+        "markersBack": {
+          "hash": 1065887407,
+          "colors": 4196,
+          "w": 2008,
+          "h": 1658
+        },
+        "noResiduals": {
+          "hash": 3838828867,
+          "colors": 4194,
+          "w": 2008,
+          "h": 1658
+        },
+        "residualsBack": {
+          "hash": 1065887407,
+          "colors": 4196,
+          "w": 2008,
+          "h": 1658
+        }
+      },
+      "grid": {
+        "refGrid": {
+          "hash": 683063516,
+          "colors": 1196,
+          "w": 1002,
+          "h": 1670
+        },
+        "moveGrid": {
+          "hash": 4035599868,
+          "colors": 1128,
+          "w": 1002,
+          "h": 1670
+        }
+      },
+      "loupe": {
+        "width": 132,
+        "height": 132
+      }
+    },
+    "settingsLocalization": {
+      "settingsTabsEn": [
+        "General",
+        "Appearance",
+        "Editor",
+        "Hotkeys",
+        "Project",
+        "ML Sidecar",
+        "Import / Export",
+        "About"
+      ],
+      "settingsResetOnReload": true,
+      "ru": {
+        "language": "ru",
+        "appliedTitle": "Применённая модель",
+        "exportModelLabel": "Модель экспорта: Аффинное",
+        "fitApplied": true
+      },
+      "responsive": {
+        "1366x768": {
+          "noHorizontalOverflow": true,
+          "panesInViewport": true
+        },
+        "1920x1080": {
+          "noHorizontalOverflow": true,
+          "panesInViewport": true
+        }
+      },
+      "stitchToast": {
+        "title": "Stitch complete",
+        "detail": "279 x 200 px - 27 ms"
+      },
+      "stitch": {
+        "width": 279,
+        "height": 200,
+        "detail": "279 x 200 px - 27 ms",
+        "mad": {
+          "width": 279,
+          "height": 200,
+          "rgbMad": 10.958733572281739,
+          "rMad": 10.623172043010753
+        },
+        "asset": {
+          "id": "af06f9bf3d8a55c404af387c421f448ece5dc4d9c213b2eba83e739ad4c24648",
+          "name": "Gate 7 Mosaic stitched",
+          "originalFilename": "Gate 7 Mosaic.stitched.jpg",
+          "provenance": {
+            "kind": "stitch-render",
+            "createdAt": "2026-12-27T02:07:34.289Z",
+            "sourceAssetIds": [
+              "5cdeeb596cbc8e3c43e77280c07fd786fd72e81dd71072e70fbabf552b89638c",
+              "381e3938942ec414c46841b394a0107a6a11529768179be278d5a2c0b141b3d0"
+            ],
+            "sessionId": "ws-1a93a5a9d5c6",
+            "sessionName": "Gate 7 Mosaic",
+            "modelParameters": {
+              "layout": "manual",
+              "featherPx": 768,
+              "outputMaxEdge": 32768,
+              "scale": 1
+            },
+            "exportFrame": "stitch",
+            "width": 279,
+            "height": 200,
+            "rendererVersion": 2
+          }
+        }
+      }
+    }
+  }
+}

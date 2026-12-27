@@ -451,11 +451,15 @@ function drawSplitAnnotations(
   hiddenIds: Set<string>,
   selectedId: string | null,
   hoverId: string | null,
-  showMarkers: boolean,
+  display: WorkspaceRegistrationDisplay,
+  active: ActiveRegistration,
+  moveWidth: number,
+  moveHeight: number,
   pending: PlacePending | null
 ): void {
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const showMarkers = display.showMarkers;
   if (showMarkers) {
     points.forEach((point, index) => {
       if (hiddenIds.has(point.id)) return;
@@ -470,6 +474,58 @@ function drawSplitAnnotations(
         drawDiamondMarker(ctx, screen.x, screen.y, color, selected, hovered, String(index + 1));
       }
     });
+  }
+  if (pane === "ref" && display.showGrid && moveWidth > 0 && moveHeight > 0) {
+    const grid = sampleDeformationGrid(
+      active.model,
+      moveWidth,
+      moveHeight,
+      display.gridColumns,
+      display.gridRows
+    );
+    ctx.save();
+    ctx.strokeStyle = "rgba(77,163,255,0.55)";
+    ctx.lineWidth = 1;
+    for (const line of grid.lines) {
+      ctx.beginPath();
+      let penDown = false;
+      for (const point of line) {
+        if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+          penDown = false;
+          continue;
+        }
+        const screen = nativeToViewport(point, viewport);
+        if (!penDown) {
+          ctx.moveTo(screen.x, screen.y);
+          penDown = true;
+        } else {
+          ctx.lineTo(screen.x, screen.y);
+        }
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  if (pane === "ref" && display.showResiduals) {
+    ctx.save();
+    for (const residual of active.stats.residuals) {
+      if (hiddenIds.has(residual.id)) continue;
+      if (!residual.mapped) continue;
+      if (!Number.isFinite(residual.mapped.x) || !Number.isFinite(residual.mapped.y)) continue;
+      const from = nativeToViewport(residual.mapped, viewport);
+      const to = nativeToViewport(residual.ref, viewport);
+      ctx.strokeStyle = "rgba(255,107,107,0.9)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.y);
+      ctx.lineTo(to.x, to.y);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(to.x, to.y, 2, 0, Math.PI * 2);
+      ctx.fillStyle = "#ff6b6b";
+      ctx.fill();
+    }
+    ctx.restore();
   }
   const pendingPoint = pending ? (pane === "ref" ? pending.ref : pending.move) : undefined;
   if (pendingPoint) {
@@ -886,7 +942,7 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
       move: { scale: 1, offsetX: 0, offsetY: 0 },
       compare: { scale: 1, offsetX: 0, offsetY: 0 }
     });
-    const [, setVpTick] = useState(0);
+    const [vpTick, setVpTick] = useState(0);
     const dragRef = useRef<WorkbenchDrag | null>(null);
     const refCanvasRef = useRef<HTMLCanvasElement | null>(null);
     const moveCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -1727,7 +1783,10 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
           hiddenIds,
           selectedId,
           hoverId,
-          display.showMarkers,
+          display,
+          active,
+          moveW,
+          moveH,
           pending
         );
       };
@@ -1737,7 +1796,9 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
       view,
       data,
       display,
+      active,
       points,
+      vpTick,
       sizes.ref.width,
       sizes.ref.height,
       sizes.move.width,
@@ -1861,6 +1922,7 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
       active,
       baseTransform,
       points,
+      vpTick,
       sizes.compare.width,
       sizes.compare.height,
       hiddenIds,
@@ -1931,6 +1993,7 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
       selectedId,
       hoverId,
       tileTick,
+      vpTick,
       sizes
     ]);
 
