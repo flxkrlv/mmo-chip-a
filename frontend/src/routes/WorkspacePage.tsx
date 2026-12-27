@@ -37,6 +37,7 @@ import {
   type RegistrationWorkbenchHandle,
   type RegistrationWorkbenchSummary
 } from "../components/RegistrationWorkbench";
+import { ManualRegistrationMode } from "../components/ManualRegistrationMode";
 import { AppShell } from "../components/shell/AppShell";
 import { StatusBar } from "../components/shell/StatusBar";
 import { useToast } from "../components/Toast";
@@ -86,9 +87,12 @@ import {
   WORKSPACE_MIN_SCALE,
   identityTransform,
   invertTransform,
+  fitTransformFromControlPoints,
   normalizeStitchConfig,
   normalizeTransform,
+  type WorkspaceAlignmentMode,
   type WorkspaceAutoResult,
+  type WorkspaceControlPoint,
   type WorkspaceMode,
   type WorkspaceSession,
   type WorkspaceSource,
@@ -271,6 +275,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
   const [sessionCreatedAt, setSessionCreatedAt] = useState<string | null>(null);
   const [name, setName] = useState(t("workspace:untitled"));
   const [mode, setMode] = useState<WorkspaceMode>("registration");
+  const [alignmentMode, setAlignmentMode] = useState<WorkspaceAlignmentMode>("auto");
   const [schemaVersion, setSchemaVersion] = useState<1 | 2>(2);
   const [sources, setSources] = useState<WorkspaceSource[]>([]);
   const [referenceId, setReferenceId] = useState<string | null>(null);
@@ -279,6 +284,9 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
   const [history, setHistory] = useState<WorkspaceHistory>(() => createWorkspaceHistory());
   const [method, setMethod] = useState<WorkspaceSession["method"]>("manual");
   const [autoResult, setAutoResult] = useState<WorkspaceAutoResult | null>(null);
+  const [manualControlPoints, setManualControlPoints] = useState<WorkspaceControlPoint[]>([]);
+  const [manualBlend, setManualBlend] = useState(1);
+  const [registrationResetKey, setRegistrationResetKey] = useState(0);
   const [stitch, setStitch] = useState(newStitchConfig);
   const [selectedTile, selectTile] = useState<string | null>(null);
   const [tileOpacity, setTileOpacity] = useState(1);
@@ -440,28 +448,32 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
   const zoomPercent = Math.max(1, Math.round((viewport.scale / fitViewport.scale) * 100));
 
   const buildSnapshot = useCallback((wbSnapshot?: WorkbenchSnapshot): WorkspaceSession => {
+    const autoMode = alignmentMode === "auto";
     const wb =
       wbSnapshot ??
-      (mode === "registration" ? wbRef.current?.getSnapshot() : null) ??
+      (mode === "registration" && autoMode ? wbRef.current?.getSnapshot() : null) ??
       wbCacheRef.current;
+    const manual = alignmentMode === "manual";
     return buildWorkspaceSessionSnapshot({
       sessionId,
       name,
       mode,
+      alignmentMode,
       createdAt: sessionCreatedAt,
       sources,
       referenceId,
       moveId,
       transform,
-      controlPoints: wb.controlPoints,
+      controlPoints: manual ? manualControlPoints : wb.controlPoints,
       method,
       auto: autoResult,
       stitch: normalizeStitchConfig(stitch),
       schemaVersion,
-      registration: wb.registration,
+      registration: manual ? { ...wb.registration, appliedModel: null } : wb.registration,
       exportConfig: wb.exportConfig
     });
   }, [
+    alignmentMode,
     mode,
     sessionId,
     name,
@@ -470,6 +482,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     referenceId,
     moveId,
     transform,
+    manualControlPoints,
     method,
     autoResult,
     stitch,
@@ -583,11 +596,88 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     [applyTransformEdit, transform]
   );
 
+  // Live pointer edits update the preview without pushing history; the drag
+  // gesture commits one history entry on pointerup.
+  const applyLiveTransform = useCallback((next: WorkspaceTransform) => {
+    const normalized = normalizeTransform(next);
+    transformRef.current = normalized;
+    setTransform(normalized);
+  }, []);
+
+  const commitTransformDrag = useCallback(
+    (start: WorkspaceTransform, end: WorkspaceTransform) => {
+      const normalized = normalizeTransform(end);
+      const normalizedStart = normalizeTransform(start);
+      if (transformsEqual(normalizedStart, normalized)) return;
+      setHistory((current) => pushWorkspaceHistory(current, normalizedStart, normalized));
+      transformRef.current = normalized;
+      setTransform(normalized);
+      setMethod("manual");
+    },
+    []
+  );
+
+  const updateManualControlPoints = useCallback((points: WorkspaceControlPoint[]) => {
+    setManualControlPoints(points);
+    wbCacheRef.current = {
+      ...wbCacheRef.current,
+      controlPoints: points.map((point) => ({
+        id: point.id,
+        role: point.role ?? "fit",
+        ref: { x: point.ref.x, y: point.ref.y },
+        move: { x: point.move.x, y: point.move.y }
+      }))
+    };
+  }, []);
+
+  const applyControlPointFit = useCallback(
+    (points: WorkspaceControlPoint[]) => {
+      const result = fitTransformFromControlPoints(
+        points.map((point) => ({ ref: point.ref, move: point.move }))
+      );
+      if (!result) return null;
+      applyTransformEdit(result.transform, false);
+      setMethod("control-points");
+      return { method: result.method, rms: result.rms };
+    },
+    [applyTransformEdit]
+  );
+
   const seedWorkbench = useCallback((snapshot: WorkbenchSnapshot) => {
     const copy = cloneWorkbenchSnapshot(snapshot);
     wbCacheRef.current = copy;
+    setManualControlPoints(cloneWorkbenchSnapshot(copy).controlPoints);
     setWbSeed((prev) => ({ token: prev.token + 1, snapshot: cloneWorkbenchSnapshot(copy) }));
   }, []);
+
+  const switchAlignmentMode = useCallback(
+    (next: WorkspaceAlignmentMode) => {
+      if (next === alignmentMode) return;
+      if (alignmentMode === "auto") {
+        const live = wbRef.current?.getSnapshot();
+        if (live) {
+          const copy = cloneWorkbenchSnapshot(live);
+          wbCacheRef.current = copy;
+          setManualControlPoints(cloneWorkbenchSnapshot(copy).controlPoints);
+        }
+      }
+      if (next === "auto") {
+        const base = cloneWorkbenchSnapshot(wbCacheRef.current);
+        base.controlPoints = manualControlPoints.map((point) => ({
+          id: point.id,
+          role: point.role ?? "fit",
+          ref: { x: point.ref.x, y: point.ref.y },
+          move: { x: point.move.x, y: point.move.y }
+        }));
+        base.draft = null;
+        seedWorkbench(base);
+      }
+      setAlignmentMode(next);
+      setWbSummary(null);
+      setWbHistory({ canUndo: false, canRedo: false });
+    },
+    [alignmentMode, manualControlPoints, seedWorkbench]
+  );
 
   const switchMode = useCallback(
     (next: WorkspaceMode) => {
@@ -666,6 +756,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     setSessionCreatedAt(null);
     setName(t("workspace:untitled"));
     setSchemaVersion(2);
+    setAlignmentMode("auto");
     seedWorkbench(createDefaultWorkbenchSnapshot(2));
     setWbSummary(null);
     setWbHistory({ canUndo: false, canRedo: false });
@@ -676,6 +767,8 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     setHistory(createWorkspaceHistory());
     setMethod("manual");
     setAutoResult(null);
+    setManualBlend(1);
+    setRegistrationResetKey((key) => key + 1);
     setStitch(newStitchConfig());
     setShowLabels(true);
     setTileOpacity(1);
@@ -703,10 +796,17 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
         return;
       }
       const version: 1 | 2 = session.schemaVersion === 2 ? 2 : 1;
+      const loadedAlignmentMode: WorkspaceAlignmentMode =
+        session.alignmentMode === "manual" || session.alignmentMode === "auto"
+          ? session.alignmentMode
+          : version === 1
+            ? "manual"
+            : "auto";
       setSessionId(session.id);
       setSessionCreatedAt(session.createdAt);
       setName(session.name);
       setMode(session.mode);
+      setAlignmentMode(loadedAlignmentMode);
       setSchemaVersion(version);
       seedWorkbench(workbenchSnapshotFromSession(session));
       setWbSummary(null);
@@ -718,6 +818,8 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
       setHistory(createWorkspaceHistory());
       setMethod(session.method);
       setAutoResult(session.auto ?? null);
+      setManualBlend(1);
+      setRegistrationResetKey((key) => key + 1);
       setStitch(normalizeStitchConfig({ ...session.stitch, outputMaxEdge: STITCH_MAX_EDGE }));
       setShowLabels(true);
       setTileOpacity(1);
@@ -1170,7 +1272,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
   const undo = useCallback(() => {
     if (busy) return;
     if (mode === "registration") {
-      if (wbRef.current?.undo()) return;
+      if (alignmentMode === "auto" && wbRef.current?.undo()) return;
       const result = undoWorkspaceHistory(history, transform);
       if (!result) return;
       setHistory(result.history);
@@ -1184,12 +1286,12 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     setFitNonce(n => n + 1);
     setStitchPast(stitchPast.slice(0, -1));
     setStitchFuture(future => [...future, stitch]);
-  }, [busy, mode, history, transform, stitch, stitchPast]);
+  }, [busy, mode, alignmentMode, history, transform, stitch, stitchPast]);
 
   const redo = useCallback(() => {
     if (busy) return;
     if (mode === "registration") {
-      if (wbRef.current?.redo()) return;
+      if (alignmentMode === "auto" && wbRef.current?.redo()) return;
       const result = redoWorkspaceHistory(history, transform);
       if (!result) return;
       setHistory(result.history);
@@ -1203,26 +1305,32 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     setFitNonce(n => n + 1);
     setStitchFuture(stitchFuture.slice(0, -1));
     setStitchPast(past => [...past, stitch]);
-  }, [busy, mode, history, transform, stitch, stitchFuture]);
+  }, [busy, mode, alignmentMode, history, transform, stitch, stitchFuture]);
 
   const canUndo =
     !busy &&
     (mode === "stitch"
       ? stitchPast.length > 0
-      : wbHistory.canUndo || history.past.length > 0);
+      : alignmentMode === "manual"
+        ? history.past.length > 0
+        : wbHistory.canUndo || history.past.length > 0);
   const canRedo =
     !busy &&
     (mode === "stitch"
       ? stitchFuture.length > 0
-      : wbHistory.canRedo || history.future.length > 0);
+      : alignmentMode === "manual"
+        ? history.future.length > 0
+        : wbHistory.canRedo || history.future.length > 0);
 
   // ---- Keyboard shortcuts ----
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (shouldIgnoreShortcut(event)) return;
-      if (mode === "registration" && wbRef.current?.handleKeyDown(event)) return;
+      if (mode === "registration" && alignmentMode === "auto" && wbRef.current?.handleKeyDown(event)) {
+        return;
+      }
       if (event.code === "Space") {
-        if (mode === "registration") return;
+        if (mode === "registration" && alignmentMode === "auto") return;
         const target = event.target as HTMLElement | null;
         if (target?.closest?.("button, a, [role='button']")) return;
         event.preventDefault();
@@ -1279,11 +1387,11 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
       }
     };
     const onKeyUp = (event: KeyboardEvent) => {
-      if (mode === "registration") wbRef.current?.handleKeyUp(event);
+      if (mode === "registration" && alignmentMode === "auto") wbRef.current?.handleKeyUp(event);
       if (event.code === "Space") setSpaceHeld(false);
     };
     const onBlur = () => {
-      if (mode === "registration") wbRef.current?.handleBlur();
+      if (mode === "registration" && alignmentMode === "auto") wbRef.current?.handleBlur();
       setSpaceHeld(false);
     };
     window.addEventListener("keydown", onKey);
@@ -1294,7 +1402,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
     };
-  }, [mode, nudge, redo, undo, busy, activeTile, previewLayout, updateManualItem, showLabels]);
+  }, [mode, alignmentMode, nudge, redo, undo, busy, activeTile, previewLayout, updateManualItem, showLabels]);
 
   // Reset the hover cursor when switching modes.
   useEffect(() => {
@@ -1446,7 +1554,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
   const statusItems: ReactNode[] = [
     t("workspace:status.sources", { count: sources.length, max: WORKSPACE_MAX_SOURCES }),
     mode === "registration"
-      ? wbSummary
+      ? alignmentMode === "auto" && wbSummary
         ? `${t("workspace:workbench.statusbar.summary", {
             source: t(`workspace:workbench.sources.${wbSummary.source}`),
             model: t(`workspace:workbench.modelKinds.${wbSummary.modelKind}`),
@@ -1476,7 +1584,9 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
           : ""),
     ...(mode === "stitch"
       ? [t("workspace:status.feather", { feather: stitch.featherPx })]
-      : []),
+      : alignmentMode === "manual"
+        ? [t("workspace:status.blend", { percent: Math.round(manualBlend * 100) })]
+        : []),
     resultImage
       ? t("workspace:status.lastOutput", { name: resultImage.name })
       : t("workspace:status.noOutput")
@@ -1802,6 +1912,34 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
               {t("workspace:toolbar.photoStitch")}
             </button>
           </div>
+
+          {mode === "registration" && (
+            <div
+              className="row"
+              role="group"
+              aria-label={t("workspace:toolbar.alignmentModeAria")}
+              style={{ gap: 0 }}
+            >
+              <button
+                className={"btn sm" + (alignmentMode === "manual" ? " on" : "")}
+                aria-pressed={alignmentMode === "manual"}
+                title={t("workspace:toolbar.alignmentManualTitle")}
+                disabled={busy}
+                onClick={() => switchAlignmentMode("manual")}
+              >
+                {t("workspace:toolbar.alignmentManual")}
+              </button>
+              <button
+                className={"btn sm" + (alignmentMode === "auto" ? " on" : "")}
+                aria-pressed={alignmentMode === "auto"}
+                title={t("workspace:toolbar.alignmentAutoTitle")}
+                disabled={busy}
+                onClick={() => switchAlignmentMode("auto")}
+              >
+                {t("workspace:toolbar.alignmentAuto")}
+              </button>
+            </div>
+          )}
 
           <select
             className="input m"
@@ -2160,29 +2298,63 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
           </aside>
 
           {mode === "registration" ? (
-            <RegistrationWorkbench
-              ref={wbRef}
-              sources={sources}
-              referenceSource={referenceSource}
-              moveSource={moveSource}
-              images={images}
-              tileManager={tileManager}
-              tileSourceKeys={tileSourceKeys}
-              tileTick={tileTick}
-              baseTransform={transform}
-              seed={wbSeed}
-              busy={busy}
-              rendering={rendering}
-              basePanel={basePanel}
-              autoPanel={autoPanel}
-              resultBanner={resultBanner}
-              onStateChange={handleWorkbenchStateChange}
-              onSummaryChange={setWbSummary}
-              onHistoryChange={setWbHistory}
-              onRenderCopy={(snapshot) => {
-                void renderCopy(snapshot);
-              }}
-            />
+            alignmentMode === "manual" ? (
+              <ManualRegistrationMode
+                sources={sources}
+                referenceSource={referenceSource}
+                moveSource={moveSource}
+                images={images}
+                tileManager={tileManager}
+                tileSourceKeys={tileSourceKeys}
+                tileTick={tileTick}
+                transform={transform}
+                blend={manualBlend}
+                onBlendChange={setManualBlend}
+                basePanel={basePanel}
+                autoPanel={autoPanel}
+                resultBanner={resultBanner}
+                spaceHeld={spaceHeld}
+                rendering={rendering}
+                controlPoints={manualControlPoints}
+                resetKey={registrationResetKey}
+                onUpdateTransform={updateTransform}
+                onResetTransform={resetTransform}
+                onInvertTransform={invertTransformNow}
+                onFitToReference={fitToReference}
+                onNudge={nudge}
+                onApplyLiveTransform={applyLiveTransform}
+                onCommitTransformDrag={commitTransformDrag}
+                onControlPointsChange={updateManualControlPoints}
+                onApplyControlPointFit={applyControlPointFit}
+                onRenderCopy={() => {
+                  void renderCopy();
+                }}
+              />
+            ) : (
+              <RegistrationWorkbench
+                ref={wbRef}
+                sources={sources}
+                referenceSource={referenceSource}
+                moveSource={moveSource}
+                images={images}
+                tileManager={tileManager}
+                tileSourceKeys={tileSourceKeys}
+                tileTick={tileTick}
+                baseTransform={transform}
+                seed={wbSeed}
+                busy={busy}
+                rendering={rendering}
+                basePanel={basePanel}
+                autoPanel={autoPanel}
+                resultBanner={resultBanner}
+                onStateChange={handleWorkbenchStateChange}
+                onSummaryChange={setWbSummary}
+                onHistoryChange={setWbHistory}
+                onRenderCopy={(snapshot) => {
+                  void renderCopy(snapshot);
+                }}
+              />
+            )
           ) : (
             <>
               {/* Center column: stitch preview */}

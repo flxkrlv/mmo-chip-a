@@ -185,12 +185,14 @@ test("sanitizes schema v2 sessions and safely loads legacy schema v1 sessions", 
     })
   );
   assert.equal(legacy.schemaVersion, 1);
+  assert.equal(legacy.alignmentMode, "manual");
   assert.equal(legacy.exportConfig?.frame, "movingBounds");
   assert.equal(legacy.registration?.selectedModel.kind, "similarity");
   assert.equal(legacy.registration?.appliedModel, null);
   assert.deepEqual(legacy.controlPoints[0].role, "fit");
   assert.equal(legacy.registration?.display.comparisonMode, "overlay");
   assert.equal(legacy.registration?.display.linkedNavigation, true);
+  assert.equal(legacy.registration?.display.splitNavigation, "sync");
 
   const v2 = sanitizeWorkspaceSession(
     baseSession({
@@ -242,6 +244,7 @@ test("sanitizes schema v2 sessions and safely loads legacy schema v1 sessions", 
     })
   );
   assert.equal(v2.schemaVersion, 2);
+  assert.equal(v2.alignmentMode, "auto");
   assert.deepEqual(
     v2.controlPoints.map((p: WorkspaceControlPoint) => p.role),
     ["fit", "check", "disabled", "fit"]
@@ -265,6 +268,7 @@ test("sanitizes schema v2 sessions and safely loads legacy schema v1 sessions", 
     showResiduals: false,
     showMarkers: false,
     linkedNavigation: false,
+    splitNavigation: "independent",
     showLoupe: true,
     gridColumns: 64,
     gridRows: 2
@@ -291,9 +295,32 @@ test("sanitizes schema v2 sessions and safely loads legacy schema v1 sessions", 
   assert.equal(invalidApplied.registration?.selectedModel.kind, "similarity");
   assert.equal(invalidApplied.registration?.appliedModel, null);
   assert.equal(invalidApplied.registration?.display.comparisonMode, "overlay");
+  assert.equal(invalidApplied.registration?.display.splitNavigation, "sync");
+  assert.equal(invalidApplied.alignmentMode, "auto");
   assert.equal(invalidApplied.exportConfig?.frame, "reference");
   assert.equal(invalidApplied.exportConfig?.interpolation, "bilinear");
   assert.equal(invalidApplied.exportConfig?.background, "transparent");
+
+  // Explicit alignment mode survives sanitization; invalid values fall back to
+  // the schema default (v1 -> manual, v2 -> auto) unless an existing value exists.
+  const explicitManual = sanitizeWorkspaceSession(
+    baseSession({ schemaVersion: 2, alignmentMode: "manual" })
+  );
+  assert.equal(explicitManual.alignmentMode, "manual");
+  const invalidMode = sanitizeWorkspaceSession(
+    baseSession({ schemaVersion: 2, alignmentMode: "bogus" })
+  );
+  assert.equal(invalidMode.alignmentMode, "auto");
+  const existingManual = sanitizeWorkspaceSession(
+    baseSession({ schemaVersion: 2 }),
+    { existing: explicitManual }
+  );
+  assert.equal(existingManual.alignmentMode, "manual");
+  const invalidExistingMode = sanitizeWorkspaceSession(
+    baseSession({ schemaVersion: 1 }),
+    { existing: { ...explicitManual, alignmentMode: "bogus" as never } }
+  );
+  assert.equal(invalidExistingMode.alignmentMode, "manual");
 
   // Round-trip through the API and the sessions file.
   const root = await makeRoot();

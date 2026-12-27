@@ -697,6 +697,18 @@ export async function selectCompareMode(page: Page, mode: string): Promise<void>
   await page.waitForTimeout(40);
 }
 
+export async function selectSplitNavigation(
+  page: Page,
+  mode: "sync" | "independent" | "overlay",
+  label = "Split navigation"
+): Promise<void> {
+  const select = sidebar(page).locator(`select[aria-label="${label}"]`);
+  await expect(select).toHaveCount(1);
+  await select.selectOption(mode);
+  await expect(select).toHaveValue(mode);
+  await page.waitForTimeout(40);
+}
+
 export async function readPreferences(
   page: Page
 ): Promise<{ siteTheme?: string; language?: string } | null> {

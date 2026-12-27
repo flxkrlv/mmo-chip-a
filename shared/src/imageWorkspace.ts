@@ -44,6 +44,8 @@ export interface WorkspaceControlPoint {
 
 export type WorkspaceMode = "registration" | "stitch";
 export type WorkspaceScope = "global" | "project";
+export type WorkspaceAlignmentMode = "manual" | "auto";
+export type WorkspaceSplitNavigationMode = "sync" | "independent" | "overlay";
 
 export type WorkspaceComparisonMode =
   | "overlay"
@@ -69,7 +71,10 @@ export interface WorkspaceRegistrationDisplay {
   showGrid: boolean;
   showResiduals: boolean;
   showMarkers: boolean;
+  /** Legacy boolean mirror of splitNavigation; false means independent. */
   linkedNavigation: boolean;
+  /** Split-view navigation: exact synced viewport, independent, or overlay check. */
+  splitNavigation: WorkspaceSplitNavigationMode;
   showLoupe: boolean;
   gridColumns: number;
   gridRows: number;
@@ -123,6 +128,7 @@ export function defaultRegistrationDisplay(): WorkspaceRegistrationDisplay {
     showResiduals: true,
     showMarkers: true,
     linkedNavigation: true,
+    splitNavigation: "sync",
     showLoupe: false,
     gridColumns: 12,
     gridRows: 8
@@ -149,6 +155,14 @@ export function normalizeRegistrationDisplay(
       : fallback;
   const int = (value: unknown, fallback: number, min: number, max: number): number =>
     Math.round(number(value, fallback, min, max));
+  const splitNavigation: WorkspaceSplitNavigationMode =
+    input.splitNavigation === "sync" ||
+    input.splitNavigation === "independent" ||
+    input.splitNavigation === "overlay"
+      ? input.splitNavigation
+      : input.linkedNavigation === false
+        ? "independent"
+        : "sync";
   return {
     comparisonMode:
       typeof input.comparisonMode === "string" && (modes as string[]).includes(input.comparisonMode)
@@ -163,7 +177,8 @@ export function normalizeRegistrationDisplay(
     showGrid: input.showGrid === true,
     showResiduals: input.showResiduals !== false,
     showMarkers: input.showMarkers !== false,
-    linkedNavigation: input.linkedNavigation !== false,
+    linkedNavigation: splitNavigation !== "independent",
+    splitNavigation,
     showLoupe: input.showLoupe === true,
     gridColumns: int(input.gridColumns, defaults.gridColumns, 2, 64),
     gridRows: int(input.gridRows, defaults.gridRows, 2, 64)
@@ -255,6 +270,8 @@ export interface WorkspaceSession {
   id: string;
   name: string;
   mode: WorkspaceMode;
+  /** Registration UI mode: restored classic manual canvas or advanced auto workbench. */
+  alignmentMode?: WorkspaceAlignmentMode;
   createdAt: string;
   updatedAt: string;
   sources: WorkspaceSource[];

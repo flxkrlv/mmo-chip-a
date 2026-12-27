@@ -36,6 +36,7 @@ import {
   type WorkspaceRegistration,
   type WorkspaceRegistrationDisplay,
   type WorkspaceSource,
+  type WorkspaceSplitNavigationMode,
   type WorkspaceTransform
 } from "shared/imageWorkspace";
 import { useI18n } from "../i18n/useI18n";
@@ -1532,73 +1533,71 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
       [t, toast]
     );
 
-    // ---- Viewport helpers ----
-    const updateViewport = useCallback(
-      (pane: PaneKey, updater: (vp: WorkspaceViewport) => WorkspaceViewport) => {
-        const current = viewportsRef.current;
-        const next = updater(current[pane]);
-        if (!next) return;
-        viewportsRef.current = { ...current, [pane]: next };
-        setVpTick((tick) => tick + 1);
-      },
-      []
-    );
-
-    const panPanes = useCallback((pane: PaneKey, dx: number, dy: number) => {
+    // Apply a viewport edit to a pane. In exact-sync mode the active pane's
+    // resulting scale and offset are copied verbatim to the other pane.
+    const applyPaneViewport = useCallback((pane: PaneKey, next: WorkspaceViewport) => {
       const current = viewportsRef.current;
       if (pane === "compare") {
-        viewportsRef.current = { ...current, compare: panWorkspaceViewport(current.compare, dx, dy) };
-      } else if (dataRef.current.registration.display.linkedNavigation) {
-        viewportsRef.current = {
-          ...current,
-          ref: panWorkspaceViewport(current.ref, dx, dy),
-          move: panWorkspaceViewport(current.move, dx, dy)
-        };
+        viewportsRef.current = { ...current, compare: next };
       } else {
-        viewportsRef.current = {
-          ...current,
-          [pane]: panWorkspaceViewport(current[pane], dx, dy)
-        } as Record<PaneKey, WorkspaceViewport>;
+        const nav = dataRef.current.registration.display.splitNavigation;
+        if (nav === "sync" || nav === "overlay") {
+          viewportsRef.current = {
+            ...current,
+            ref: { ...next },
+            move: { ...next }
+          };
+        } else {
+          viewportsRef.current = { ...current, [pane]: next };
+        }
       }
       setVpTick((tick) => tick + 1);
     }, []);
+
+    const panPanes = useCallback(
+      (pane: PaneKey, dx: number, dy: number) => {
+        const current = viewportsRef.current;
+        if (pane === "compare") {
+          applyPaneViewport("compare", panWorkspaceViewport(current.compare, dx, dy));
+          return;
+        }
+        applyPaneViewport(pane, panWorkspaceViewport(current[pane], dx, dy));
+      },
+      [applyPaneViewport]
+    );
 
     const zoomPaneAt = useCallback(
       (pane: PaneKey, anchor: WorkspacePoint, factor: number) => {
         const current = viewportsRef.current;
         if (pane === "compare") {
-          viewportsRef.current = {
-            ...current,
-            compare: zoomWorkspaceViewportAt(current.compare, anchor, factor)
-          };
-          setVpTick((tick) => tick + 1);
+          applyPaneViewport("compare", zoomWorkspaceViewportAt(current.compare, anchor, factor));
           return;
         }
-        const linked = dataRef.current.registration.display.linkedNavigation;
-        const nextTarget = zoomWorkspaceViewportAt(current[pane], anchor, factor);
-        if (!linked) {
-          viewportsRef.current = { ...current, [pane]: nextTarget };
-        } else {
-          const other: PaneKey = pane === "ref" ? "move" : "ref";
-          const otherSize = sizes[other];
-          const center = { x: otherSize.width / 2, y: otherSize.height / 2 };
-          const nextOther =
-            otherSize.width > 0 && otherSize.height > 0
-              ? zoomWorkspaceViewportAt(current[other], center, factor)
-              : current[other];
-          viewportsRef.current = { ...current, [pane]: nextTarget, [other]: nextOther };
-        }
-        setVpTick((tick) => tick + 1);
+        applyPaneViewport(pane, zoomWorkspaceViewportAt(current[pane], anchor, factor));
       },
-      [sizes]
+      [applyPaneViewport]
     );
 
     const fitPane = useCallback(
       (pane: PaneKey) => {
+        if (pane === "compare") {
+          const size = sizes.compare;
+          applyPaneViewport(
+            "compare",
+            fitWorkspaceViewport(
+              Math.max(1, refW),
+              Math.max(1, refH),
+              Math.max(1, size.width),
+              Math.max(1, size.height)
+            )
+          );
+          return;
+        }
         const size = sizes[pane];
         const contentW = pane === "move" ? moveW : refW;
         const contentH = pane === "move" ? moveH : refH;
-        updateViewport(pane, () =>
+        applyPaneViewport(
+          pane,
           fitWorkspaceViewport(
             Math.max(1, contentW),
             Math.max(1, contentH),
@@ -1607,18 +1606,20 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
           )
         );
       },
-      [moveH, moveW, refH, refW, sizes, updateViewport]
+      [applyPaneViewport, moveH, moveW, refH, refW, sizes]
     );
 
     const zoomPaneOneToOne = useCallback(
       (pane: PaneKey) => {
         const size = sizes[pane];
         const anchor = { x: size.width / 2, y: size.height / 2 };
-        updateViewport(pane, (vp) =>
-          zoomWorkspaceViewportAt(vp, anchor, 1 / (vp.scale > 0 ? vp.scale : 1))
+        const current = viewportsRef.current[pane];
+        applyPaneViewport(
+          pane,
+          zoomWorkspaceViewportAt(current, anchor, 1 / (current.scale > 0 ? current.scale : 1))
         );
       },
-      [sizes, updateViewport]
+      [applyPaneViewport, sizes]
     );
 
     // ---- Resize observer for the active canvases ----
@@ -1666,12 +1667,16 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
           );
         }
         if (sizes.move.width > 0 && sizes.move.height > 0) {
-          current.move = fitWorkspaceViewport(
-            Math.max(1, moveW),
-            Math.max(1, moveH),
-            sizes.move.width,
-            sizes.move.height
-          );
+          const sync = dataRef.current.registration.display.splitNavigation !== "independent";
+          current.move =
+            sync && sizes.ref.width > 0 && sizes.ref.height > 0
+              ? { ...current.ref }
+              : fitWorkspaceViewport(
+                  Math.max(1, moveW),
+                  Math.max(1, moveH),
+                  sizes.move.width,
+                  sizes.move.height
+                );
         }
       } else if (sizes.compare.width > 0 && sizes.compare.height > 0) {
         current.compare = fitWorkspaceViewport(
@@ -2713,8 +2718,12 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
 
     const fitAllActive = () => {
       if (view === "split") {
-        fitPane("ref");
-        fitPane("move");
+        if (dataRef.current.registration.display.splitNavigation === "independent") {
+          fitPane("ref");
+          fitPane("move");
+        } else {
+          fitPane("ref");
+        }
       } else {
         fitPane("compare");
       }
@@ -2722,8 +2731,12 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
 
     const oneToOneAll = () => {
       if (view === "split") {
-        zoomPaneOneToOne("ref");
-        zoomPaneOneToOne("move");
+        if (dataRef.current.registration.display.splitNavigation === "independent") {
+          zoomPaneOneToOne("ref");
+          zoomPaneOneToOne("move");
+        } else {
+          zoomPaneOneToOne("ref");
+        }
       } else {
         zoomPaneOneToOne("compare");
       }
@@ -4355,11 +4368,42 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
               display.invert,
               (checked) => patchDisplay({ invert: checked })
             )}
-            {checkboxRow(
-              t("workspace:workbench.display.linkedNavigation"),
-              display.linkedNavigation,
-              (checked) => patchDisplay({ linkedNavigation: checked })
-            )}
+            <label style={{ display: "block", marginBottom: 5 }}>
+              <span className="m" style={{ display: "block", fontSize: 10, color: "var(--ink3)", marginBottom: 3 }}>
+                {t("workspace:workbench.display.splitNavigation")}
+              </span>
+              <select
+                className="input m"
+                aria-label={t("workspace:workbench.display.splitNavigation")}
+                value={display.splitNavigation}
+                onChange={(event) => {
+                  const next = event.target.value as WorkspaceSplitNavigationMode;
+                  if (next === "overlay") {
+                    patchDisplay({ splitNavigation: "overlay", comparisonMode: "overlay" });
+                    setView("compare");
+                    setPending(null);
+                    setBlinkHold(null);
+                    return;
+                  }
+                  patchDisplay({ splitNavigation: next });
+                  if (next === "sync" && view === "split") {
+                    const vp = viewportsRef.current.ref;
+                    viewportsRef.current = {
+                      ...viewportsRef.current,
+                      move: { ...vp }
+                    };
+                    setVpTick((tick) => tick + 1);
+                  }
+                }}
+                style={{ width: "100%", fontSize: 10.5, padding: "2px 4px" }}
+              >
+                {(["sync", "independent", "overlay"] as const).map((mode) => (
+                  <option key={mode} value={mode}>
+                    {t(`workspace:workbench.splitNavigation.${mode}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
             {checkboxRow(
               t("workspace:workbench.display.loupe"),
               display.showLoupe,

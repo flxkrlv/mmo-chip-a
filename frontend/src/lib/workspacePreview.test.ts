@@ -167,6 +167,7 @@ describe("workspace preview transform helpers", () => {
       sessionId: "ws-abc",
       name: "  Align  ",
       mode: "registration",
+      alignmentMode: "manual",
       createdAt: "2026-02-01T00:00:00.000Z",
       sources: [],
       referenceId: null,
@@ -189,7 +190,34 @@ describe("workspace preview transform helpers", () => {
     expect(snapshot.createdAt).toBe("2026-02-01T00:00:00.000Z");
     expect(snapshot.transform.dx).toBe(5);
     expect(snapshot.transform.scale).toBe(20);
+    expect(snapshot.alignmentMode).toBe("manual");
     expect(snapshot.history).toEqual([]);
+  });
+
+  it("omits alignmentMode from snapshots when not supplied", () => {
+    const snapshot = buildWorkspaceSessionSnapshot({
+      sessionId: null,
+      name: "",
+      mode: "registration",
+      createdAt: null,
+      sources: [],
+      referenceId: null,
+      moveId: null,
+      transform: identityTransform(),
+      controlPoints: [],
+      method: "manual",
+      auto: null,
+      stitch: {
+        layout: "row",
+        featherPx: 32,
+        outputMaxEdge: 8192,
+        background: "#121214",
+        overlapPx: 0,
+        items: []
+      }
+    });
+    expect(snapshot.alignmentMode).toBeUndefined();
+    expect("alignmentMode" in snapshot).toBe(false);
   });
 });
 

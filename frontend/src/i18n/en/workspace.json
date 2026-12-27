@@ -37,7 +37,12 @@
     "undo": "Undo",
     "undoTitle": "Undo transform (Ctrl+Z)",
     "redo": "Redo",
-    "redoTitle": "Redo transform (Ctrl+Shift+Z / Ctrl+Y)"
+    "redoTitle": "Redo transform (Ctrl+Shift+Z / Ctrl+Y)",
+    "alignmentModeAria": "Alignment mode",
+    "alignmentManual": "Manual",
+    "alignmentManualTitle": "Restored manual mode: transform gizmo, numeric transform and control-point panel",
+    "alignmentAuto": "Auto",
+    "alignmentAutoTitle": "Advanced automatic registration workbench"
   },
   "library": {
     "title": "LIBRARY",
@@ -441,6 +446,7 @@
       "residuals": "Residual vectors",
       "grayscale": "Grayscale",
       "invert": "Invert",
+      "splitNavigation": "Split navigation",
       "linkedNavigation": "Link split panes",
       "loupe": "Loupe magnifier",
       "gridColumns": "Grid columns",
@@ -449,6 +455,11 @@
       "checkerSize": "Checker cell",
       "blinkInterval": "Blink interval ms",
       "swipePosition": "Swipe position"
+    },
+    "splitNavigation": {
+      "sync": "Linked (full sync)",
+      "independent": "Independent",
+      "overlay": "Overlay check"
     },
     "export": {
       "frame": "Frame",

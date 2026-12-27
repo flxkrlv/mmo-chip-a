@@ -671,6 +671,7 @@ export function buildWorkspaceSessionSnapshot(input: {
   sessionId: string | null;
   name: string;
   mode: WorkspaceSession["mode"];
+  alignmentMode?: WorkspaceSession["alignmentMode"];
   createdAt: string | null;
   sources: WorkspaceSession["sources"];
   referenceId: string | null;
@@ -702,6 +703,7 @@ export function buildWorkspaceSessionSnapshot(input: {
     history: []
   };
   if (input.schemaVersion !== undefined) snapshot.schemaVersion = input.schemaVersion;
+  if (input.alignmentMode !== undefined) snapshot.alignmentMode = input.alignmentMode;
   if (input.registration !== undefined) snapshot.registration = input.registration;
   if (input.exportConfig !== undefined) snapshot.exportConfig = input.exportConfig;
   return snapshot;

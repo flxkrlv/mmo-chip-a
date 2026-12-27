@@ -91,6 +91,12 @@ Data types:
 `sessions.json` keeps `version: 1` at file level for backward compatibility. Sessions gain an
 optional `schemaVersion: 2` (new sessions write `2`) and optional fields:
 
+- `alignmentMode`: `manual | auto` (optional). New schema v2 sessions and new drafts write and
+  open in `auto`; schema v1 sessions without the field load in `manual` so their legacy
+  single-canvas workflow stays intact. Switching modes preserves control points, display
+  settings and export configuration; in `manual` mode `registration.appliedModel` is saved as
+  `null` and the legacy `session.transform` is previewed/exported, while `registration.selectedModel`,
+  `registration.display` and `exportConfig` are retained.
 - `controlPoints[].role`: `fit | check | disabled` (missing means `fit`).
 - `registration.selectedModel`: selected spec (`kind`, `allowReflection`, `tpsSmoothing`,
   `piecewiseClamp`).
@@ -98,8 +104,10 @@ optional `schemaVersion: 2` (new sessions write `2`) and optional fields:
   `fitPointIds`, `fitPointCount`, `fitRms`, `checkRms`, `checkPointCount`, `signature`,
   `fittedAt`). A fitted draft is transient UI state and is never saved.
 - `registration.display`: comparison mode, blend, checker cell size, swipe position, blink
-  interval, grayscale/invert, markers/residuals/grid visibility, linked navigation, loupe,
-  grid columns and grid rows.
+  interval, grayscale/invert, markers/residuals/grid visibility, split navigation, loupe,
+  grid columns and grid rows. `splitNavigation` is `sync | independent | overlay`; legacy
+  `linkedNavigation` is kept in sync (`false` only for `independent`) and a missing field
+  normalizes to `sync` (or `independent` when an older payload has `linkedNavigation: false`).
 - `exportConfig`: `frame` (`reference | movingBounds`), `interpolation`
   (`nearest | bilinear | bicubic`), `bandRows`, `tileSize`, `background` (`transparent` or a
   custom `#rrggbb` colour).
@@ -114,7 +122,7 @@ Sanitizers accept unknown JSON, cap 512 control points, validate IDs, drop non-f
 default missing fields. New schema version 2 sessions default to reference-frame 1:1 export
 (`frame: "reference"`, bilinear, transparent background, `bandRows: 128`, `tileSize: 512`) and
 the display defaults (overlay, blend 0.5, checker 32 px, swipe 0.5, blink 700 ms, residuals and
-markers on, linked navigation on, grid off with 12×8 samples, loupe off). Schema version 1
+markers on, split navigation `sync`, grid off with 12×8 samples, loupe off). Schema version 1
 sessions load with the legacy similarity transform, `selectedModel = similarity`,
 `appliedModel = null`, all points role `fit`, and legacy moving-bounds export so existing saved
 sessions and the Gate 7 render test behave identically. Undo/redo history stores snapshots of
@@ -124,9 +132,20 @@ the selected spec.
 
 ### 3.3 Preview pipeline
 
-- The browser keeps separate Reference and Moving viewports with independent fit/zoom-at-cursor/
-  pan/1:1 and optional linked navigation. Markers are drawn from native coordinates through
+- The browser keeps separate Reference and Moving viewports with fit/zoom-at-cursor/pan/1:1 and
+  three split-navigation modes: `sync` (full synchronization of scale + X/Y offsets: pan, wheel,
+  fit and 1:1 apply the active pane viewport to the other pane), `independent` (each pane
+  navigates alone) and `overlay` (switches to Compare with the overlay comparison mode and the
+  blend slider as a transparent overlay check). Markers are drawn from native coordinates through
   the viewport transform; cursor and zoom chips report native reference pixels and percentage.
+- The toolbar **Manual / Auto** switch selects the alignment surface. **Auto** is the advanced
+  split/compare workbench described above. **Manual** restores the classic pre-workbench
+  single-canvas registration: overlay/side-by-side/difference previews with a moving-opacity
+  blend slider, transform gizmo (drag move, scale, rotate and pivot handles), numeric
+  dx/dy/rotation/scale/pivot/flip fields, up to 512 numeric control-point pairs with
+  **Fit transform from points**, the NCC **Auto-align** panel, and **Save registered copy**.
+  Manual transform edits push one history entry per drag/edit and share undo/redo with the
+  workspace toolbar; the canvas also supports pan/zoom (`Space`+drag, wheel, fit view).
 - For the base similarity transform, preview and lazy tiles continue to use canvas transforms.
 - For fitted/applied global affine, homography, polynomial, TPS or piecewise affine models, a
   module Web Worker renders the moving preview into a reference-frame RGBA bitmap by inverse
@@ -166,6 +185,10 @@ the selected spec.
 - The saved PNG is archived to the project library (`<session name> registered`, original
   filename derived from the moving source with `.registered.png`) with the provenance metadata
   described in §3.2. Originals are never modified.
+- In `manual` alignment mode the export uses only the legacy base similarity transform
+  (`registration.appliedModel = null`), while `Auto` uses `appliedModel` when present and falls
+  back to the legacy transform otherwise. **Apply** only updates the registration session
+  preview/diagnostics/export model; it never overwrites source images or the Die Viewer.
 
 ### 3.5 NCC and legacy compatibility
 
@@ -177,21 +200,32 @@ the selected spec.
   fit/apply.
 - Existing Align controls (numeric dx/dy/rotation/scale/pivot, flips, reset, invert, fit to
   reference, nudge, gizmo, auto-register) remain available in a compact collapsible
-  base-transform section.
+  base-transform section in Auto mode and as the restored classic manual surface in Manual mode.
+- Manual mode keeps the exact pre-Gate-4 registration behavior (single canvas, overlay/sxs/diff,
+  gizmo, numeric panel, control-point list + fit, NCC panel, output/save copy) alongside the
+  automatic workbench; switching modes carries control points, display/export settings and
+  selected/export models across without losing work.
 - Photo Stitch code, layouts, job manager and tests are unchanged except shared session
   sanitization that preserves them; stitching still archives a JPEG with `stitch-render`
   provenance.
 
 ## 4. UI layout
 
-- Toolbar: mode switch, saved sessions, name, save/delete/new, undo/redo.
+- Toolbar: mode switch, **Manual / Auto** alignment-mode group (Align mode), saved sessions, name,
+  save/delete/new, undo/redo.
 - Registration workspace:
   - left app column remains the library/source picker;
   - centre split viewport area: Reference (left) and Moving (right), each with fit / zoom-at-
-    cursor / pan / 1:1 / percentage / cursor native coordinates; optional linked navigation,
-    loupe, reference-only deformation grid and residual vectors; centre toolbar switches
-    Split/Compare, comparison mode and mode-specific numeric controls (blend, checker cell,
-    swipe position, blink interval);
+    cursor / pan / 1:1 / percentage / cursor native coordinates; split navigation select
+    (**Linked full sync**, **Independent**, **Overlay check**), loupe, reference-only deformation
+    grid and residual vectors; centre toolbar switches Split/Compare, comparison mode and
+    mode-specific numeric controls (blend, checker cell, swipe position, blink interval);
+  - in the Auto mode right sidebar, **Display** exposes the split-navigation select instead of the
+    legacy linked-panes checkbox;
+  - Manual mode renders the classic single canvas (overlay / side-by-side / difference, blend
+    slider, fit view, zoom %, transform gizmo) and right sidebar with sections Transform (moving
+    to reference), Control Points (numeric pairs + fit from points), Automatic Alignment (NCC)
+    and Output (save registered copy).
   - comparison view renders overlay, difference, side-by-side, checkerboard, swipe, blink and
     before/after plus display-only grayscale/invert;
   - right collapsible panel sections (DOM order): Model & Fit (model selector, Fit / Calculate,
@@ -229,14 +263,17 @@ the selected spec.
   accuracy/transparency/interpolation, session sanitize/round-trip old/new, provenance.
 - GUI Playwright scenario (`npm run registration:e2e`, config `playwright.config.ts`, suite
   `e2e/registration.spec.ts`, isolated seeder `scripts/registration-e2e-seed.ts`): fresh
-  backend/frontend servers, 30 imported pairs, split zoom-at-cursor/pan/fit/1:1/linked nav,
-  drag/delete/role/nudge/placement/undo/redo, fit/apply Affine/Homography/TPS, diagnostics and
-  compare models vs independent LSQ oracle (`e2e/registration-analysis.ts`), all seven
-  comparison modes, blink/hold B, filters, grid, loupe, session save/reload, NCC preserving
-  points + applied model, server PNG export checked against independent inverse mapping
-  (alpha, exterior/interior, RGB/red MAD), settings tabs, RU + light theme, responsive
-  1366×768/1920×1080, Photo Stitch JPEG regression. Artifacts: 13 screenshots and
-  `metrics.json` under `docs/reports/screenshots/advanced-image-registration/`.
+  backend/frontend servers, 30 imported pairs, split zoom-at-cursor/pan/fit/1:1 and all three
+  split navigation modes (sync, independent, overlay check), drag/delete/role/nudge/placement/
+  undo/redo, fit/apply Affine/Homography/TPS, diagnostics and compare models vs independent LSQ
+  oracle (`e2e/registration-analysis.ts`), all seven comparison modes, blink/hold B, filters,
+  grid, loupe, session save/reload, NCC preserving points + applied model, server PNG export
+  checked against independent inverse mapping (alpha, exterior/interior, RGB/red MAD), settings
+  tabs, RU + light theme, responsive 1366×768/1920×1080, Photo Stitch JPEG regression, and T5
+  Manual mode (classic canvas, preview modes, numeric transform + undo, control-point fit,
+  registered copy, schema save and Auto round-trip preserving control points). Artifacts: 13
+  screenshots and `metrics.json` under
+  `docs/reports/screenshots/advanced-image-registration/`.
 - Benchmarks: `npm run registration:bench` writes
   [`advanced-image-registration-benchmarks.md`](../reports/advanced-image-registration-benchmarks.md)
   (model fit/inversion and renderer throughput recorded in the final report).

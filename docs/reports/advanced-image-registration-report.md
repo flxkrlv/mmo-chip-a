@@ -1,7 +1,7 @@
 # Advanced Image Registration — Final Report (Gate 8)
 
 - Date: 2026-12-27
-- Scope: Workspace → Align upgrade (BigWarp-style landmark registration + exact export), Gates 0–8
+- Scope: Workspace → Align upgrade (BigWarp-style landmark registration + exact export), Gates 0–8, plus Manual/Auto alignment modes and split-navigation modes
 - Status: implementation complete, all verification runs below passed, committed locally (no push/merge/release)
 - Design contract: [ADVANCED_IMAGE_REGISTRATION.md](../design/ADVANCED_IMAGE_REGISTRATION.md)
 - Benchmarks: [advanced-image-registration-benchmarks.md](advanced-image-registration-benchmarks.md)
@@ -16,6 +16,14 @@ fitted draft and applied model, diagnostics in reference pixels, seven compariso
 display filters, and a full-resolution server-side inverse-mapped PNG export with provenance.
 Existing Align base controls, 512-control-point limit, legacy transforms, Gate 7 NCC
 auto-registration, Photo Stitch and schema v1 sessions remain backward compatible.
+
+Follow-up additions in the same local series: the Align toolbar now has separate **Manual** and
+**Auto** modes. Manual restores the classic pre-workbench single-canvas registration surface
+(restored from commit `298e820` lineage) with overlay/side-by-side/difference preview, gizmo,
+numeric transform and control points, NCC and save-copy, while preserving the automatic workbench
+under Auto. Split view now offers three navigation modes: full synchronized scale + X/Y offsets,
+independent panes, and an overlay-check preset that switches to Compare/Overlay. New sessions
+default to Auto; schema v1 sessions open in Manual.
 
 Local manual check (project dev servers): **http://localhost:5173** (backend `http://localhost:3001`).
 Open **Workspace** (`Shift+7`) → choose a project → **Align**.
@@ -33,6 +41,7 @@ Open **Workspace** (`Shift+7`) → choose a project → **Align**.
 | 6 | `07c11b6` | Synthetic fixtures, accuracy/benchmark scripts and benchmark report |
 | 7 | `deeb513` | Playwright GUI scenario, 13 screenshots and `metrics.json` |
 | 8 | current docs commit | Design doc update, EN/RU user guides, this report, docs index, local run |
+| 8+ | local follow-up commit | Manual/Auto alignment modes, split navigation (sync/independent/overlay), restored manual canvas UI, T5 E2E and updated docs/tests |
 
 ## 3. Architecture and behavior
 
@@ -59,25 +68,39 @@ Open **Workspace** (`Shift+7`) → choose a project → **Align**.
 `schemaVersion: 2` and persist:
 
 - `controlPoints[].role`: `fit | check | disabled` (missing = `fit`).
+- `alignmentMode`: `manual | auto` (optional). New schema v2 sessions and drafts default to
+  `auto`; schema v1 sessions without the field load as `manual`. Manual sessions save
+  `registration.appliedModel: null` and export the legacy `session.transform`, while keeping
+  selected model, display and export configuration.
 - `registration.selectedModel`, `registration.appliedModel` (spec, model, fit point IDs/count,
   fit/check RMS, signature, `fittedAt`). Drafts are transient and never saved.
 - `registration.display`: comparison mode, blend, checker cell, swipe position, blink interval,
-  grayscale/invert, markers/residuals/grid visibility, linked navigation, loupe, grid columns/rows.
+  grayscale/invert, markers/residuals/grid visibility, split navigation
+  (`splitNavigation`: `sync | independent | overlay`), legacy `linkedNavigation` mirror
+  (`false` only for `independent`), loupe, grid columns/rows.
 - `exportConfig`: `frame` (`reference | movingBounds`), `interpolation`
   (`nearest | bilinear | bicubic`), `bandRows` (default 128), `tileSize` (default 512),
   `background` (`transparent` or `#rrggbb`).
 
 Sanitizers accept unknown JSON, cap 512 control points, validate IDs, drop non-finite values and
-default missing fields. Schema v1 sessions load with the legacy similarity transform,
+default missing fields. Schema v1 sessions load in Manual with the legacy similarity transform,
 moving-bounds export, all points as `fit`, `appliedModel = null`, `selectedModel = similarity`.
-Undo/redo history stores `{ controlPoints, appliedModel }` snapshots (max 100 past/future entries).
-Compare-models `Use` only patches the selected spec.
+Undo/redo history stores `{ controlPoints, appliedModel }` snapshots (max 100 past/future entries)
+in Auto and transform history for Manual edits. Compare-models `Use` only patches the selected spec.
 
 ### 3.3 Preview and comparison
 
-- Browser keeps independent Reference and Moving viewports with fit, `1:1`, wheel zoom at the
-  cursor, pan (drag or `Space`+drag) and optional linked navigation. Markers and cursor/zoom chips
-  use native pixel coordinates; viewport state is never persisted as landmarks.
+- Browser keeps separate Reference and Moving viewports with fit, `1:1`, wheel zoom at the
+  cursor, pan (drag or `Space`+drag) and three split-navigation modes: **Linked (full sync)**
+  copies the active pane's scale and X/Y offsets to the other pane on pan, wheel, fit and 1:1;
+  **Independent** keeps panes separate; **Overlay check** switches to Compare with the Overlay
+  comparison mode active. Markers and cursor/zoom chips use native pixel coordinates; viewport
+  state is never persisted as landmarks.
+- Manual mode renders the restored classic single canvas with Overlay / Side-by-side / Difference
+  previews, moving-opacity blend, transform gizmo (move/scale/rotate/pivot) and one history entry
+  per drag/edit, plus a right sidebar for numeric transform, numeric control-point pairs + fit,
+  NCC auto-align and save registered copy. Control points and export/display settings carry over
+  when switching Manual ↔ Auto; Manual exports use the legacy base transform.
 - Base similarity preview uses canvas transforms; fitted/applied affine, homography, polynomial,
   TPS and piecewise affine previews use a module Web Worker inverse-mapping into a reference-frame
   RGBA bitmap (shared math, bounded LRU/cache keyed by source identity, model fingerprint and
@@ -108,8 +131,11 @@ Compare-models `Use` only patches the selected spec.
 ### 3.5 NCC, base transform and Photo Stitch compatibility
 
 - Gate 7 NCC endpoints and numeric base transforms remain available in the collapsible
-  **Base transform** / **Automatic alignment (NCC)** sections. Applying NCC updates only
-  `session.transform`; it never deletes landmarks and preserves the selected/applied model.
+  **Base transform** / **Automatic alignment (NCC)** sections in Auto mode and in the restored
+  classic Manual sidebar. Applying NCC updates only `session.transform`; it never deletes
+  landmarks and preserves the selected/applied model.
+- Manual mode sessions save `alignmentMode: "manual"` with `appliedModel: null`; switching back
+  to Auto restores the workbench with the manual control points intact.
 - Photo Stitch code, layouts, job manager and tests are unchanged except shared session
   sanitization; stitching still archives a JPEG with `stitch-render` provenance.
 
@@ -164,14 +190,15 @@ Throughput highlights (full tables in the [benchmark report](advanced-image-regi
 
 Command: `npx playwright test --reporter=line` (config `playwright.config.ts`, isolated data root
 under the OS temp directory, ports 3001/5173). Environment: Chromium via Playwright, 1600×1000
-viewport at DPR 2, Node v24.22.3, Windows. **Result: 4 passed (1.4 m), 0 failed, no page errors.**
+viewport at DPR 2, Node v24.22.3, Windows. **Result: 5 passed (1.7 m), 0 failed, no page errors.**
 
 | Test | Coverage and measured evidence |
 | --- | --- |
-| T1 workbench | 30 imported pairs (24 fit / 6 check); independent affine fit `A=[[1.028, -0.026], [0.021, 0.978]]`, `t=(9.2, -6.4)`, residuals ~5e-14 px; LOO RMS ~9.6e-14 px; comparison table rows (Translation 4.248/2.562/3.969, Similarity 2.943/1.703/2.740, Affine 0.000/0.000/0.000); Homography and TPS drafts fit; draft/apply chips, applied summary; reference-frame PNG 320×240 with 72720 opaque interior pixels, 4048 transparent exterior pixels, 0 partial alpha, box exported-vs-reference RGB MAD 7.163 (red 7.711) vs moving-vs-reference 47.760 (red 51.875); schema v2 session save/reload and registered PNG asset provenance `[1.0280, -0.0260, 9.2000, 0.0210, 0.9780, -6.4000]`; NCC apply score 0.512 preserves 30 points and `[Applied, Affine]` chips |
+| T1 workbench | 30 imported pairs (24 fit / 6 check); split navigation `independent` / `sync` zoom propagation and overlay-check preset (switches to Compare with `Comparison mode = overlay` and `Split navigation = overlay`, then returns to Split/sync); independent affine fit `A=[[1.028, -0.026], [0.021, 0.978]]`, `t=(9.2, -6.4)`, residuals ~5e-14 px; LOO RMS ~9.6e-14 px; comparison table rows (Translation 4.248/2.562/3.969, Similarity 2.943/1.703/2.740, Affine 0.000/0.000/0.000); Homography and TPS drafts fit; draft/apply chips, applied summary; reference-frame PNG 320×240 with 72720 opaque interior pixels, 4048 transparent exterior pixels, 0 partial alpha, box exported-vs-reference RGB MAD 7.163 (red 7.711) vs moving-vs-reference 47.760 (red 51.875); schema v2 session save/reload and registered PNG asset provenance `[1.0280, -0.0260, 9.2000, 0.0210, 0.9780, -6.4000]`; NCC apply score 0.512 preserves 30 points and `[Applied, Affine]` chips |
 | T2 editing | Nudge 1 px / 10 px per side, marker drag delta (31.08, 19.78 px), placement from either pane, `Esc` semantics (pending → stop placing → clear selection), role change to disabled, delete, undo/redo, reset/revert, search-field input isolation (no shortcut leakage), numeric input stepping, CSV/JSON import errors and 512-point overflow rejection; 31 and 482-point checks |
-| T3 compare/display | 7 distinct mode hashes (Overlay, Difference, Side by side, Checkerboard, Swipe, Blink, Before/after); checker cell/swipe position changes; blink transitions: 9 during play, 0 while `B` held, 6 after release; side-by-side static under wheel/pan; filters (grayscale, invert, markers, residuals, grid) change digests; reference-only grid; loupe 132×132 |
+| T3 compare/display | 7 distinct mode hashes (Overlay, Difference, Side by side, Checkerboard, Swipe, Blink, Before/after); checker cell/swipe position changes; blink transitions: 9 during play, 0 while `B` held, 6 after release; side-by-side static under wheel/pan; filters (grayscale, invert, markers, residuals, grid) change digests; reference-only grid; loupe 132×132; split navigation restored to `sync` |
 | T4 settings/localization | Settings tabs EN/RU, preferences persisted via `mmo-chip-preferences` and reset on reload; RU + light theme (`Применённая модель`, `Модель экспорта: Аффинное`); responsive 1366×768 and 1920×1080 with no horizontal overflow and panes in viewport; Photo Stitch regression: 279×200 JPEG (`Gate 7 Mosaic.stitched.jpg`, asset `Gate 7 Mosaic stitched`, `stitch-render` provenance, layout manual, feather 768, outputMaxEdge 32768, scale 1), stitch vs reference MAD 10.959 RGB / 10.623 red |
+| T5 manual mode | Toolbar Manual/Auto toggle; classic canvas `registration-manual-canvas` with Overlay/Side-by-side/Difference previews (distinct digests, 2617 vs 2375 colors); numeric transform dx edit + toolbar undo restores `0`; manual control point pair + `Fit transform from points` → `translation`, RMS `0.000 px`, dx 50 dy 30; Save registered copy `Untitled session registered` (320×240 `.registered.png`, legacy base transform provenance); saved session has `alignmentMode: "manual"`, `appliedModel: null`, 1 control point, transform dx 50; switching to Auto restores split workbench with the control point preserved |
 
 Artifacts (13 PNG + metrics): `docs/reports/screenshots/advanced-image-registration/`
 
@@ -189,9 +216,9 @@ Artifacts (13 PNG + metrics): `docs/reports/screenshots/advanced-image-registrat
 | Frontend typecheck | `npx tsc --noEmit -p frontend/tsconfig.json` | exit 0 |
 | E2E/scripts typecheck | `npx tsc --noEmit ... e2e/*.ts playwright.config.ts scripts/registration-e2e-seed.ts` | exit 0 |
 | Backend tests (full) | `npm test` (with `JWT_SECRET` and `MMOCHIP_TOKEN` cleared) | 360 tests: 353 pass, 7 skipped, 0 fail |
-| Frontend tests (full) | `npm test` (same) | 107 files, 869 tests passed, 0 failed |
+| Frontend tests (full) | `npm test` (same) | 107 files, 870 tests passed, 0 failed |
 | Production build | `npm run build` | backend tsc + frontend Vite build succeeded (only chunk-size warnings) |
-| Playwright GUI suite | `npx playwright test --reporter=line` | 4 passed (1.4 m), 0 failed |
+| Playwright GUI suite | `npx playwright test --reporter=line` | 5 passed (1.7 m), 0 failed |
 | Benchmarks | `npm run registration:bench` | regenerated benchmark report (data above) |
 
 Targeted runs also passed: 9 registration/workspace frontend test files (101 tests) and backend
@@ -199,9 +226,13 @@ Targeted runs also passed: 9 registration/workspace frontend test files (101 tes
 
 ## 7. Compatibility, limits and known boundaries
 
-- Backward compatibility: schema v1 sessions, legacy similarity transform and moving-bounds
-  export, numeric dx/dy/rotation/scale/pivot/flip controls, NCC auto-registration, Photo Stitch
-  outputs and provenance, and the 512-control-point limit are retained.
+- Backward compatibility: schema v1 sessions (opening in Manual mode), legacy similarity
+  transform and moving-bounds export, numeric dx/dy/rotation/scale/pivot/flip controls, NCC
+  auto-registration, Photo Stitch outputs and provenance, and the 512-control-point limit are
+  retained. Legacy `linkedNavigation` in display settings mirrors `splitNavigation = independent`
+  (false) or `sync`/`overlay` (true).
+- Manual mode uses the legacy base transform for preview/export (`appliedModel` is never set in
+  Manual sessions); Auto mode keeps draft/applied model behavior unchanged.
 - Export defaults change only for new schema v2 sessions (reference frame 1:1, bilinear,
   transparent, bandRows 128, tileSize 512); v1 sessions keep moving-bounds behavior.
 - Pixel distances remain in reference pixels unless the session carries pixel calibration; µm

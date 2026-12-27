@@ -34,6 +34,7 @@ import {
   normalizeTransform,
   transformBounds,
   transformMatrix,
+  type WorkspaceAlignmentMode,
   type WorkspaceAppliedRegistration,
   type WorkspaceAutoResult,
   type WorkspaceControlPoint,
@@ -305,10 +306,19 @@ export function sanitizeWorkspaceSession(
   const stitchRaw = isRecord(raw.stitch) ? (raw.stitch as Partial<WorkspaceStitchConfig>) : existing?.stitch;
   const schemaVersion: 1 | 2 =
     raw.schemaVersion === 2 || (raw.schemaVersion === undefined && existing?.schemaVersion === 2) ? 2 : 1;
+  const existingAlignment =
+    existing?.alignmentMode === "manual" || existing?.alignmentMode === "auto"
+      ? existing.alignmentMode
+      : undefined;
+  const alignmentMode: WorkspaceAlignmentMode =
+    raw.alignmentMode === "manual" || raw.alignmentMode === "auto"
+      ? raw.alignmentMode
+      : existingAlignment ?? (schemaVersion === 1 ? "manual" : "auto");
   const session: WorkspaceSession = {
     id,
     name,
     mode,
+    alignmentMode,
     createdAt: existing?.createdAt ?? (typeof raw.createdAt === "string" ? raw.createdAt : now),
     updatedAt: now,
     sources,

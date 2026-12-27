@@ -37,7 +37,12 @@
     "undo": "Отменить",
     "undoTitle": "Отменить преобразование (Ctrl+Z)",
     "redo": "Повторить",
-    "redoTitle": "Повторить преобразование (Ctrl+Shift+Z / Ctrl+Y)"
+    "redoTitle": "Повторить преобразование (Ctrl+Shift+Z / Ctrl+Y)",
+    "alignmentModeAria": "Режим совмещения",
+    "alignmentManual": "Вручную",
+    "alignmentManualTitle": "Ручной режим: гизмо преобразования, числовые поля и контрольные точки",
+    "alignmentAuto": "Авто",
+    "alignmentAutoTitle": "Расширенная автоматическая рабочая область регистрации"
   },
   "library": {
     "title": "БИБЛИОТЕКА",
@@ -441,6 +446,7 @@
       "residuals": "Векторы остатков",
       "grayscale": "Ч/б",
       "invert": "Инверсия",
+      "splitNavigation": "Навигация панелей",
       "linkedNavigation": "Связать панели",
       "loupe": "Лупа",
       "gridColumns": "Столбцы сетки",
@@ -449,6 +455,11 @@
       "checkerSize": "Клетка шахматки",
       "blinkInterval": "Интервал мигания, мс",
       "swipePosition": "Положение шторки"
+    },
+    "splitNavigation": {
+      "sync": "Связано (полная синхронизация)",
+      "independent": "Независимо",
+      "overlay": "Проверка наложением"
     },
     "export": {
       "frame": "Кадр",

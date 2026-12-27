@@ -41,6 +41,7 @@ import {
   registrationMetrics,
   sampleDigests,
   selectCompareMode,
+  selectSplitNavigation,
   setCheckbox,
   setRange,
   shot,
@@ -303,7 +304,7 @@ test("T1 workbench: landmarks, fit/apply, session/save copy, reload, NCC preserv
   expectDigestDifferent(refAfterPan, refBeforePan, "Space+drag must pan the reference pane");
 
   await ensureSectionOpen(page, "DISPLAY");
-  await setCheckbox(sidebar(page), "Link split panes", false);
+  await selectSplitNavigation(page, "independent");
   const refBeforeSoloWheel = Number(
     ((await paneZoomText(refCanvas)).match(/\d+/) ?? ["0"])[0]
   );
@@ -323,7 +324,7 @@ test("T1 workbench: landmarks, fit/apply, session/save copy, reload, NCC preserv
   expect(refAfterSoloWheel).toBeGreaterThan(refBeforeSoloWheel);
   expect(moveAfterSoloWheel).toBe(moveBeforeSoloWheel);
 
-  await setCheckbox(sidebar(page), "Link split panes", true);
+  await selectSplitNavigation(page, "sync");
   const refBeforeLinked = refAfterSoloWheel;
   const moveBeforeLinked = moveAfterSoloWheel;
   const moveAnchor = await nativePointOnCanvas(moveCanvas, FIXTURE_WIDTH, FIXTURE_HEIGHT, 160, 120);
@@ -336,6 +337,20 @@ test("T1 workbench: landmarks, fit/apply, session/save copy, reload, NCC preserv
   expect(Number(((await paneZoomText(refCanvas)).match(/\d+/) ?? ["0"])[0])).not.toBe(
     refBeforeLinked
   );
+
+  // Overlay-check split preset switches to Compare with the overlay mode active.
+  await selectSplitNavigation(page, "overlay");
+  await expect(page.getByTestId("registration-compare-canvas")).toBeVisible({ timeout: 30000 });
+  await expect(
+    workbenchToolbar(page).locator('select[aria-label="Comparison mode"]')
+  ).toHaveValue("overlay");
+  await expect(sidebar(page).locator('select[aria-label="Split navigation"]')).toHaveValue(
+    "overlay"
+  );
+  await waitCompareReady(page);
+  await buttonExact(workbenchSection(page), "Split").click();
+  await waitSplitReady(page, "Affine Reference", "Affine Moving");
+  await selectSplitNavigation(page, "sync");
 
   await buttonExact(workbenchToolbar(page), "1:1").click();
   await page.waitForTimeout(160);
@@ -1178,7 +1193,7 @@ test("T3 compare/display: modes, blend/checker/swipe/blink, filters, grid, loupe
   await setCheckbox(sidebar(page), "Residual vectors", true);
   await setCheckbox(sidebar(page), "Deformation grid", false);
   await setCheckbox(sidebar(page), "Loupe magnifier", false);
-  await setCheckbox(sidebar(page), "Link split panes", true);
+  await selectSplitNavigation(page, "sync");
   expect(pageErrors, "uncaught page errors").toEqual([]);
 });
 
@@ -1468,6 +1483,111 @@ test("T4 settings/localization/responsive: RU+light, restore EN+dark, 1366/1920 
       provenance: stitchProv
     }
   };
+
+  expect(pageErrors, "uncaught page errors").toEqual([]);
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// T5: restored manual mode alongside the automatic registration workbench
+// ─────────────────────────────────────────────────────────────────────────────
+
+test("T5 manual mode: classic canvas, transform/control points, save copy and Auto round-trip", async ({
+  page
+}) => {
+  const pageErrors = trackPageErrors(page);
+  const metrics: Record<string, unknown> = {};
+  registrationMetrics.tests.manualMode = metrics;
+
+  await openFixturePair(page);
+  await expect(page.getByTestId("registration-ref-canvas")).toBeVisible();
+
+  await page.getByRole("button", { name: "Manual", exact: true }).click();
+  const canvas = page.getByTestId("registration-manual-canvas");
+  await expect(canvas).toBeVisible({ timeout: 30000 });
+  await expect(page.getByTestId("registration-ref-canvas")).toHaveCount(0);
+
+  const bar = sidebar(page);
+  await expect(bar.getByText("TRANSFORM (MOVING -> REFERENCE)", { exact: true })).toBeVisible();
+  await expect(bar.getByText("AUTOMATIC ALIGNMENT", { exact: true })).toBeVisible();
+  await expect(buttonContaining(bar, "Auto-align (NCC)")).toBeVisible();
+  await expect(buttonContaining(bar, "Save registered copy")).toBeVisible();
+  await expect(buttonExact(workbenchToolbar(page), "Overlay")).toBeVisible();
+  await expect(buttonExact(workbenchToolbar(page), "Side-by-side")).toBeVisible();
+  await expect(buttonExact(workbenchToolbar(page), "Difference")).toBeVisible();
+
+  const overlayDigest = await waitStableDigest(canvas, { timeout: 30000 });
+  expect(overlayDigest.colors).toBeGreaterThan(2);
+  await buttonExact(workbenchToolbar(page), "Side-by-side").click();
+  await page.waitForTimeout(120);
+  const sxsDigest = await waitStableDigest(canvas, { timeout: 15000, confirmations: 2 });
+  expectDigestDifferent(sxsDigest, overlayDigest, "Manual preview modes must render differently");
+  await buttonExact(workbenchToolbar(page), "Overlay").click();
+  await waitStableDigest(canvas, { timeout: 15000, confirmations: 2 });
+  metrics.previewModes = { overlay: overlayDigest, sideBySide: sxsDigest };
+
+  // Numeric transform panel + transform history.
+  const dxInput = bar.locator('input[aria-label="dx"]');
+  await expect(dxInput).toHaveValue("0");
+  await fillNumber(dxInput, 12.5);
+  await expect(dxInput).toHaveValue("12.5");
+  await page.locator('button[title="Undo transform (Ctrl+Z)"]').click();
+  await expect(dxInput).toHaveValue("0");
+
+  // Manual control-point pair + fit from points.
+  await buttonContaining(bar, "Add pair").click();
+  await expect(bar.getByText("CONTROL POINTS (1)", { exact: true })).toBeVisible();
+  await fillNumber(bar.locator('input[aria-label="move x"]'), 100);
+  await fillNumber(bar.locator('input[aria-label="move y"]'), 80);
+  await fillNumber(bar.locator('input[aria-label="ref x"]'), 150);
+  await fillNumber(bar.locator('input[aria-label="ref y"]'), 110);
+  await buttonExact(bar, "Fit transform from points").click();
+  await expect(bar.getByText("fitted: translation - RMS 0.000 px", { exact: true })).toBeVisible();
+  await expect(dxInput).toHaveValue("50");
+  await expect(bar.locator('input[aria-label="dy"]')).toHaveValue("30");
+
+  // Save a registered copy using the legacy base transform.
+  await buttonContaining(bar, "Save registered copy").click();
+  const renderToast = await expectToast(page, "Registered copy saved");
+  await expect(renderToast.locator(".toast-detail")).toHaveText(
+    "Untitled session registered - 320 x 240 px"
+  );
+  await dismissToasts(page);
+  const banner = await resultBannerLocators(page);
+  await expect(banner.name).toHaveText("Untitled session registered");
+  await expect(banner.meta).toContainText("registered - project library - 320 x 240 px");
+  await expect(banner.meta).toContainText("legacy base transform");
+  const copyAsset = await libraryByName(page, "Untitled session registered");
+  expect(copyAsset, "manual registered copy in project library").toBeTruthy();
+  expect(copyAsset!.format).toBe("png");
+  expect(copyAsset!.width).toBe(320);
+  expect(copyAsset!.height).toBe(240);
+  expect(String(copyAsset!.originalFilename)).toMatch(/\.registered\.png$/);
+  metrics.registeredCopy = { id: copyAsset!.id, name: copyAsset!.name };
+
+  // Persist the manual session with its alignment mode and control point.
+  await page.locator('input[aria-label="Session name"]').fill("Manual Check");
+  await buttonContaining(page.locator("body"), "Save session").click();
+  await expectToast(page, "Session saved");
+  await dismissToasts(page);
+  const sessions = await fetchSessions(page);
+  const saved = sessions.find((entry) => entry.name === "Manual Check");
+  expect(saved, "saved manual session").toBeTruthy();
+  expect(saved!.alignmentMode).toBe("manual");
+  expect((saved!.registration as Record<string, any>).appliedModel).toBeNull();
+  expect((saved!.controlPoints as Array<Record<string, any>>).length).toBe(1);
+  expect((saved!.transform as Record<string, any>).dx).toBe(50);
+  metrics.saved = {
+    alignmentMode: saved!.alignmentMode,
+    appliedModel: (saved!.registration as Record<string, any>).appliedModel,
+    controlPoints: (saved!.controlPoints as Array<Record<string, any>>).length
+  };
+
+  // Switching back to Auto preserves the manual control points in the workbench.
+  await page.getByRole("button", { name: "Auto", exact: true }).click();
+  await expect(page.getByTestId("registration-ref-canvas")).toBeVisible({ timeout: 30000 });
+  await expect(canvas).toHaveCount(0);
+  await waitSplitReady(page, "Affine Reference", "Affine Moving");
+  await expect(pointRows(page)).toHaveCount(1);
 
   expect(pageErrors, "uncaught page errors").toEqual([]);
 });
