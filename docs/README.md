@@ -8,6 +8,7 @@ Start with the user guide and the build guide for your target.
 | --- | --- |
 | [User guide](user-guide.md) | Tools, hotkeys, photo stitch/align, projects, simulation, diagnostics |
 | [Руководство пользователя](user-guide.ru.md) | Russian translation of the user guide |
+| [Advanced image registration: Workspace → Align](guides/advanced-image-registration.md) | What the advanced registration workbench does and how to work with it: modes, landmarks, models, diagnostics, export |
 | [MCP server](mcp.md) | HTTP MCP endpoint, tools, approval and write gates |
 | [Tauri 2 build (main)](TAURI_BUILD.md) | Windows/Linux desktop builds, bundled runtime, GUI ML sidecar installer |
 | [Tauri migration design](TAURI_MIGRATION_DESIGN.md) | Desktop shell architecture and security model (Gate 10) |
