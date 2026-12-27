@@ -1,6 +1,7 @@
 # Advanced Image Registration — Design (Gate 0)
 
-Status: implementation plan and coordinate/session contract for the Workspace → Align upgrade.
+Status: implemented design and coordinate/session contract for the Workspace → Align upgrade
+(Gates 0–8 complete; see [the final report](../reports/advanced-image-registration-report.md)).
 This document is the source of truth for conventions, ownership and regression boundaries.
 
 ## 1. Scope
@@ -13,8 +14,10 @@ Gate 7 NCC auto-registration:
 - Global models: translation, similarity, affine and homography.
 - Nonlinear models: polynomial 2, polynomial 3, thin-plate spline (TPS) and piecewise affine
   (Delaunay triangulation).
-- Explicit separation of the **selected** model, a **fitted draft**, and the **applied**
-  model. Diagnostics always evaluate the applied model.
+- A **selected** model spec, a **fitted draft** and an **applied** model are tracked separately.
+  Preview/diagnostics use a non-stale draft, otherwise the applied model, otherwise the legacy
+  base similarity; export always uses the applied model (or the legacy base similarity when no
+  model is applied) and never a draft or only the selected model.
 - Real export: server-side inverse mapping of the full-resolution moving image into the
   reference frame, with pixel interpolation, transparent outside pixels, banded processing and
   no implicit downscale.
@@ -52,131 +55,200 @@ Data types:
 
 - `RegistrationModelKind`: `translation | similarity | affine | homography | polynomial2 |
   polynomial3 | tps | piecewiseAffine`.
-- `RegistrationModelSpec`: kind + options (`allowReflection`, `tpsSmoothing`, `piecewiseClamp`,
-  `piecewiseAllowFlip`).
+- `RegistrationModelSpec`: kind + options (`allowReflection`, `tpsSmoothing`, `piecewiseClamp`).
 - `RegistrationModel`: discriminated union with fitted parameters in native coordinates.
   - translation: `tx, ty`.
-  - similarity: 2×3 matrix with constrained form plus `reflection` flag.
-  - affine: `a,b,c,d,e,f`.
-  - homography: 8 normalized coefficients, `h8 = 1`.
-  - polynomial 2/3: normalized center/scale plus coefficient vectors for x and y.
+  - similarity: 2×3 constrained rotation/scale matrix with `reflection` flag.
+  - affine: `a,b,c,d,e,f` (least-squares normal equations, two independent 3-parameter rows).
+  - homography: 8 normalized DLT coefficients (`h8 = 1`) solved after Hartley-style
+    normalization with a rank check.
+  - polynomial 2/3: normalized center/scale plus coefficient vectors for x and y, fitted with
+    a normalized Vandermonde system and rank check.
   - TPS: landmark coordinates, affine part and weights, radial basis `U(r) = r² log r`
-    (`U(0) = 0`), regularization λ added to the kernel diagonal.
+    (`U(0) = 0`), optional smoothing λ added to the kernel diagonal.
   - piecewise affine: Delaunay vertices in moving space and one affine matrix per triangle.
 - Fit functions use only points whose role is `fit` and return structured errors for rank
   deficiency, too few points, collinear/degenerate configurations and non-finite data.
 - Shared evaluation and inversion:
   - direct inverse for affine and homography;
-  - per-triangle inverse for piecewise affine (with extrapolation fallback);
+  - per-triangle inverse for piecewise affine (with optional extrapolation or clamping outside
+    the control hull);
   - damped Newton refinement for polynomial and TPS, seeded with the nearest available model
     (translation/affine) or the nearest landmark, with bounded iterations and convergence check.
-- Diagnostics: per-point residual vector, RMSE, mean, median, max, P95, separate fit and
-  check (validation) RMSE, optional leave-one-out CV RMSE, local scale/Jacobian, foldover
-  signs, extrapolation fraction and warnings. Intentional reflection is reported as a
-  reflection, not a foldover.
+- Diagnostics: per-point residual vector (mapped position vs reference position), RMSE, mean,
+  median, max, P95, separate fit and check (validation) RMSE, optional leave-one-out CV RMSE,
+  local scale/Jacobian, foldover signs, extrapolation fraction and warnings. Intentional
+  reflection is reported as a reflection, not a foldover. Distances are shown in reference
+  pixels, with µm conversions only when pixel calibration is present in the session.
+- Resolution of the active preview/diagnostics model: a non-stale draft wins; a stale draft is
+  skipped (with a stale warning) so it is never previewed; otherwise `appliedModel` is used even
+  when stale (with an applied-stale warning); otherwise the legacy base similarity is used.
+  Export/`Export model` ignores drafts and selected specs: `appliedModel` if present, else the
+  legacy base similarity.
 
 ### 3.2 Session schema version 2
 
 `sessions.json` keeps `version: 1` at file level for backward compatibility. Sessions gain an
-optional `schemaVersion: 2` and optional fields:
+optional `schemaVersion: 2` (new sessions write `2`) and optional fields:
 
 - `controlPoints[].role`: `fit | check | disabled` (missing means `fit`).
-- `registration.selectedModel`: selected spec.
-- `registration.appliedModel`: applied fitted model + fit metadata (`fitPointIds`, `rms`,
-  `fittedAt`, stale detection data).
+- `registration.selectedModel`: selected spec (`kind`, `allowReflection`, `tpsSmoothing`,
+  `piecewiseClamp`).
+- `registration.appliedModel`: applied fitted model + fit metadata (`spec`, `model`,
+  `fitPointIds`, `fitPointCount`, `fitRms`, `checkRms`, `checkPointCount`, `signature`,
+  `fittedAt`). A fitted draft is transient UI state and is never saved.
 - `registration.display`: comparison mode, blend, checker cell size, swipe position, blink
-  interval, grayscale/invert, grid/residuals/markers, linked navigation, loupe.
-- `exportConfig`: `referenceFrame`, interpolation, band/tile size, strip/background policy.
-- `provenance` on saved outputs is recorded in the Image Library asset metadata.
+  interval, grayscale/invert, markers/residuals/grid visibility, linked navigation, loupe,
+  grid columns and grid rows.
+- `exportConfig`: `frame` (`reference | movingBounds`), `interpolation`
+  (`nearest | bilinear | bicubic`), `bandRows`, `tileSize`, `background` (`transparent` or a
+  custom `#rrggbb` colour).
+- `provenance` on saved outputs is recorded in the Image Library asset metadata:
+  `kind` (`registration-render` or `stitch-render`), `createdAt`, `sourceAssetIds`,
+  `sessionId`/`sessionName`, `referenceAssetId`/`movingAssetId`, `modelKind`,
+  `modelSummary` (`[a, b, tx, c, d, ty]` for affine-family models), `modelParameters`
+  (normalized spec and fit/check metadata, or stitch layout/feather/scale), `exportFrame`,
+  `interpolation`, `width`, `height` and `rendererVersion: 2`.
 
 Sanitizers accept unknown JSON, cap 512 control points, validate IDs, drop non-finite values and
-default missing fields. Schema version 1 sessions load with the legacy similarity transform,
-`selectedModel = similarity`, `appliedModel = null`, all points role `fit`, and legacy moving-
-bounds export so existing saved sessions and the Gate 7 render test behave identically.
+default missing fields. New schema version 2 sessions default to reference-frame 1:1 export
+(`frame: "reference"`, bilinear, transparent background, `bandRows: 128`, `tileSize: 512`) and
+the display defaults (overlay, blend 0.5, checker 32 px, swipe 0.5, blink 700 ms, residuals and
+markers on, linked navigation on, grid off with 12×8 samples, loupe off). Schema version 1
+sessions load with the legacy similarity transform, `selectedModel = similarity`,
+`appliedModel = null`, all points role `fit`, and legacy moving-bounds export so existing saved
+sessions and the Gate 7 render test behave identically. Undo/redo history stores snapshots of
+`{ controlPoints, appliedModel }` (max 100 past/future entries); drafts are not history entries,
+and applying a model pushes the prior snapshot. `Use` in the compare-models table only patches
+the selected spec.
 
 ### 3.3 Preview pipeline
 
 - The browser keeps separate Reference and Moving viewports with independent fit/zoom-at-cursor/
   pan/1:1 and optional linked navigation. Markers are drawn from native coordinates through
-  the viewport transform.
+  the viewport transform; cursor and zoom chips report native reference pixels and percentage.
 - For the base similarity transform, preview and lazy tiles continue to use canvas transforms.
-- For applied/fitted global affine, homography, polynomial, TPS or piecewise affine models, a
+- For fitted/applied global affine, homography, polynomial, TPS or piecewise affine models, a
   module Web Worker renders the moving preview into a reference-frame RGBA bitmap by inverse
   mapping through the shared math module. Tiles remain the detail layer for the base image;
-  the worker bitmap supplies the deformed preview at preview resolution.
-- A bounded LRU/cache keys worker results by source identity, model fingerprint and preview
-  resolution. If workers are unavailable the same pure renderer runs omitted/chunked on the
-  main thread.
-- Comparison modes: overlay, difference, side-by-side, checkerboard (adjustable cell size),
-  swipe, blink/hold, before/after, grayscale and invert are display-only.
+  the worker bitmap supplies the deformed preview at preview resolution. A bounded LRU/cache
+  keys worker results by source identity, model fingerprint and preview resolution. If workers
+  are unavailable the same pure renderer runs on the main thread.
+- Comparison modes (display-only): overlay (adjustable blend), difference, side-by-side,
+  checkerboard (adjustable cell size), swipe (adjustable divider, draggable), blink (adjustable
+  interval, hold `B` on the focused canvas to freeze the after phase), and before/after, plus
+  grayscale and invert filters. Side-by-side ignores wheel zoom and drag pan.
+- Diagnostics overlays: deformation grid (reference pane only in split view; configurable
+  columns/rows) and residual vectors, toggleable with marker visibility. A 132×132 CSS px
+  loupe appears over the hovered pane while enabled. The split centre displays one pane at a
+  time or both panes; compare renders the selected comparison mode over the full preview.
+- Blink, comparison and display settings are persisted inside the session's `registration.display`
+  for new sessions; local preference storage only holds language/theme preferences.
 
 ### 3.4 Export pipeline (`backend/src/imageWorkspace.ts` + `backend/src/registrationRender.ts`)
 
-- `appliedModel` wins when present; otherwise the legacy `session.transform` is used, so no
-  transform + landmark model is ever applied twice.
-- New schema version 2 sessions default to `referenceFrame` export: output dimensions are the
+- The export model is `appliedModel` when present; otherwise the legacy `session.transform` is
+  used, so no transform + landmark model is ever applied twice. Selected specs and fitted
+  drafts are never exported; the panel warns when a draft is not applied or when the applied
+  model is stale, naming the effective export model.
+- New schema version 2 sessions default to reference-frame export: output dimensions are the
   reference source's native dimensions (1:1, no silent downscale), transparent outside the
   moving image, and the model is inverted per output pixel.
-- Moving-bounds export remains available in export settings and is required for schema v1
-  sessions and tests.
-- Interpolation: nearest, bilinear (premultiplied alpha) and optional bicubic (Catmull-Rom,
-  clamped, premultiplied). Processing is banded (configurable rows) and supports cancellation
-  checks; limits remain output edge 8192 px / 64 MP and source edge 16384 px.
+- Moving-bounds export remains selectable in export settings and is required for schema v1
+  sessions and existing tests.
+- Interpolation: nearest, bilinear (premultiplied alpha) and bicubic (Catmull-Rom, clamped,
+  premultiplied). Processing is banded (`bandRows`, default 128) and supports cancellation
+  checks; `tileSize` (default 512) is saved for tiled preview/export consumers. Limits remain
+  output edge 8192 px / 64 MP and source edge 16384 px.
 - Failed inversion (outside domain without extrapolation or non-convergence) yields transparent
-  output pixels, never an opaque background.
-- The saved PNG is archived to the project library and carries provenance metadata: source
-  asset ids, session id/name, model kind/parameters summary, export settings and dimensions.
+  output pixels, never an opaque background. Tiled/banded processing never silently reduces
+  output dimensions.
+- The saved PNG is archived to the project library (`<session name> registered`, original
+  filename derived from the moving source with `.registered.png`) with the provenance metadata
+  described in §3.2. Originals are never modified.
 
 ### 3.5 NCC and legacy compatibility
 
-- Gate 7 auto-registration endpoints and numeric transforms stay intact.
-- NCC result application updates only the base similarity transform, never deletes or rewrites
-  landmarks. A fitted/applied landmark model is kept separate and can be reset (“Reset
-  correction”) or replaced. Stale warnings appear when landmarks change after a fit/apply.
+- Gate 7 NCC auto-registration endpoints and numeric transforms stay intact.
+- NCC result application updates only the base similarity transform (`session.transform`),
+  never deletes or rewrites landmarks, and does not clear `selectedModel` or `appliedModel`.
+  A fitted/applied landmark model is kept separate and can be reset (“Reset correction”) or
+  reverted (“Revert to base”). Stale warnings appear when fit-role points change after a
+  fit/apply.
 - Existing Align controls (numeric dx/dy/rotation/scale/pivot, flips, reset, invert, fit to
-  reference, nudge, gizmo, auto-register) remain available in a compact base-transform section.
-- Photo Stitch code, layouts, job manager and tests are not changed except shared session
-  sanitization that must preserve them.
+  reference, nudge, gizmo, auto-register) remain available in a compact collapsible
+  base-transform section.
+- Photo Stitch code, layouts, job manager and tests are unchanged except shared session
+  sanitization that preserves them; stitching still archives a JPEG with `stitch-render`
+  provenance.
 
 ## 4. UI layout
 
 - Toolbar: mode switch, saved sessions, name, save/delete/new, undo/redo.
 - Registration workspace:
   - left app column remains the library/source picker;
-  - split viewport area: Reference (left) and Moving (right), each with fit / 1:1 / zoom readout,
-    cursor native coordinates and optional linked navigation; optional loupe; comparison modes
-    rendered as split overlays in a dedicated comparison view;
-  - right collapsible panel sections: Model & Fit, Control Points table (sortable, collapsible,
-    editable, role selector, visibility, nudge, CSV/JSON import/export), Diagnostics and grid,
-    Base transform & NCC, Export.
-- Pair placement: click a point in either viewport; the pending half is shown and `Esc` cancels
-  it. The second click creates a native-coordinate pair. Markers support select, drag, hover,
-  delete, nudge and undo/redo. Keyboard shortcuts are ignored while typing in inputs.
-- Diagnostics are shown on the comparison preview (deformation grid and residual vectors) and
-  as stats/warnings; compare-models table runs fit over fit-role points and reports fit/check
-  RMSE and failure reasons.
+  - centre split viewport area: Reference (left) and Moving (right), each with fit / zoom-at-
+    cursor / pan / 1:1 / percentage / cursor native coordinates; optional linked navigation,
+    loupe, reference-only deformation grid and residual vectors; centre toolbar switches
+    Split/Compare, comparison mode and mode-specific numeric controls (blend, checker cell,
+    swipe position, blink interval);
+  - comparison view renders overlay, difference, side-by-side, checkerboard, swipe, blink and
+    before/after plus display-only grayscale/invert;
+  - right collapsible panel sections (DOM order): Model & Fit (model selector, Fit / Calculate,
+    draft/apply/discard, applied summary, reset/revert), Control Points (collapsible table with
+    editable native ref/move coordinates, role selector, visibility, search, role filter, sort,
+    nudge side Ref/Move, delete, CSV/JSON import/export, pair placement), Diagnostics
+    (RMSE/mean/median/max/P95, Fit RMS, Check RMS, fit/check/disabled counts, calibration note,
+    optional LOO, stale/applied warnings, grid/residual toggles, warnings, Compare models table
+    with `Use`), Display, Base transform, Automatic alignment (NCC), Output (frame,
+    interpolation, band rows, tile size, background, size estimate, export model, save button).
+- Pair placement: click **Add pair**, then place one half from either pane and the other half
+  from the opposite pane; placement stays active for continuous pair creation. The pending
+  half is shown as a warning chip. `Esc` first cancels a pending half, then stops placing, then
+  clears selection. Markers support select, drag (and push a pre-drag history snapshot),
+  hover, delete, role change, visibility, nudge 1 px / Shift 10 px (selected Ref or Move side),
+  and undo/redo; edits are grouped per focus session.
+- Diagnostics are shown on the split reference/compare preview (deformation grid and residual
+  vectors) and as stats/warnings; the compare-models table runs every built-in model over
+  fit-role points and reports fit/check RMSE and failure reasons. Leave-one-out CV is optional.
+- Settings → Appearance provides language (EN/RU) and theme (Dark/Light) persisted in
+  `mmo-chip-preferences`; Russian workspace labels, compact responsive layout at 1366×768 and
+  1920×1080, focus-visible canvas ring, and keyboard shortcuts ignored while typing in inputs,
+  selects or dialogs.
 
 ## 5. Limits and tests
 
 - Retain 512 control-point storage limit, 32 sources, 100 sessions, 100 history entries.
 - Synthetic fixtures: deterministic IC-like images with known affine, homography and nonlinear
-  ground-truth displacement fields, plus noise/outlier points.
+  ground-truth displacement fields, plus noise/outlier points, generated by
+  `npm run registration:fixtures` into `dist/registration-fixtures/` (320×240 PNGs + 30-point
+  JSON/CSV landmarks with fit/check roles; affine truth `A = [[1.028, -0.026], [0.021, 0.978]]`,
+  `t = (9.2, -6.4)`).
 - Unit tests: every model fit/apply/invert round trip, rank/degenerate error cases, TPS
   regularization, Delaunay/foldover/extrapolation, diagnostics stats and LOO, renderer pixel
   accuracy/transparency/interpolation, session sanitize/round-trip old/new, provenance.
-- GUI Playwright scenario: 20+ pairs, zoom/pan, drag/delete/undo/redo, check points, Affine/
-  Homography/TPS, comparison modes, grid, PNG export, save/reopen, exported PNG check,
-  themes/languages, Photo Stitch regression, screenshots.
-- Benchmarks: model fit/inversion and renderer throughput recorded in the final report.
+- GUI Playwright scenario (`npm run registration:e2e`, config `playwright.config.ts`, suite
+  `e2e/registration.spec.ts`, isolated seeder `scripts/registration-e2e-seed.ts`): fresh
+  backend/frontend servers, 30 imported pairs, split zoom-at-cursor/pan/fit/1:1/linked nav,
+  drag/delete/role/nudge/placement/undo/redo, fit/apply Affine/Homography/TPS, diagnostics and
+  compare models vs independent LSQ oracle (`e2e/registration-analysis.ts`), all seven
+  comparison modes, blink/hold B, filters, grid, loupe, session save/reload, NCC preserving
+  points + applied model, server PNG export checked against independent inverse mapping
+  (alpha, exterior/interior, RGB/red MAD), settings tabs, RU + light theme, responsive
+  1366×768/1920×1080, Photo Stitch JPEG regression. Artifacts: 13 screenshots and
+  `metrics.json` under `docs/reports/screenshots/advanced-image-registration/`.
+- Benchmarks: `npm run registration:bench` writes
+  [`advanced-image-registration-benchmarks.md`](../reports/advanced-image-registration-benchmarks.md)
+  (model fit/inversion and renderer throughput recorded in the final report).
 
 ## 6. Gate plan
 
-- Gate 0: this design document.
-- Gate 1: shared registration math + unit tests.
-- Gate 2: session schema + backend exact renderer + provenance + tests.
-- Gate 3: worker/preview engine + comparison rendering.
-- Gate 4: registration workbench UI (markers, split viewports, table, models, diagnostics).
-- Gate 5: i18n, themes, responsive polish, keyboard/a11y.
-- Gate 6: synthetic fixtures, accuracy and benchmark tooling.
-- Gate 7: GUI end-to-end validation, screenshots, regression checks.
-- Gate 8: docs, user guides, final report, local run URL, final commit.
+- Gate 0: this design document. (complete)
+- Gate 1: shared registration math + unit tests. (complete)
+- Gate 2: session schema + backend exact renderer + provenance + tests. (complete)
+- Gate 3: worker/preview engine + comparison rendering. (complete)
+- Gate 4: registration workbench UI (markers, split viewports, table, models, diagnostics). (complete)
+- Gate 5: i18n, themes, responsive polish, keyboard/a11y. (complete)
+- Gate 6: synthetic fixtures, accuracy and benchmark tooling. (complete)
+- Gate 7: GUI end-to-end validation, screenshots, regression checks. (complete)
+- Gate 8: docs, user guides, final report, local run URL, final commit. (complete)

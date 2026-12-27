@@ -28,6 +28,7 @@ Start with the user guide and the build guide for your target.
 
 - [Roadmap 2026](design/ROADMAP_2026.md)
 - [Image workspace design](design/IMAGE_WORKSPACE_DESIGN.md)
+- [Advanced image registration design](design/ADVANCED_IMAGE_REGISTRATION.md)
 - [Vectorization notes](design/VECTOR_SKELETON.md)
 - [Interactive schematic engine](design/interactive-schematic-engine-plan.md)
 - [BunnyGS / neteditorlite integration](design/bunnygs-neteditorlite-integration-plan.md)
@@ -45,6 +46,7 @@ Start with the user guide and the build guide for your target.
 - Gate 4: [theme report](reports/gate4-theme-report.md)
 - Gate 5–8: [combined report](reports/gate5-8-final-report.md) · [settings](reports/gate5-settings-report.md) · [image library](reports/gate6-image-library-report.md) · [image workspace](reports/gate7-image-workspace-report.md) · [i18n](reports/gate8-i18n-report.md)
 - Gate 10: [final report](reports/gate10-final-report.md) · [Electron vs Tauri benchmark](reports/gate10-benchmark-report.md)
+- Advanced image registration: [final report](reports/advanced-image-registration-report.md) · [accuracy and benchmarks](reports/advanced-image-registration-benchmarks.md) · [E2E metrics](reports/screenshots/advanced-image-registration/metrics.json)
 
 ## Releases
 
