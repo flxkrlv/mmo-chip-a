@@ -132,7 +132,8 @@ describe("workspace preview transform helpers", () => {
       { layout: "manual", outputMaxEdge: WORKSPACE_MAX_OUTPUT_EDGE }
     );
     expect(tooLarge).toEqual({ ok: false, error: "output_too_large" });
-    expect(WORKSPACE_MAX_OUTPUT_PIXELS).toBe(64_000_000);
+    expect(WORKSPACE_MAX_OUTPUT_PIXELS).toBe(160_000_000);
+    expect(WORKSPACE_MAX_OUTPUT_EDGE).toBe(32_768);
   });
 
   it("merges manual stitch item transforms without mutating the list", () => {

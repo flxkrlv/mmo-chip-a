@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -916,6 +917,7 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
     const [view, setView] = useState<ViewMode>("split");
     const [placing, setPlacing] = useState(false);
     const [pending, setPending] = useState<PlacePending | null>(null);
+    const [pairFitToken, setPairFitToken] = useState(0);
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const [hoverId, setHoverId] = useState<string | null>(null);
     const [nudgeSide, setNudgeSide] = useState<Side>("ref");
@@ -1580,8 +1582,24 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
 
     const fitPane = useCallback(
       (pane: PaneKey) => {
+        // Prefer the live DOM box so a fit requested immediately after a
+        // layout change (for example the pending-warning chip clearing on
+        // pair completion) uses the already-committed pane size.
+        const canvas =
+          pane === "ref"
+            ? refCanvasRef.current
+            : pane === "move"
+              ? moveCanvasRef.current
+              : compareCanvasRef.current;
+        const rect = canvas?.getBoundingClientRect();
+        const size =
+          rect && rect.width > 0 && rect.height > 0
+            ? {
+                width: Math.max(1, Math.floor(rect.width)),
+                height: Math.max(1, Math.floor(rect.height))
+              }
+            : sizes[pane];
         if (pane === "compare") {
-          const size = sizes.compare;
           applyPaneViewport(
             "compare",
             fitWorkspaceViewport(
@@ -1593,7 +1611,6 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
           );
           return;
         }
-        const size = sizes[pane];
         const contentW = pane === "move" ? moveW : refW;
         const contentH = pane === "move" ? moveH : refH;
         applyPaneViewport(
@@ -1608,6 +1625,30 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
       },
       [applyPaneViewport, moveH, moveW, refH, refW, sizes]
     );
+
+    const fitAllActive = useCallback(() => {
+      if (view === "split") {
+        if (dataRef.current.registration.display.splitNavigation === "independent") {
+          fitPane("ref");
+          fitPane("move");
+        } else {
+          fitPane("ref");
+        }
+      } else {
+        fitPane("compare");
+      }
+    }, [fitPane, view]);
+
+    const fitAllActiveRef = useRef(fitAllActive);
+    fitAllActiveRef.current = fitAllActive;
+
+    // Completing a pair clears the pending-warning chip, which can reflow
+    // the toolbar and resize the panes. Fit after that DOM commit so the
+    // resulting viewport matches the settled panes, not the pending layout.
+    useLayoutEffect(() => {
+      if (pairFitToken === 0) return;
+      fitAllActiveRef.current();
+    }, [pairFitToken]);
 
     const zoomPaneOneToOne = useCallback(
       (pane: PaneKey) => {
@@ -1655,10 +1696,15 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
     }, [view]);
 
     // ---- Fit viewport when panes mount or content changes ----
+    // Layout-only resizes must preserve the user's current pan/zoom, so the
+    // fit depends on size readiness booleans instead of raw pane dimensions.
+    const refPaneReady = sizes.ref.width > 0 && sizes.ref.height > 0;
+    const movePaneReady = sizes.move.width > 0 && sizes.move.height > 0;
+    const comparePaneReady = sizes.compare.width > 0 && sizes.compare.height > 0;
     useEffect(() => {
       const current = { ...viewportsRef.current };
       if (view === "split") {
-        if (sizes.ref.width > 0 && sizes.ref.height > 0) {
+        if (refPaneReady) {
           current.ref = fitWorkspaceViewport(
             Math.max(1, refW),
             Math.max(1, refH),
@@ -1666,10 +1712,10 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
             sizes.ref.height
           );
         }
-        if (sizes.move.width > 0 && sizes.move.height > 0) {
+        if (movePaneReady) {
           const sync = dataRef.current.registration.display.splitNavigation !== "independent";
           current.move =
-            sync && sizes.ref.width > 0 && sizes.ref.height > 0
+            sync && refPaneReady
               ? { ...current.ref }
               : fitWorkspaceViewport(
                   Math.max(1, moveW),
@@ -1678,7 +1724,7 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
                   sizes.move.height
                 );
         }
-      } else if (sizes.compare.width > 0 && sizes.compare.height > 0) {
+      } else if (comparePaneReady) {
         current.compare = fitWorkspaceViewport(
           Math.max(1, refW),
           Math.max(1, refH),
@@ -1688,22 +1734,21 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
       }
       viewportsRef.current = current;
       setVpTick((tick) => tick + 1);
-      // Refit only on view/size/content changes, not on pan/zoom or edits.
+      // Refit only on view/session/content changes or when pane sizes first
+      // become available, not on later resizes, pan/zoom or point edits.
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
       view,
-      sizes.ref.width,
-      sizes.ref.height,
-      sizes.move.width,
-      sizes.move.height,
-      sizes.compare.width,
-      sizes.compare.height,
+      refPaneReady,
+      movePaneReady,
+      comparePaneReady,
       refW,
       refH,
       moveW,
       moveH,
       referenceSource?.id,
-      moveSource?.id
+      moveSource?.id,
+      seed.token
     ]);
 
     // ---- Wheel zoom (non-passive) ----
@@ -2176,6 +2221,7 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
             setSelectedId(id);
             setNudgeSide("ref");
             setPending(null);
+            setPairFitToken((token) => token + 1);
           } else {
             setPending({ ref: point });
           }
@@ -2196,6 +2242,7 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
             setSelectedId(id);
             setNudgeSide("move");
             setPending(null);
+            setPairFitToken((token) => token + 1);
           } else {
             setPending({ move: point });
           }
@@ -2396,6 +2443,7 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
         setSelectedId(id);
         setNudgeSide("ref");
         setPending(null);
+        setPairFitToken((token) => token + 1);
         return;
       }
 
@@ -2714,19 +2762,6 @@ export const RegistrationWorkbench = forwardRef<RegistrationWorkbenchHandle, Reg
     const stopPlacing = () => {
       setPlacing(false);
       setPending(null);
-    };
-
-    const fitAllActive = () => {
-      if (view === "split") {
-        if (dataRef.current.registration.display.splitNavigation === "independent") {
-          fitPane("ref");
-          fitPane("move");
-        } else {
-          fitPane("ref");
-        }
-      } else {
-        fitPane("compare");
-      }
     };
 
     const oneToOneAll = () => {

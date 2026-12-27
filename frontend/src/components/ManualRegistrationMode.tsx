@@ -201,6 +201,8 @@ export function ManualRegistrationMode({
   const dragRef = useRef<ManualCanvasDrag | null>(null);
   const transformRef = useRef(transform);
   const cpSeqRef = useRef(0);
+  const measuredSizeRef = useRef<{ width: number; height: number } | null>(null);
+  const fittedRef = useRef<{ key: string; nonce: number } | null>(null);
 
   useEffect(() => {
     transformRef.current = transform;
@@ -256,10 +258,14 @@ export function ManualRegistrationMode({
     if (!element) return;
     const update = () => {
       const rect = element.getBoundingClientRect();
-      setCanvasSize({
+      const next = {
         width: Math.max(160, Math.floor(rect.width)),
         height: Math.max(160, Math.floor(rect.height))
-      });
+      };
+      measuredSizeRef.current = next;
+      setCanvasSize((prev) =>
+        prev.width === next.width && prev.height === next.height ? prev : next
+      );
     };
     update();
     const observer = new ResizeObserver(update);
@@ -267,13 +273,25 @@ export function ManualRegistrationMode({
     return () => observer.disconnect();
   }, []);
 
-  // Fit the reference image into the canvas.
+  // Fit the reference image into the canvas on content/session changes or
+  // explicit Fit actions. Layout-only resizes keep the user's pan/zoom.
   const fitKey = `${fitContent.width}:${fitContent.height}:${referenceSource?.id ?? ""}`;
   useEffect(() => {
+    const measured = measuredSizeRef.current;
+    if (
+      !measured ||
+      measured.width !== canvasSize.width ||
+      measured.height !== canvasSize.height
+    ) {
+      return;
+    }
+    const last = fittedRef.current;
+    if (last && last.key === fitKey && last.nonce === fitNonce) return;
+    fittedRef.current = { key: fitKey, nonce: fitNonce };
     setViewport({ ...fitViewport });
     // fitNonce lets Fit view / double-click / session reset force a re-fit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fitKey, canvasSize.width, canvasSize.height, fitNonce, fitViewport]);
+  }, [fitKey, fitNonce, fitViewport, canvasSize.width, canvasSize.height]);
 
   // ---- Draw preview ----
   useEffect(() => {

@@ -296,13 +296,13 @@ export interface WorkspaceSessionsFile {
 
 export const WORKSPACE_MAX_SOURCES = 32;
 export const WORKSPACE_MAX_SOURCE_EDGE = 16384;
-export const WORKSPACE_MAX_OUTPUT_PIXELS = 64_000_000;
-export const WORKSPACE_MAX_OUTPUT_EDGE = 8192;
+export const WORKSPACE_MAX_OUTPUT_PIXELS = 160_000_000;
+export const WORKSPACE_MAX_OUTPUT_EDGE = 32768;
 // A stitch holds one output canvas and decodes each input in turn.
 export const STITCH_MAX_EDGE = 32768;
 export const STITCH_MAX_PIXELS = 160_000_000;
 export const WORKSPACE_DEFAULT_FEATHER_PX = 32;
-export const WORKSPACE_DEFAULT_OUTPUT_MAX_EDGE = 8192;
+export const WORKSPACE_DEFAULT_OUTPUT_MAX_EDGE = 32768;
 export const WORKSPACE_DEFAULT_BACKGROUND = "#121214";
 export const WORKSPACE_MIN_SCALE = 0.05;
 export const WORKSPACE_MAX_SCALE = 20;

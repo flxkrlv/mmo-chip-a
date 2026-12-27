@@ -172,7 +172,7 @@ Global router mounted at `/api/image-library`; project mirror at
               "rotationDeg": 0, "scale": 1, "score": 0.99,
               "lowConfidence": false, "elapsedMs": 260 },
     "stitch": { "layout": "row | col | manual", "overlapPx": 0, "featherPx": 32,
-                "outputMaxEdge": 8192, "background": "#121214", "fullResolution": false,
+                "outputMaxEdge": 32768, "background": "#121214", "fullResolution": false,
                 "items": [{ "sourceId": "src-a", "transform": { "...": "WorkspaceTransform" } }] },
     "history": []
   }]
@@ -197,8 +197,10 @@ Global router mounted at `/api/image-library`; project mirror at
   stored transform into a new **project** library asset `<baseName>.registered.png` (PNG with
   transparent canvas bounds shifted by `floor(minX/Y)`), returns 201
   `{ ok: true, asset: { id, name, width, height }, width, height }`. Originals and the DIE base
-  image are never replaced. Rejects output exceeding 8192 edge / 64 MP, source > 16384 edge
-  (`source_too_large`), or a missing moving source (`missing_source`).
+  image are never replaced. Rejects output exceeding 32768 edge / 160 MP, source > 16384 edge
+  (`source_too_large`), or a missing moving source (`missing_source`). The UI result banner can
+  optionally pass a registered result to `POST /api/dies/:dieId/overlay-images/from-library`
+  to add it as a new Die Viewer overlay source without changing originals.
 - `POST .../stitch` accepts `{ session }` or `{ sessionId }`; returns 202
   `{ jobId: "st-<16hex>", status: "queued" }`. Fails fast with 400 `no_sources` or
   `too_many_sources`.
@@ -276,10 +278,10 @@ axis-aligned bounds of the transformed image rect.
 - Shared config/geometry in `shared/src/imageWorkspace.ts` (`normalizeStitchConfig`,
   `computeStitchLayout`); renderer in `backend/src/imageWorkspace.ts` (`compositeTransformedLayer`,
   `createRenderCanvas`, `encodeRenderCanvas`).
-- Limits and defaults: max 32 inputs, max source edge 16384, max output pixels 64,000,000, max
-  output edge 8192, default feather 32 px, default background `#121214`, max edge configurable
+- Limits and defaults: max 32 inputs, max source edge 16384, max output pixels 160,000,000, max
+  output edge 32768, default feather 32 px, default background `#121214`, max edge configurable
   down to 64 px. `normalizeStitchConfig` clamps integer fields: feather `0..1024`, overlap
-  `0..16384` (negative overlap clamps to 0), output edge `64..8192`.
+  `0..16384` (negative overlap clamps to 0), output edge `64..32768`.
 - Layouts:
   - `row`: sources left→right, optional `overlapPx`; each source's placement is `(cursor, 0)` and
     cursor advances by `previous.width - overlap`. Width is the exact cursor end, height is the
@@ -291,7 +293,7 @@ axis-aligned bounds of the transformed image rect.
     ramp (`featherAxis: null`, `featherLength: 0`).
 - Layout errors fail closed: `no_sources` (empty), `too_many_sources`, `invalid_source_size`,
   `invalid_overlap` (overlap ≥ min source dimension), `empty_output`, `output_too_large`
-  (exceeds output edge or 64 MP pixel cap).
+  (exceeds output edge or 160 MP pixel cap).
 - Server path:
   - Source dimensions validated ≤ 16384; each source decoded at native scale. If a source's max
     edge exceeds 4096 and `fullResolution` is not true, it is read through an in-memory 4096

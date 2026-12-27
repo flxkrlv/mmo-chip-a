@@ -138,6 +138,10 @@ the selected spec.
   navigates alone) and `overlay` (switches to Compare with the overlay comparison mode and the
   blend slider as a transparent overlay check). Markers are drawn from native coordinates through
   the viewport transform; cursor and zoom chips report native reference pixels and percentage.
+  Auto-fit runs when panes first become ready, when the view/content/source/session changes,
+  on explicit fit actions, and immediately after a pair placement completes. Layout-only
+  resizes, individual point edits/nudges and placing the first half of a pair preserve the
+  current pan/zoom (so the view does not jump while marking points).
 - The toolbar **Manual / Auto** switch selects the alignment surface. **Auto** is the advanced
   split/compare workbench described above. **Manual** restores the classic pre-workbench
   single-canvas registration: overlay/side-by-side/difference previews with a moving-opacity
@@ -177,14 +181,18 @@ the selected spec.
   sessions and existing tests.
 - Interpolation: nearest, bilinear (premultiplied alpha) and bicubic (Catmull-Rom, clamped,
   premultiplied). Processing is banded (`bandRows`, default 128) and supports cancellation
-  checks; `tileSize` (default 512) is saved for tiled preview/export consumers. Limits remain
-  output edge 8192 px / 64 MP and source edge 16384 px.
+  checks; `tileSize` (default 512) is saved for tiled preview/export consumers. Limits are
+  output edge 32768 px / 160 MP and source edge 16384 px (no implicit downscale).
 - Failed inversion (outside domain without extrapolation or non-convergence) yields transparent
   output pixels, never an opaque background. Tiled/banded processing never silently reduces
   output dimensions.
 - The saved PNG is archived to the project library (`<session name> registered`, original
   filename derived from the moving source with `.registered.png`) with the provenance metadata
   described in §3.2. Originals are never modified.
+- The result banner offers an optional **Add to Die Viewer** action for registered PNG results:
+  it calls the existing `/api/dies/:dieId/overlay-images/from-library` route to import the
+  archived result as a new tiled overlay source for Die Viewer. This is non-destructive — the
+  base image, overlay sources and library originals stay untouched.
 - In `manual` alignment mode the export uses only the legacy base similarity transform
   (`registration.appliedModel = null`), while `Auto` uses `appliedModel` when present and falls
   back to the legacy transform otherwise. **Apply** only updates the registration session

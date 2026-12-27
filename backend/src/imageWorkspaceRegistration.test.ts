@@ -807,6 +807,102 @@ test("supports interpolation modes, banding, moving-bounds export and legacy mov
   assert.equal(legacyAsset?.asset.provenance?.modelKind, "similarity");
 });
 
+test("enforces raised workspace render limits before allocation", async () => {
+  const root = await makeRoot();
+  const dataRoot = path.join(root, "data");
+  const dieDir = await makeProject(dataRoot);
+  const sourceDir = path.join(root, "sources");
+  await fs.mkdir(sourceDir, { recursive: true });
+  const projectRoot = projectLibraryDirForDir(dieDir);
+  const wideRefId = await addSolidAsset(projectRoot, sourceDir, "wide.png", 9000, 1, [10, 20, 30]);
+  const tinyMoveId = await addRgbaAsset(
+    projectRoot,
+    sourceDir,
+    "tiny.png",
+    1,
+    1,
+    new Uint8Array([40, 50, 60, 255])
+  );
+  const app = makeApp(dataRoot);
+  const render = (session: Record<string, unknown>) =>
+    request(app)
+      .post("/api/dies/proj1/image-workspace/render")
+      .send({ session });
+
+  // Above the old 8192 px workspace edge but inside the raised 32768 px edge.
+  const accepted = await render(
+    baseSession({
+      id: "ws-dddddddddddd",
+      name: "Wide render",
+      schemaVersion: 2,
+      sources: [
+        { id: "ref", scope: "project", assetId: wideRefId, sha256: wideRefId, name: "wide.png", width: 9000, height: 1 },
+        { id: "move", scope: "project", assetId: tinyMoveId, sha256: tinyMoveId, name: "tiny.png", width: 1, height: 1 }
+      ],
+      referenceId: "ref",
+      moveId: "move",
+      exportConfig: {
+        frame: "reference",
+        interpolation: "nearest",
+        bandRows: 64,
+        tileSize: 512,
+        background: "transparent"
+      }
+    })
+  );
+  assert.equal(accepted.status, 201, JSON.stringify(accepted.body));
+  assert.equal(accepted.body.width, 9000);
+  assert.equal(accepted.body.height, 1);
+
+  const tinySources = [
+    { id: "move", scope: "project", assetId: tinyMoveId, sha256: tinyMoveId, name: "tiny.png", width: 1, height: 1 }
+  ];
+
+  const tooWide = await render(
+    baseSession({
+      schemaVersion: 2,
+      sources: tinySources,
+      referenceId: null,
+      moveId: "move",
+      registration: {
+        appliedModel: {
+          spec: { kind: "affine" },
+          model: { kind: "affine", a: 40000, b: 0, c: 0, d: 0, e: 1, f: 0 },
+          fitPointIds: [],
+          fitPointCount: 0,
+          fitRms: 0,
+          fittedAt: "2026-01-02T03:04:05.000Z"
+        }
+      },
+      exportConfig: { frame: "movingBounds" }
+    })
+  );
+  assert.equal(tooWide.status, 400);
+  assert.equal(tooWide.body.error, "output_too_large");
+
+  const tooManyPixels = await render(
+    baseSession({
+      schemaVersion: 2,
+      sources: tinySources,
+      referenceId: null,
+      moveId: "move",
+      registration: {
+        appliedModel: {
+          spec: { kind: "affine" },
+          model: { kind: "affine", a: 20000, b: 0, c: 0, d: 0, e: 10000, f: 0 },
+          fitPointIds: [],
+          fitPointCount: 0,
+          fitRms: 0,
+          fittedAt: "2026-01-02T03:04:05.000Z"
+        }
+      },
+      exportConfig: { frame: "movingBounds" }
+    })
+  );
+  assert.equal(tooManyPixels.status, 400);
+  assert.equal(tooManyPixels.body.error, "output_too_large");
+});
+
 test("sanitizes library provenance metadata and preserves it through updates", async () => {
   const root = await makeRoot();
   const sourceDir = path.join(root, "sources");

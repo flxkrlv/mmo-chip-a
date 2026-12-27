@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   WORKSPACE_DEFAULT_BACKGROUND,
   WORKSPACE_DEFAULT_FEATHER_PX,
+  WORKSPACE_DEFAULT_OUTPUT_MAX_EDGE,
   WORKSPACE_MAX_OUTPUT_EDGE,
+  WORKSPACE_MAX_OUTPUT_PIXELS,
   WORKSPACE_MAX_SOURCES,
   WORKSPACE_MAX_SCALE,
   applyTransform,
@@ -340,6 +342,14 @@ describe("shared stitch layout and config", () => {
       ok: false,
       error: "output_too_large"
     });
+    const clampedMax = normalizeStitchConfig({ outputMaxEdge: 1_000_000 });
+    expect(clampedMax.outputMaxEdge).toBe(32_768);
+  });
+
+  it("raises workspace output limits to the stitch ceiling", () => {
+    expect(WORKSPACE_MAX_OUTPUT_EDGE).toBe(32_768);
+    expect(WORKSPACE_MAX_OUTPUT_PIXELS).toBe(160_000_000);
+    expect(WORKSPACE_DEFAULT_OUTPUT_MAX_EDGE).toBe(32_768);
   });
 
   it("normalizes angles to (-180, 180]", () => {

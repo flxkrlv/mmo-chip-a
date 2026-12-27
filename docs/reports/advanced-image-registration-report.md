@@ -25,6 +25,12 @@ under Auto. Split view now offers three navigation modes: full synchronized scal
 independent panes, and an overlay-check preset that switches to Compare/Overlay. New sessions
 default to Auto; schema v1 sessions open in Manual.
 
+Later follow-up in the same local series: Workspace output limits now match Photo Stitch (32,768 px
+per side, 160 MP; source edge 16,384 px), the registered-result banner can optionally add the
+archived PNG to Die Viewer as a new overlay source without touching originals, and Auto-fit runs
+after a completed landmark pair (not after the pending first half, individual point edits or
+layout-only resizes).
+
 Local manual check (project dev servers): **http://localhost:5173** (backend `http://localhost:3001`).
 Open **Workspace** (`Shift+7`) → choose a project → **Align**.
 
@@ -184,19 +190,19 @@ Throughput highlights (full tables in the [benchmark report](advanced-image-regi
 - Inverse-mapped renderer (320×240): affine nearest/bilinear/bicubic 30.24 / 33.24 / 69.53 ms
   (~2.2–2.5 MP/s for nearest/bilinear); homography 29.28 / 35.34 / 68.62 ms; TPS 406.48 /
   403.77 / 437.36 ms (~0.19 MP/s). Affine bilinear at 640×480: 134.20 ms (2.29 MP/s).
-- No implicit downscale: limits remain output edge 8192 px / 64 MP and source edge 16384 px.
+- No implicit downscale: limits are output edge 32768 px / 160 MP and source edge 16384 px.
 
 ## 5. Gate 7 end-to-end GUI validation
 
 Command: `npx playwright test --reporter=line` (config `playwright.config.ts`, isolated data root
 under the OS temp directory, ports 3001/5173). Environment: Chromium via Playwright, 1600×1000
-viewport at DPR 2, Node v24.22.3, Windows. **Result: 5 passed (1.7 m), 0 failed, no page errors.**
+viewport at DPR 2, Node v24.22.3, Windows. **Result: 5 passed (1.6 m), 0 failed, no page errors.**
 
 | Test | Coverage and measured evidence |
 | --- | --- |
-| T1 workbench | 30 imported pairs (24 fit / 6 check); split navigation `independent` / `sync` zoom propagation and overlay-check preset (switches to Compare with `Comparison mode = overlay` and `Split navigation = overlay`, then returns to Split/sync); independent affine fit `A=[[1.028, -0.026], [0.021, 0.978]]`, `t=(9.2, -6.4)`, residuals ~5e-14 px; LOO RMS ~9.6e-14 px; comparison table rows (Translation 4.248/2.562/3.969, Similarity 2.943/1.703/2.740, Affine 0.000/0.000/0.000); Homography and TPS drafts fit; draft/apply chips, applied summary; reference-frame PNG 320×240 with 72720 opaque interior pixels, 4048 transparent exterior pixels, 0 partial alpha, box exported-vs-reference RGB MAD 7.163 (red 7.711) vs moving-vs-reference 47.760 (red 51.875); schema v2 session save/reload and registered PNG asset provenance `[1.0280, -0.0260, 9.2000, 0.0210, 0.9780, -6.4000]`; NCC apply score 0.512 preserves 30 points and `[Applied, Affine]` chips |
-| T2 editing | Nudge 1 px / 10 px per side, marker drag delta (31.08, 19.78 px), placement from either pane, `Esc` semantics (pending → stop placing → clear selection), role change to disabled, delete, undo/redo, reset/revert, search-field input isolation (no shortcut leakage), numeric input stepping, CSV/JSON import errors and 512-point overflow rejection; 31 and 482-point checks |
-| T3 compare/display | 7 distinct mode hashes (Overlay, Difference, Side by side, Checkerboard, Swipe, Blink, Before/after); checker cell/swipe position changes; blink transitions: 9 during play, 0 while `B` held, 6 after release; side-by-side static under wheel/pan; filters (grayscale, invert, markers, residuals, grid) change digests; reference-only grid; loupe 132×132; split navigation restored to `sync` |
+| T1 workbench | 30 imported pairs (24 fit / 6 check); split navigation `independent` / `sync` zoom propagation and overlay-check preset (switches to Compare with `Comparison mode = overlay` and `Split navigation = overlay`, then returns to Split/sync); independent affine fit `A=[[1.028, -0.026], [0.021, 0.978]]`, `t=(9.2, -6.4)`, residuals ~5e-14 px; LOO RMS ~9.6e-14 px; comparison table rows (Translation 4.248/2.562/3.969, Similarity 2.943/1.703/2.740, Affine 0.000/0.000/0.000); Homography and TPS drafts fit; draft/apply chips, applied summary; reference-frame PNG 320×240 with 72720 opaque interior pixels, 4048 transparent exterior pixels, 0 partial alpha, box exported-vs-reference RGB MAD 7.163 (red 7.711) vs moving-vs-reference 47.760 (red 51.875); schema v2 session save/reload and registered PNG asset provenance `[1.0280, -0.0260, 9.2000, 0.0210, 0.9780, -6.4000]`; optional **Add to Die Viewer** adds the 320×240 registered PNG as a Die Viewer overlay source (`originalFilename` `Gate 7 Affine registered.png`) while the project library asset and originals remain; NCC apply score 0.512 preserves 30 points and `[Applied, Affine]` chips |
+| T2 editing | Nudge 1 px / 10 px per side, marker drag delta (31.08, 19.78 px), placement from either pane with native coordinates (100/50 ↔ 95/55 and 150/80 ↔ 155/85, error < 0.75 px), fit behavior (1:1 preserved at 100% after the pending first half; both panes refit to 142% after pair completion), `Esc` semantics (pending → stop placing → clear selection), role change to disabled, delete, undo/redo, reset/revert, search-field input isolation (no shortcut leakage), numeric input stepping, CSV/JSON import errors and 512-point overflow rejection; 32 and 481-point checks |
+| T3 compare/display | 7 distinct mode hashes (Overlay, Difference, Side by side, Checkerboard, Swipe, Blink, Before/after); checker cell/swipe position changes; blink transitions: 9 during play, 0 while `B` held, 7 after release; side-by-side static under wheel/pan; filters (grayscale, invert, markers, residuals, grid) change digests; reference-only grid; loupe 132×132; split navigation restored to `sync` |
 | T4 settings/localization | Settings tabs EN/RU, preferences persisted via `mmo-chip-preferences` and reset on reload; RU + light theme (`Применённая модель`, `Модель экспорта: Аффинное`); responsive 1366×768 and 1920×1080 with no horizontal overflow and panes in viewport; Photo Stitch regression: 279×200 JPEG (`Gate 7 Mosaic.stitched.jpg`, asset `Gate 7 Mosaic stitched`, `stitch-render` provenance, layout manual, feather 768, outputMaxEdge 32768, scale 1), stitch vs reference MAD 10.959 RGB / 10.623 red |
 | T5 manual mode | Toolbar Manual/Auto toggle; classic canvas `registration-manual-canvas` with Overlay/Side-by-side/Difference previews (distinct digests, 2617 vs 2375 colors); numeric transform dx edit + toolbar undo restores `0`; manual control point pair + `Fit transform from points` → `translation`, RMS `0.000 px`, dx 50 dy 30; Save registered copy `Untitled session registered` (320×240 `.registered.png`, legacy base transform provenance); saved session has `alignmentMode: "manual"`, `appliedModel: null`, 1 control point, transform dx 50; switching to Auto restores split workbench with the control point preserved |
 
@@ -215,14 +221,14 @@ Artifacts (13 PNG + metrics): `docs/reports/screenshots/advanced-image-registrat
 | --- | --- | --- |
 | Frontend typecheck | `npx tsc --noEmit -p frontend/tsconfig.json` | exit 0 |
 | E2E/scripts typecheck | `npx tsc --noEmit ... e2e/*.ts playwright.config.ts scripts/registration-e2e-seed.ts` | exit 0 |
-| Backend tests (full) | `npm test` (with `JWT_SECRET` and `MMOCHIP_TOKEN` cleared) | 360 tests: 353 pass, 7 skipped, 0 fail |
-| Frontend tests (full) | `npm test` (same) | 107 files, 870 tests passed, 0 failed |
+| Backend tests (full) | `npm test` (with `JWT_SECRET` and `MMOCHIP_TOKEN` cleared) | 361 tests: 354 pass, 7 skipped, 0 fail |
+| Frontend tests (full) | `npm test` (same) | 107 files, 871 tests passed, 0 failed |
 | Production build | `npm run build` | backend tsc + frontend Vite build succeeded (only chunk-size warnings) |
-| Playwright GUI suite | `npx playwright test --reporter=line` | 5 passed (1.7 m), 0 failed |
+| Playwright GUI suite | `npx playwright test --reporter=line` | 5 passed (1.6 m), 0 failed |
 | Benchmarks | `npm run registration:bench` | regenerated benchmark report (data above) |
 
-Targeted runs also passed: 9 registration/workspace frontend test files (101 tests) and backend
-`imageWorkspaceRegistration`, `imageWorkspace`, `imageRegistration`, `imageStitch` (19 tests).
+Targeted runs also passed: 9 registration/workspace frontend test files (113 tests) and backend
+`imageWorkspaceRegistration`, `imageWorkspace`, `imageRegistration`, `imageStitch` (20 tests).
 
 ## 7. Compatibility, limits and known boundaries
 
@@ -242,7 +248,8 @@ Targeted runs also passed: 9 registration/workspace frontend test files (101 tes
 - Benchmark and E2E numbers were measured on a single Windows x64 machine with Chromium; other
   hardware/browsers were not benchmarked in this gate.
 - Limits: 512 control points, 32 sources, 100 sessions, 100 history entries, source edge
-  16384 px, output edge 8192 px / 64 MP, Photo Stitch output edge 32768 px / 160 MP.
+  16384 px, output edge 32768 px / 160 MP (raised to the Photo Stitch ceiling), Photo Stitch
+  output edge 32768 px / 160 MP.
 - No push, merge or release was performed; the final commit is local only.
 
 ## 8. Reproduce

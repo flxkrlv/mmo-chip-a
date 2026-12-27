@@ -24,6 +24,7 @@ import {
   expectToast,
   fetchLibrary,
   fillNumber,
+  fitToPage,
   gotoWorkspace,
   htmlState,
   importPointsContent,
@@ -596,6 +597,36 @@ test("T1 workbench: landmarks, fit/apply, session/save copy, reload, NCC preserv
     provenance
   };
 
+  // Optional non-destructive application to Die Viewer: the result becomes a
+  // new overlay source while the registered asset and originals stay intact.
+  await buttonContaining(page.locator("body"), "Add to Die Viewer").click();
+  const overlayToast = await expectToast(page, "Added to Die Viewer");
+  await expect(overlayToast.locator(".toast-detail")).toHaveText(
+    "Gate 7 Affine registered is now an overlay source; originals are unchanged."
+  );
+  await dismissToasts(page);
+  const overlayResponse = await page.request.get(
+    `${API_BASE}/api/dies/${DIE_ID}/overlay-images/list`
+  );
+  expect(overlayResponse.ok(), "overlay list response").toBeTruthy();
+  const overlayList = (await overlayResponse.json()) as {
+    images: Array<Record<string, unknown>>;
+  };
+  const addedOverlay = overlayList.images.find(
+    (image) => image.name === "Gate 7 Affine registered"
+  );
+  expect(addedOverlay, "registered PNG added as Die Viewer overlay").toBeTruthy();
+  expect(addedOverlay!.width).toBe(320);
+  expect(addedOverlay!.height).toBe(240);
+  expect(await libraryByName(page, "Gate 7 Affine registered")).toBeTruthy();
+  metrics.dieViewerOverlay = {
+    id: addedOverlay!.id,
+    name: addedOverlay!.name,
+    width: addedOverlay!.width,
+    height: addedOverlay!.height,
+    originalFilename: addedOverlay!.originalFilename
+  };
+
   // Reload and load the saved session from the server; model/state must reopen.
   await page.reload();
   await gotoWorkspace(page);
@@ -779,12 +810,22 @@ test("T2 editing: nudge/drag/role/delete/placement, undo/redo, input semantics a
 
   // Continuous pair placement from either side, then Escape layering.
   const addPair = () => buttonContaining(workbenchToolbar(page), "Add pair");
+  // Toggling placement adds a toolbar chip and reflows the canvases without
+  // refitting the preserved viewport, so map clicks through the fitted
+  // viewport captured before the layout change and the current canvas rect.
+  await workbenchToolbar(page).locator('button[aria-label="Fit view"]').click();
+  await page.waitForTimeout(80);
+  let placementFit = await paneFit(refCanvas, FIXTURE_WIDTH, FIXTURE_HEIGHT);
   await addPair().click();
   await expect(buttonContaining(workbenchToolbar(page), "Stop placing")).toBeVisible();
   const clickNative = async (canvas: Locator, x: number, y: number) => {
-    const target = await nativePointOnCanvas(canvas, FIXTURE_WIDTH, FIXTURE_HEIGHT, x, y);
-    await page.mouse.move(target.page.x, target.page.y);
-    await page.mouse.click(target.page.x, target.page.y);
+    const rect = await canvas.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
+    });
+    const target = fitToPage({ ...placementFit, rect }, x, y);
+    await page.mouse.move(target.x, target.y);
+    await page.mouse.click(target.x, target.y);
     await page.waitForTimeout(120);
   };
   const pendingWarning = workbenchToolbar(page)
@@ -804,6 +845,9 @@ test("T2 editing: nudge/drag/role/delete/placement, undo/redo, input semantics a
   expect(Math.abs(Number(placedRefFirst.moveY) - 55)).toBeLessThan(0.75);
   expect(placedRefFirst.role).toBe("fit");
   await expect(buttonContaining(workbenchToolbar(page), "Stop placing")).toBeVisible();
+  // Pair completion refits the viewport to the settled placement layout.
+  await page.waitForTimeout(80);
+  placementFit = await paneFit(refCanvas, FIXTURE_WIDTH, FIXTURE_HEIGHT);
 
   await clickNative(moveCanvas, 150, 80);
   await expect(pendingWarning).toContainText(
@@ -834,6 +878,52 @@ test("T2 editing: nudge/drag/role/delete/placement, undo/redo, input semantics a
   await page.keyboard.press("Escape");
   await expect(sidebar(page)).not.toContainText("Selected: pair #3");
   await expect(sidebar(page)).toContainText("No point selected");
+
+  // Fit behavior: the first half of a pair preserves the current pan/zoom;
+  // completing the pair fits both panes again.
+  await workbenchToolbar(page).locator('button[aria-label="Fit view"]').click();
+  await page.waitForTimeout(80);
+  const fitZoom = Math.round(
+    (await paneFit(refCanvas, FIXTURE_WIDTH, FIXTURE_HEIGHT)).scale * 100
+  );
+  await buttonExact(workbenchToolbar(page), "1:1").click();
+  await page.waitForTimeout(160);
+  expect(await paneZoomText(refCanvas)).toBe("100%");
+  expect(await paneZoomText(moveCanvas)).toBe("100%");
+  await addPair().click();
+  const clickCenter = async (target: Locator) => {
+    const box = await target.boundingBox();
+    expect(box).not.toBeNull();
+    await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
+    await page.waitForTimeout(120);
+  };
+  const countBeforeFitPair = await pointRows(page).count();
+  await clickCenter(refCanvas);
+  await expect(pendingWarning).toContainText(
+    "Reference point placed - click the moving image."
+  );
+  expect(await paneZoomText(refCanvas)).toBe("100%");
+  expect(await paneZoomText(moveCanvas)).toBe("100%");
+  const fitBehaviorMetrics: Record<string, unknown> = {
+    fitZoom,
+    afterFirstHalf: "100%"
+  };
+  metrics.fitBehavior = fitBehaviorMetrics;
+  await clickCenter(moveCanvas);
+  await expect(pointRows(page)).toHaveCount(countBeforeFitPair + 1);
+  await expect
+    .poll(
+      async () => {
+        const refZoom = Number((await paneZoomText(refCanvas)).replace("%", ""));
+        const moveZoom = Number((await paneZoomText(moveCanvas)).replace("%", ""));
+        return Math.abs(refZoom - fitZoom) <= 2 && refZoom === moveZoom;
+      },
+      { timeout: 5000 }
+    )
+    .toBe(true);
+  fitBehaviorMetrics.afterPair = await paneZoomText(refCanvas);
+  await page.keyboard.press("Escape");
+  await expect(buttonContaining(workbenchToolbar(page), "Add pair")).toBeVisible();
 
   // Shortcuts must not steal keys from editable fields.
   await selectRow(1);

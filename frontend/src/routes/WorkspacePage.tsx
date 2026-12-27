@@ -11,6 +11,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import type { DieSummary } from "shared";
 import type { ImageLibraryAsset, ImageLibraryScope } from "../api/imageLibrary";
 import {
+  insertOverlayFromLibrary,
   libraryOriginalUrl,
   libraryPreviewUrl,
   libraryThumbnailUrl,
@@ -322,6 +323,7 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
   const [stitchJob, setStitchJob] = useState<StitchJobView | null>(null);
   const stitchRunning = stitchJob?.status === "queued" || stitchJob?.status === "running";
   const busy = stitchStarting || stitchRunning || !!uploading;
+  const [applyingResult, setApplyingResult] = useState(false);
   const [resultImage, setResultImage] = useState<{
     assetId: string;
     name: string;
@@ -1100,6 +1102,32 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
     [buildSnapshot, dieId, moveSource, toast, t]
   );
 
+  // Optional non-destructive application: register the archived result as a
+  // new tiled overlay source for Die Viewer. Original sources are untouched.
+  const applyResultToDieViewer = useCallback(async () => {
+    if (!resultImage || resultImage.kind !== "registered") return;
+    setApplyingResult(true);
+    try {
+      const response = await insertOverlayFromLibrary(
+        dieId,
+        resultImage.assetId,
+        "project",
+        resultImage.name
+      );
+      setLibraryRefresh((n) => n + 1);
+      toast.success(
+        t("workspace:toasts.resultAddedToDieViewer"),
+        t("workspace:toasts.resultAddedToDieViewerDetail", {
+          name: response.image.name
+        })
+      );
+    } catch (error) {
+      toast.error(t("workspace:toasts.resultAddToDieViewerFailed"), (error as Error).message);
+    } finally {
+      setApplyingResult(false);
+    }
+  }, [dieId, resultImage, toast, t]);
+
   // ---- Stitch config / job ----
   const updateStitch = useCallback((patch: Partial<WorkspaceStitchConfig>) => {
     if (patch.items || patch.layout) {
@@ -1858,6 +1886,19 @@ function WorkspaceEditor({ dieId, dieName }: { dieId: string; dieName: string | 
         </div>
       </div>
       <div style={{ flex: 1 }} />
+      {resultImage.kind === "registered" && (
+        <button
+          className="btn sm"
+          onClick={() => void applyResultToDieViewer()}
+          disabled={applyingResult}
+          title={t("workspace:result.addToDieViewerTitle")}
+        >
+          {Ic.image}{" "}
+          {applyingResult
+            ? t("workspace:result.addingToDieViewer")
+            : t("workspace:result.addToDieViewer")}
+        </button>
+      )}
       <a
         className="btn sm"
         href={libraryOriginalUrl("project", resultImage.assetId, dieId, resultImage.assetId)}

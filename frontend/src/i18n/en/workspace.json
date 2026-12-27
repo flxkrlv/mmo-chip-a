@@ -96,6 +96,9 @@
     "projectLibrary": "project library",
     "download": "Download",
     "openLibrary": "Open library",
+    "addToDieViewer": "Add to Die Viewer",
+    "addingToDieViewer": "Adding...",
+    "addToDieViewerTitle": "Add this registered PNG as a new overlay source in Die Viewer (non-destructive; originals stay unchanged)",
     "stitchName": "{{name}} stitched"
   },
   "registration": {
@@ -144,7 +147,7 @@
     "output": "OUTPUT",
     "rendering": "rendering...",
     "saveRegisteredCopy": "Save registered copy",
-    "outputNote": "Renders the moving image through T to a transparent PNG (bounds shifted to origin) and archives it in the project library. Originals never change."
+    "outputNote": "Renders the moving image through T to a transparent PNG (bounds shifted to origin) and archives it in the project library. Originals never change; use Add to Die Viewer on the result to add it as an overlay source."
   },
   "stitch": {
     "add": "1. Add photos",
@@ -246,6 +249,9 @@
     "registeredSaved": "Registered copy saved",
     "registeredSavedDetail": "{{name}} - {{width}} x {{height}} px",
     "renderFailed": "Render failed",
+    "resultAddedToDieViewer": "Added to Die Viewer",
+    "resultAddedToDieViewerDetail": "{{name}} is now an overlay source; originals are unchanged.",
+    "resultAddToDieViewerFailed": "Could not add result to Die Viewer",
     "noStitchInputs": "No stitch inputs",
     "noStitchInputsDetail": "Add sources from the library first.",
     "layoutRejected": "Stitch layout rejected",
@@ -490,7 +496,7 @@
       "overLimit": "Output exceeds the {{edge}} px / {{megapixels}} MP limit.",
       "save": "Save registered copy",
       "rendering": "Rendering...",
-      "note": "The server renders the moving image through the applied model into a PNG and archives it in the project library. Originals never change.",
+      "note": "The server renders the moving image through the applied model into a PNG and archives it in the project library. Originals never change; Add to Die Viewer adds the result as an overlay source.",
       "modelLabel": "Export model: {{model}}",
       "defaultName": "registered"
     },
