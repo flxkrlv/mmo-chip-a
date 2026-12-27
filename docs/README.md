@@ -53,6 +53,7 @@ Start with the user guide and the build guide for your target.
 - [v1.9-alpha](releases/RELEASE_v1.9-alpha.md)
 - [v2.0](releases/RELEASE_v2.0.md)
 - [v2.1.0](releases/RELEASE_v2.1.0.md)
+- [v2.3.0](releases/RELEASE_v2.3.0.md)
 - [Tiled overlay changelog (2026-08-14)](releases/CHANGELOG_2026-08-14_TILED_OVERLAY_RELEASE.md)
 
 ## Reference and assets
