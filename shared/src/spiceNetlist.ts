@@ -291,7 +291,7 @@ export function convertNetlistToNgspice(input: string): NetlistConversion {
     if (/^simulator\s+lang\s*=\s*spectre$/i.test(trimmed)) continue;
     if (/^global\s+0$/i.test(trimmed)) continue; // node 0 is already global
     if (trimmed.startsWith("//")) { out.push("*" + trimmed.slice(2)); continue; }
-    if (/^subckt\s+\S+\s*\(/i.test(trimmed) || /^ends(?:\s+\S+)?$/i.test(trimmed)) {
+    if (/^subckt\b/i.test(trimmed) || /^ends(?:\s+\S+)?$/i.test(trimmed)) {
       trimmed = "." + trimmed;
     }
     if (trimmed.startsWith("*")) { out.push(trimmed); continue; }
