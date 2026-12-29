@@ -1,0 +1,304 @@
+# Финальный отчёт: OP-guided layout (Gates 0–8)
+
+Дата: 2026-12-29. Русская версия итогового отчёта по задаче
+`docs/op-guided-layout-prompt.md`. Все изменения закоммичены только локально в
+ветки `feature/op-guided-layout`; публикация, слияние, force-push и изменение
+`main`/деплоя не выполнялись.
+
+## 1. Список завершённых Gate
+
+| Gate | Содержание | Статус |
+|---|---|---|
+| 0 | Аудит архитектуры и baseline, `docs/op-guided-layout/architecture.md`, нормализация Spectre `subckt/ends`, улучшение поиска верхнего модуля | завершён |
+| 1 | Модель DC Operating Point, store, производный `.op` deck, runner, node mapping, fingerprints, reliability | завершён |
+| 2 | DC Setup / Custom testbench в Spice Sim, модели, backend WASM/Server, предпросмотр deck, Run/Cancel | завершён |
+| 3 | Настройки размещения: вертикальный бюджет, экспериментальный OP-раздел, статусы/fallback, переход в Spice Sim и возврат | завершён |
+| 4 | Публичный API `ElectricalLayoutHints` / `VerticalPlacementOptions`, row budget, soft/strict, диагностика в NetlistDraw | завершён |
+| 5 | Извлечение напряжений главных выводов, deadband/confidence, графические ориентации, запрет изменения электрики | завершён |
+| 6 | Относительные потенциалы, influence low/balanced/high, сохранение семантических групп, детерминированный порядок | завершён |
+| 7 | Диагностика OP/уверенности, независимый DC voltage overlay, форматирование единиц, исключение overlay из экспорта по умолчанию, компактный отчёт, локальная линковка | завершён |
+| 8 | 18 синтетических схем, benchmark A–G, метрики, галерея, документация, регрессионные тесты, полные сборки/тесты, запуск локального стека | завершён |
+
+## 2. Ветки и SHA коммитов
+
+Базы: MMO-CHIP-A `2d8514d37deeb443146000a51c5ed2f54a9c3f15`,
+NetlistDraw `a39456fc8c6fc970364629efc9f37ef08c3ac733` (`origin/main`).
+
+### MMO-CHIP-A — ветка `feature/op-guided-layout`
+
+- `14a0b174445f83cd0c9878cd810bfe64506704ff` — Gate 0
+- `2556b9487186935219397edf75139681253afaec` — Gate 1
+- `26e12fa7c44cd2b13e7f185f49ec3971005bfa26` — Gate 2
+- `e11009226111794065116462a0a68c8130191839` — Gate 3
+- `b2748fd09a41f5f1dd25e7cc35411a44d42e6cf` — Gate 7 (интеграция MMO + overlay)
+- `55f88f5241a2a2ce280fb8c9d266c113566411c7` — Gate 8 (benchmark, тесты, документация, wiring-фиксы)
+- финальный отчёт (`docs/op-guided-layout/final-report.md`) добавлен отдельным локальным docs-коммитом поверх `55f88f5`; его SHA не может быть указан внутри самого файла и приведён в ответе ассистента.
+
+### NetlistDraw — ветка `feature/op-guided-layout` (от `origin/main`)
+
+- `ea8633a7f821333706498d8abb257323ae5fb964` — Gate 4: OP-guided placement + row budget
+- `3af2b5c1506d73486a1607b6ab3475b718c55069` — Gate 4–7: независимый DC voltage overlay (core/React)
+- `08a6f91740df663814d095c52ef7e000780649bd` — Gate 4–7: props overlay/rows/diagnostics в React
+- `8f47f95696106af6a8d2464de8777a2c9ff0a2fb` — Gate 4–7: influence presets, strict-диагностика, тесты
+- `2043fb7589ca2dae30f93e171477dbfab156a843` — Gate 8: регрессионные тесты и передача layout-опций
+
+Пользовательские изменения `NetlistDraw/scripts/inspect-drawing.mjs` и
+`NetlistDraw/benchmarks/reverse/`, а также untracked-файлы MMO
+(`CONTRIBUTOR_CODE_AUDIT.md`, `docs/architecture/`, `docs/op-guided-layout-prompt.md`,
+`session-723cae9a...md`, `benchmarks/op-guided-layout/last-run.log`) не
+затронуты и не закоммичены. Удалённых изменений и публикаций нет.
+
+## 3. Основные архитектурные решения
+
+1. **Разделение ответственности.** MMO-CHIP-A приобретает и хранит рабочую
+   точку; NetlistDraw не содержит ngspice/WASM/серверных/MMO-зависимостей и
+   получает только сериализуемый `ElectricalLayoutHints` через публичный API.
+2. **Жизненный цикл OP вне React.** `DcOperatingPointStore` и snapshot/DC Setup
+   хранятся по `projectId/dieId/scope` в `localStorage` (инжектируемое
+   хранилище), переживают переключение вкладок и перезагрузку; глобальные
+   preferences не содержат электрических данных.
+3. **Производный deck.** Исходный DUT и пользовательский тестбенч не
+   мутируются: `.op`-deck собирается отдельно, конфликтующие директивы и
+   `.control` вырезаются только из копии, reference rewiring — только в копии,
+   ровно один `.op`; malformed model cards отсекаются до запуска симулятора.
+4. **Явное сопоставление цепей.** Цепочка MMO net → exported netlist name →
+   нормализованный ngspice vector → NetlistDraw net. Только точное каноническое
+   совпадение (без substring/suffix), алиасы/иерархия/sanitization/equivalents
+   с понижением confidence; неоднозначности и конфликты исключаются, никогда не
+   подставляется 0 В; только явный узел SPICE `0` даёт 0 В.
+5. **Fingerprints.** 64-bit FNV-1a по netlist/models/excitation/mapping;
+   панорамирование, zoom, тема, ручные позиции и настройки раскладки не
+   инвалидируют OP. Изменение электрики/моделей/источников/DUT даёт `Stale` с
+   явными причинами.
+6. **Reliability — эвристика.** Все findings помечены `heuristic: true` и дают
+   предупреждения и множители confidence для цепей; это не жёсткие факты о
+   схеме.
+7. **NetlistDraw placement.** OP влияет только на графические ориентации
+   нетранзисторных пар выводов и порядок семантических полос (P1 питание >
+   P2 пары/симметрия > P3 напряжение); транзисторы OP не вращает, электрика,
+   terminal IDs, модели и net assignments не меняются. Бюджет строк —
+   отдельный placement-stage механизм (semantic folding и ELK/grid reflow с
+   локальной перетрассировкой), soft/strict, не зависит от OP.
+8. **Overlay.** Независим от переключателя OP-размещения; показывается только
+   для известных цепей с видимыми wire-сегментами; неизвестные/невалидные
+   значения опускаются (никогда `0 V`); авто-единицы nV/mV/V/kV; UI-экспорт
+   SVG/PNG по умолчанию без overlay, headless opt-in через
+   `renderSchematicSvg(..., { showNodeVoltages: true, electricalHints })`.
+9. **Обратная совместимость.** `useOperatingPoint=false` и
+   `maxDeviceRows=undefined` проходят прежние ветки кода; baseline 18/18
+   детерминирован.
+
+## 4. Список изменённых файлов
+
+### MMO-CHIP-A (85 файлов в `2d8514d..55f88f5`)
+
+- **OP-инфраструктура:** `frontend/src/lib/simulation/operatingPoint/{types,store,deck,runner,nodeMapping,reliability,fingerprints,layoutState,integration,setup,dcSetupState,runs,useOperatingPointLayout,layoutBenchmark,index}.ts` и тесты (`*.test.ts`, включая `opGuidedRegression.test.ts`);
+  `frontend/src/lib/simulation/spiceService.ts`.
+- **UI:** `frontend/src/components/simulation/{DcSetupWorkspace,SubcircuitPicker}.tsx` (+тесты), `frontend/src/components/netlist/{LayoutDiagnosticsPanel,NetlistSettingsPanel,SchematicViewPanel,InteractiveAnalogSchematic}.tsx` (+тесты), `frontend/src/routes/SpiceSimulationPage.tsx`, `frontend/src/i18n/{en,ru}/operatingPoint.json`, `frontend/src/i18n/index.ts`.
+- **Настройки:** `frontend/src/state/preferences.ts`, `preferences.operatingPoint.test.ts`, `shared/src/settings.ts`, `frontend/src/lib/settingsTiers.ts`, `frontend/src/lib/userSettingsFile.test.ts`.
+- **Spectre/иерархия:** `shared/src/spiceNetlist.ts`.
+- **Локальная линковка:** `scripts/link-netlistdraw-local.mjs`, `package.json` (`netlistdraw:link`).
+- **Benchmark:** `benchmarks/op-guided-layout/{manifest.json,run.ts,gallery.ts,serve.mjs,package.json,results.json,gallery/index.html,circuits/*.sp}` (18 схем; `last-run.log` не коммитится).
+- **Документация:** `docs/README.md`, `docs/op-guided-layout/{architecture,operating-point,node-mapping,placement-algorithm,row-budget,benchmark,limitations,manual-test-plan,final-report}.md`.
+
+### NetlistDraw (15 файлов в `a39456f..2043fb7`)
+
+- **Core:** `packages/core/src/{index,layout,generate}.ts`,
+  `packages/core/src/layout/{electrical,engine,placement,semantic}.ts`,
+  `packages/core/src/render/{svg,voltageOverlay}.ts`,
+  `packages/core/test/{electrical,op-guided-regression}.test.ts`.
+- **React:** `packages/react/src/{index,InteractiveSchematic}.tsx`,
+  `packages/react/src/voltageOverlay.tsx`.
+
+## 5. Результаты тестов и production build
+
+Все запуски — 2026-12-29, очищены `JWT_SECRET`/`MMOCHIP_TOKEN`.
+
+| Проверка | Команда | Результат |
+|---|---|---|
+| MMO backend tests | `npm test` (backend) | 362 теста: 355 passed, 7 skipped, 0 failed |
+| MMO frontend tests | `npm test` (frontend, Vitest) | 125 файлов, 1080 passed, 0 failed |
+| MMO build | `npm run build` | backend `tsc` и frontend `tsc --noEmit && vite build` успешно (только предупреждения chunk size) |
+| NetlistDraw tests | `npm test` | 9 файлов, 200 passed, 0 failed |
+| NetlistDraw build | `npm run build` | core/react/cli/web успешно (только chunk-size warning в web) |
+| NetlistDraw typecheck | `npm run typecheck` | успешно во всех 4 пакетах |
+| Tauri Rust tests | `cargo test -j 1 --manifest-path desktop-tauri/src-tauri/Cargo.toml` | не выполнен из-за окружения: build-script `proc-macro2` падает с `STATUS_ACCESS_VIOLATION` (`0xc0000005`) и в отдельном `--target-dir`; Rust-код не менялся |
+| Benchmark | `npx tsx benchmarks/op-guided-layout/run.ts` | 18 схем, 0 mode errors, 18/18 детерминированных baseline, 0 connectivity violations, 0 electrical-preservation violations, 6 skipped (circuit 17 × OP-режимы) |
+
+Дополнительно перед коммитом точечно перепроверены после TS-фиксов:
+`deck.test.ts` + `layoutBenchmark.test.ts` (47 passed),
+NetlistDraw `op-guided-regression` + `integration` (31 passed).
+
+Галерея и стенд запущены локально (см. раздел 11); HTTP-проверка:
+`5173` → 200, `3001/api/health` → `{"ok":true,"version":"2.3.0"}`,
+`4175/` и `4175/results.json` → 200, sidecar Uvicorn запущен на `127.0.0.1:8001`.
+
+## 6. Сравнительная таблица benchmark до и после
+
+18 открытых синтетических схем, реальный ngspice (`eecircuit-engine` WASM
+ngspice-45.2) через `runOperatingPoint`; `results.json` от 2026-12-29T20:22:45.850Z.
+Средние по успешным запускам (A/B/G — 18 схем; C/D/E/F — 17, схема 17
+`invalid-models` пропускает OP-режимы).
+
+| Режим | Строк | Пересечений | Изгибов | Длина проводов | Bbox Ш×В | Δ строк | Δ пересечений | Δ изгибов | Δ длины | Инверсии напряжения | Размещение, мс |
+|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---|---:|
+| A — baseline Semantic/Auto | 3.61 | 1.17 | 13.28 | 2158.56 | 746.06×548.89 | — | — | — | — | 3 / 111 | 11.71 |
+| B-3 — rows ≤ 3 (soft) | 2.56 | 1.17 | 14.78 | 2497.83 | 935.56×596.67 | −1.06 | 0 | +1.50 | +339.28 | 3 / 111 | 0.40 |
+| B-4 — rows ≤ 4 (soft) | 2.67 | 1.17 | 14.33 | 2477.83 | 915.56×610.00 | −0.94 | 0 | +1.06 | +319.28 | 3 / 111 | 0.24 |
+| B-6 — rows ≤ 6 (soft) | 2.89 | 1.17 | 13.89 | 2444.50 | 895.56×636.67 | −0.72 | 0 | +0.61 | +285.94 | 3 / 111 | 0.25 |
+| C — OP low | 3.65 | 1.29 | 13.65 | 2474.41 | 898.82×727.65 | −0.06 | +0.06 | 0 | +241.59 | 0 / 111 | 0.27 |
+| D — OP balanced | 3.65 | 1.06 | 13.53 | 2427.35 | 898.82×727.65 | −0.06 | −0.18 | −0.12 | +194.53 | 0 / 111 | 0.29 |
+| E — OP high | 3.65 | 1.29 | 13.41 | 2433.24 | 898.82×727.65 | −0.06 | +0.06 | −0.24 | +200.41 | 0 / 111 | 0.27 |
+| F-3 — OP balanced + rows ≤ 3 | 2.59 | 1.06 | 14.94 | 2575.59 | 962.35×600.59 | −1.12 | −0.18 | +1.29 | +342.76 | 0 / 111 | 0.24 |
+| F-4 — OP balanced + rows ≤ 4 | 2.71 | 1.06 | 14.47 | 2554.41 | 941.18×614.71 | −1.00 | −0.18 | +0.82 | +321.59 | 0 / 111 | 0.25 |
+| F-6 — OP balanced + rows ≤ 6 | 2.94 | 1.06 | 14.00 | 2519.12 | 920.00×642.94 | −0.76 | −0.18 | +0.35 | +286.29 | 0 / 111 | 0.25 |
+| G — ELK baseline | 4.17 | 1.50 | 10.67 | 1198.13 | 209.34×354.54 | +0.56 | +0.33 | −2.61 | −960.43 | 2 / 111 | 29.35 |
+
+Инварианты всех режимов: `rowLimitViolations=0`, `symbolOverlaps=0`,
+`connectivityViolations=0`. Семантические группы сохранены 1.0 во всех
+семантических режимах; у G нет семантических групп, 8 наложений подписей
+(среднее 0.44), отклонение симметрии 54.26 px против 0.86 px, routing 0 мс.
+Режим D убирает все инверсии напряжения (3 → 0), слегка снижает пересечения
+(1.17 → 1.06), но увеличивает среднюю длину проводов на +9% и bbox.
+
+## 7. Лучшие и худшие примеры использования OP
+
+**Лучшие (реальный ngspice, A → D):**
+
+- **12 negative-supply amplifier:** инверсии 2/7 → 0/7, длина 3006 → 2336
+  (−22%), семантические группы 1/1 сохранены.
+- **10 two-stage Miller OTA:** инверсии 1/14 → 0/14, пересечения 7 → 6, длина
+  6196 → 6446, группы 7/7, 4 OP ordering relations.
+- **02 long resistive chain:** 13 OP-ориентаций и 11 связей порядка, инверсии
+  остаются 0, длина 820 → 1068.
+- **08 differential pair with active load:** группы 6/6 сохранены, геометрия
+  не ухудшена.
+
+**Худшие / компромиссные:**
+
+- **03 resistive bridge:** длина 633 → 2188 (+245%), пересечения 0; полярность
+  пассивных элементов разворачивает компактную мостовую раскладку.
+- **14 floating nodes:** длина 190 → 1208 (+536%), OP `partial` (6
+  confidence-предупреждений `no_dc_path`) — штатный безопасный fallback.
+- **01 resistive divider:** длина 280 → 838 (+199%).
+- **13 dual supply domains:** D совпадает с baseline (1 пересечение, 3202), а
+  E даёт 3 пересечения и 3522 — `high` переоценивает конфликт доменов питания.
+- **16 multiple instances:** длина 3332 → 3432, но пересечения 4 → 2.
+
+## 8. Найденные регрессии и исправления
+
+Существующий baseline не сломан: 18/18 детерминированных baseline, 0
+электрических нарушений и 0 нарушений связности во всех режимах; регрессионные
+наборы Gate 8.1 проходят в обоих репозиториях (MMO 8 тестов, NetlistDraw 14
+тестов).
+
+В ходе работы найдены и исправлены до коммита:
+
+1. **Ложные `no_dc_path`/`floating_nodes` для цепей с проводом на ground** в
+   `reliability.ts` — исправлен обход DC-графа, добавлены регрессионные тесты.
+2. **Malformed model parameters** проходили валидацию deck — добавлена проверка
+   нечисловых параметров `.model` до запуска симулятора и тесты.
+3. **Дочерние ячейки иерархии** в `InteractiveAnalogSchematic` не получали
+   `electricalHints`/`verticalPlacement` — исправлена передача и deps.
+4. **`generateSchematic`/`buildCellScenes`** не пробрасывали
+   `hideStandardMosBulk` в `buildScene` — исправлено для main и child scenes.
+
+Наблюдаемые компромиссы (не регрессии baseline): рост длины проводов/bbox в
+OP-режимах на пассивных цепях и при малом row budget; `high` influence
+увеличивает пересечения на dual-supply схеме 13; ELK имеет больше наложений
+подписей и хуже симметрию, чем semantic.
+
+## 9. Ограничения и незавершённые задачи
+
+- Валидация и benchmark выполнены на синтетических открытых схемах; реальные
+  кремниевые нетлисты и foundry-модели не проверялись.
+- Сопоставление узлов строго точное; переименованные локальные узлы без
+  алиасов/exported names будут исключены (статус `partial`/`unavailable`), а не
+  угаданы.
+- OP не вращает транзисторы, не делает analog matching/compaction и не
+  оптимизирует длину проводов; `strict` row budget при невыполнении возвращает
+  валидную best-effort раскладку с `strictFailure`, а не отказ.
+- Overlay не покрыт React DOM snapshot-тестами; экспорт из UI не включает
+  overlay по умолчанию (headless opt-in есть).
+- Импорта файла раскладки нет ни в одном проекте; экспорт SVG/PNG/Analog
+  Canvas/RNL/JSON и импорт netlist сохранены.
+- `filterTopLevel` остаётся эвристикой с fallback на последнюю подсхему.
+- `cargo test` для Tauri не запустился из-за `STATUS_ACCESS_VIOLATION`
+  build-script в окружении; Rust-файлы не изменялись.
+- Публикация npm-пакетов и слияние не выполнялись — используется локальная
+  линковка `node scripts/link-netlistdraw-local.mjs`.
+
+## 10. Рекомендации по выбору весов
+
+- **По умолчанию — Balanced (confidence ≥ 0.5):** убирает инверсии напряжения
+  (3 → 0) и слегка снижает пересечения при умеренном росте длины; семантические
+  группы сохраняются.
+- **Low (confidence ≥ 0.85):** когда важна только уверенная переориентация;
+  меньше влияния на пассивные цепочки, но и меньше пользы для слабых подсказок.
+- **High (confidence ≥ 0.2):** только осознанно для пассивных/negative-rail схем
+  с чистым маппингом; на dual-supply (схема 13) растут пересечения и длина.
+- **Row budget:** 4–6 предпочтительнее 3 (меньше горизонтального складывания и
+  роста длины); 6 сохраняет большинство строк, но ограничивает длинные цепочки.
+  Soft — для читаемости, Strict — когда предел обязателен и допустима
+  диагностика `strictFailure`.
+- Для floating/частично смоделированных схем (14) лучше отключать OP или
+  использовать Low.
+
+## 11. URL запущенных локальных приложений и галереи
+
+Оставлены запущенными (фоновые процессы dev-стека и gallery-сервера):
+
+- MMO-CHIP-A GUI (Vite dev): <http://localhost:5173/> (Light/Dark, локально
+  слинкованный экспериментальный NetlistDraw).
+- Backend API: <http://localhost:3001/> (health: <http://localhost:3001/api/health>).
+- ML sidecar: <http://127.0.0.1:8001/>.
+- Галерея benchmark: <http://localhost:4175/>.
+- Машиночитаемые результаты: <http://localhost:4175/results.json>.
+- Swagger/ngspice: `ngspiceMode` в Spice Sim переключает WASM/Server; при
+  необходимости серверный запуск использует backend на 3001.
+
+## 12. Пошаговая инструкция ручной проверки
+
+Полная процедура с чек-листом Gate 8.1 — в
+[manual-test-plan.md](manual-test-plan.md). Краткая последовательность:
+
+1. Открыть <http://localhost:5173/>, проект с аналоговым нетлистом; при
+   необходимости пересобрать/слинковать NetlistDraw:
+   `cd F:\MMOCHIP\NetlistDraw && npm run build:packages`, затем
+   `node scripts/link-netlistdraw-local.mjs --build` из `mmo-chip-a` и
+   перезапустить Vite (очистив `node_modules/.vite`).
+2. Открыть **Spice Sim**, выбрать DUT (проверить SPICE/Spectre `subckt/ends`,
+   несколько блоков, один блок, плоский нетлист, X-экземпляры).
+3. В **DC operating point setup → DC Setup** задать Reference, DC voltage,
+   при необходимости DC current/High-Z/External, проверить **Generated SPICE
+   sources** и **Show deck** (ровно один `.op`, нет конфликтующих директив).
+   Проверить **Models** и предупреждения; при ошибке модели убедиться, что
+   запуск заблокирован. Нажать **Run .op**, проверить статус, mapped nets и
+   список напряжений; проверить Cancel.
+4. Переключиться в **Custom testbench** и обратно: текст редактора не
+   перезаписывается, DC Setup сохраняется.
+5. Перейти в **Schematic**, открыть **Layout settings**.
+6. Включить **Use node voltages for placement**, нажать **Arrange**; проверить
+   диагностику `Semantic + OP`, mapped/usable/ignored hints, ориентации,
+   отношения порядка, сохранение групп. Переключить Low/Balanced/High и
+   повторить.
+7. Включить **Show DC voltages on schematic** (независимо от размещения):
+   проверить формат единиц, отсутствие меток у неизвестных цепей и отсутствие
+   `0 V` для них; выключить размещение — overlay остаётся.
+8. Изменить нетлист/модель/источники: статус становится **Stale**, подсказки и
+   overlay исчезают, Arrange использует стандартную раскладку с причиной.
+   Переключить блок — чужой OP не применяется (`otherBlock`).
+9. **Vertical placement:** Auto / 3 / 4 / 6 / 12 / Custom (проверить отказ для
+   0, отрицательных, дробных), Soft/Strict; проверить сворачивание длинной
+   цепочки, `strictFailure` при невозможности, блокировки и сохранённые позиции.
+10. Проверить регрессионный чек-лист: детерминизм Arrange, электрическая
+    эквивалентность, terminal IDs, отсутствие потерянных устройств и новых/
+    исчезнувших связей, отсутствие наложений, collapse equivalents, MOS bulk,
+    иерархические ячейки, ручное размещение, сохранённые позиции, импорт
+    netlist и экспорт SVG/PNG/Analog Canvas/RNL (без overlay по умолчанию),
+    переключение блоков, Light/Dark через **Settings (Ctrl+,) → Appearance**.
+11. Открыть <http://localhost:4175/>, сверить 18 схем, режимы A–G, статусы OP,
+    SVG и overlay режима A с `results.json`; убедиться в 18 детерминированных
+    baseline, 0 ошибок, 0 нарушений связности/электрики.
+12. Для повторного benchmark: `npx tsx benchmarks/op-guided-layout/run.ts` из
+    корня `mmo-chip-a`; для галереи: `node benchmarks/op-guided-layout/serve.mjs`.
