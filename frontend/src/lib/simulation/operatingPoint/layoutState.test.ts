@@ -117,7 +117,7 @@ function resolve(
 }
 
 describe("resolveOperatingPointLayout — statuses and reasons", () => {
-  test("disabled is the default and never exposes placement hints", () => {
+  test("disabled is the default, never exposes placement hints, but keeps overlay hints", () => {
     const store = storeWithSnapshot();
     const out = resolve(store, { enabled: false });
     expect(out.status).toBe("disabled");
@@ -125,6 +125,9 @@ describe("resolveOperatingPointLayout — statuses and reasons", () => {
     expect(out.canApplyHints).toBe(false);
     expect(out.hints).toBeUndefined();
     expect(out.reason).toBeNull();
+    // Gate 7.3: DC voltage overlay works independently of OP-guided placement.
+    expect(out.overlayHints?.nodes.VDD?.voltage).toBe(5);
+    expect(out.overlayHints?.nodes.OUT?.voltage).toBe(2.5);
   });
 
   test("unavailable when there is no usable context", () => {

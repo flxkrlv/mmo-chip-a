@@ -182,6 +182,8 @@ export interface OperatingPointDiagnostics {
   zeroVoltageSpanSuspected?: boolean;
   /** Warns that a message is heuristic rather than a hard circuit fact. */
   heuristicWarnings?: string[];
+  /** Structured heuristic reliability report (Gate 7.1/7.2). */
+  reliability?: import("./reliability").OperatingPointReliability;
 }
 
 export interface DcOperatingPointSnapshot {

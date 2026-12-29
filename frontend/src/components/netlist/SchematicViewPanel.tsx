@@ -31,6 +31,7 @@ import {
 } from "../../lib/simulation/operatingPoint/layoutState";
 import { generateBlockDiagram } from "../../lib/schematic/blockDiagramFormat";
 import { NetlistSettingsPanel } from "./NetlistSettingsPanel";
+import { LayoutDiagnosticsPanel } from "./LayoutDiagnosticsPanel";
 import { collectDieWideAnalogDevices, getRenameVersion } from "../../api/dieWideAnalog";
 import { useAnalogNamesVersion } from "../../state/analogDeviceNames";
 import { matchGeometry } from "../../lib/export/matching";
@@ -991,57 +992,11 @@ export function SchematicViewPanel({
             <EmptyView hasRegions={regionIds.length > 0} />
           )
         )}
-        {(layoutDiagnostics || (useOperatingPoint && operatingPoint.resolution.running)) && (
-          <div
-            data-testid="layout-diagnostics-strip"
-            role="status"
-            style={{
-              position: "absolute", left: 8, bottom: 8, zIndex: 2,
-              maxWidth: "calc(100% - 16px)", padding: "4px 8px", borderRadius: 4,
-              border: `1px solid ${layoutDiagnostics?.strictFailure ? "var(--bad)" : "var(--l2)"}`,
-              background: "var(--card)", color: layoutDiagnostics?.strictFailure ? "var(--bad)" : "var(--ink3)",
-              fontSize: 9, lineHeight: 1.4, pointerEvents: "none",
-              overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-            }}
-            title={layoutDiagnostics?.warnings.join("\n") || undefined}
-          >
-            {layoutDiagnostics?.strictFailure && layoutDiagnostics.requestedRows != null ? (
-              <span style={{ fontWeight: 600 }}>
-                {t("operatingPoint:layout.strictFailure", {
-                  rows: layoutDiagnostics.requestedRows,
-                  actual: layoutDiagnostics.actualRows,
-                })}
-              </span>
-            ) : layoutDiagnostics ? (
-              <>
-                <span>{t("operatingPoint:layout.compactRows", { rows: layoutDiagnostics.actualRows })}</span>
-                {layoutDiagnostics.requestedRows != null && (
-                  <>
-                    {" · "}
-                    <span style={{ color: layoutDiagnostics.rowLimitSatisfied ? "var(--ok)" : "var(--warn, #d19a3a)" }}>
-                      {layoutDiagnostics.rowLimitSatisfied
-                        ? t("operatingPoint:layout.compactLimitMet", { rows: layoutDiagnostics.requestedRows })
-                        : t("operatingPoint:layout.compactLimitExceeded", { rows: layoutDiagnostics.requestedRows })}
-                    </span>
-                  </>
-                )}
-                {layoutDiagnostics.operatingPoint !== "off" && (
-                  <>
-                    {" · "}
-                    <span>
-                      {t("operatingPoint:layout.compactOp", {
-                        mapped: layoutDiagnostics.mappedNets,
-                        total: layoutDiagnostics.totalNets,
-                      })}
-                    </span>
-                  </>
-                )}
-              </>
-            ) : (
-              <span>{t("operatingPoint:layout.compactNoData")}</span>
-            )}
-          </div>
-        )}
+        <LayoutDiagnosticsPanel
+          diagnostics={layoutDiagnostics}
+          running={useOperatingPoint && operatingPoint.resolution.running}
+          simulationMs={operatingPoint.resolution.snapshot?.diagnostics.durationMs}
+        />
       </div>
 
       {/* Render settings modal */}

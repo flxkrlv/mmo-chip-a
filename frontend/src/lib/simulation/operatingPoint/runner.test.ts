@@ -145,6 +145,36 @@ describe("runOperatingPoint — success paths", () => {
     expect(deps.runSimulation).toHaveBeenCalledWith(expect.any(String), "server", "/usr/bin/ngspice", expect.any(Object));
   });
 
+  test("propagates heuristic reliability findings and lower confidence to snapshot hints", async () => {
+    const floatingDut = `.subckt div VDD GND OUT
+R1 VDD OUT 1k
+R2 OUT GND 1k
+C1 OUT FLT 1p
+.ends div`;
+    const deps = makeDeps({
+      runSimulation: vi.fn(async () => makeResult([
+        { name: "v(vdd)", type: "voltage", value: 5 },
+        { name: "v(out)", type: "voltage", value: 2.5 },
+        { name: "v(flt)", type: "voltage", value: 2.5 },
+        { name: "i(v_op_vdd)", type: "current", value: -0.0025 },
+      ])),
+    });
+    const res = await runOperatingPoint(makeInput({
+      dutNetlist: floatingDut,
+      namedNets: [[1, "VDD"], [2, "OUT"], [3, "GND"], [4, "FLT"]],
+      deps,
+    }));
+    const reliability = res.snapshot.diagnostics.reliability;
+    expect(reliability?.heuristic).toBe(true);
+    expect(reliability?.findings.some((f) => f.code === "floating_nodes" && f.heuristic)).toBe(true);
+    expect(res.snapshot.diagnostics.messages.some((m) => m.code === "floating_nodes" && m.heuristic)).toBe(true);
+    expect(res.mapping.hints.FLT.confidence).toBeLessThan(1);
+    expect(res.mapping.hints.FLT.warnings?.some((w) => w.includes("DC-conducting"))).toBe(true);
+    expect(res.snapshot.diagnostics.nodeMapping?.hints.FLT.confidence).toBeLessThan(1);
+    expect(res.snapshot.diagnostics.nodeMapping?.hints.FLT.warnings?.length).toBeGreaterThan(0);
+    expect(res.mapping.hints.VDD.confidence).toBe(1);
+  });
+
   test("respects persist: false and does not write the store", async () => {
     const store = new DcOperatingPointStore({ storage: new MemoryStorage() });
     const res = await runOperatingPoint(makeInput({ store, deps: makeDeps(), persist: false }));

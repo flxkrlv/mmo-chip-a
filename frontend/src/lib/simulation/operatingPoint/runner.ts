@@ -29,6 +29,11 @@ import {
   mapOperatingPointToHints,
   type NamedNetsInput,
 } from "./nodeMapping";
+import {
+  analyzeOperatingPointReliability,
+  applyReliabilityToMapping,
+  reliabilityMessages,
+} from "./reliability";
 import type { DcOperatingPointStore } from "./store";
 import type {
   DcOperatingPointSnapshot,
@@ -490,7 +495,7 @@ async function runOperatingPointInternal(input: RunOperatingPointInput): Promise
     return finish(snapshot, deckResult, mapping);
   }
 
-  const mapping = mapOperatingPointToHints({
+  let mapping = mapOperatingPointToHints({
     namedNets: input.namedNets,
     nodeVoltages,
     deviceCurrents,
@@ -567,6 +572,27 @@ async function runOperatingPointInternal(input: RunOperatingPointInput): Promise
     }
   }
 
+  // Gate 7.1/7.2: heuristic reliability diagnostics and per-net confidence.
+  const reliability = analyzeOperatingPointReliability({
+    dutNetlist: input.dutNetlist,
+    composedNetlist: input.composedNetlist,
+    config: input.config,
+    scope: input.scope,
+    nodeVoltages,
+    deviceCurrents,
+    vectorTypes: { ...vectorTypes, ...(input.vectorTypes ?? {}) },
+    mapping,
+    nonFiniteVectors,
+    models: deckResult.diagnostics.modelValidation,
+    terminals: input.terminals,
+  });
+  mapping = applyReliabilityToMapping(mapping, reliability);
+  const relMessages = reliabilityMessages(reliability).filter((m) =>
+    // The runner already emits its own zero-span message above.
+    m.code !== "zero_voltage_span" && m.code !== "zero_operating_point");
+  messages.push(...relMessages);
+  for (const m of relMessages) heuristicWarnings.push(m.message);
+
   const status: OperatingPointStatus = nonFiniteVectors.length > 0 ? "partial" : "valid";
   const diagnostics: OperatingPointDiagnostics = baseDiagnostics(messages, {
     nodeMapping: mapping,
@@ -574,6 +600,7 @@ async function runOperatingPointInternal(input: RunOperatingPointInput): Promise
     ...(ngspiceErrors.length > 0 ? { ngspiceErrors } : {}),
     ...(zeroVoltageSpanSuspected ? { zeroVoltageSpanSuspected } : {}),
     ...(heuristicWarnings.length > 0 ? { heuristicWarnings } : {}),
+    reliability,
   });
 
   const snapshot = makeSnapshot({

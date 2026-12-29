@@ -8,6 +8,7 @@ export * from "./nodeMapping";
 export * from "./deck";
 export * from "./store";
 export * from "./runner";
+export * from "./reliability";
 export * from "./setup";
 export * from "./dcSetupState";
 export * from "./integration";
