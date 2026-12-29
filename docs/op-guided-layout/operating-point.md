@@ -198,8 +198,11 @@ npm run build:packages
 node scripts/link-netlistdraw-local.mjs --build
 ```
 
-Stop/restart Vite (or clear `node_modules/.vite`) after relinking. Focused tests
-run from `frontend/`:
+The link script clears both `frontend/node_modules/.vite` and
+`node_modules/.vite`; Vite excludes `netlistdraw`/`@netlistdraw/react` from
+dependency prebundling (only `elkjs` is prebundled) and serves the rebuilt ESM
+directly. Restart the Vite dev server after relinking. Focused tests run from
+`frontend/`:
 
 ```powershell
 $env:JWT_SECRET=$null; $env:MMOCHIP_TOKEN=$null

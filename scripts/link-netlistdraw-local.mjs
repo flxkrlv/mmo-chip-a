@@ -81,5 +81,19 @@ for (const pkg of packages) {
   console.log(`linked ${manifest.name}@${manifest.version} -> node_modules/${pkg.name}`);
 }
 
+// Vite's optimized dependency cache lives in the workspace that serves the app
+// (frontend/), while older docs/scripts referred to the root node_modules/.vite.
+// Drop both so a relinked build is never shadowed by a stale prebundle.
+const viteCaches = [
+  path.join(repoRoot, "frontend", "node_modules", ".vite"),
+  path.join(repoRoot, "node_modules", ".vite"),
+];
+for (const cacheDir of viteCaches) {
+  if (existsSync(cacheDir)) {
+    rmSync(cacheDir, { recursive: true, force: true });
+    console.log(`cleared ${path.relative(repoRoot, cacheDir)}`);
+  }
+}
+
 console.log(`source: ${path.relative(repoRoot, source) || "."}`);
-console.log("Stop/restart the Vite dev server (or clear node_modules/.vite) after relinking.");
+console.log("Restart the Vite dev server after relinking (its cache was cleared).");

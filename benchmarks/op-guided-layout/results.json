@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-29T20:22:45.850Z",
+  "generatedAt": "2026-12-29T21:49:07.823Z",
   "environment": {
     "node": "v24.22.3",
     "platform": "win32",
@@ -140,9 +140,9 @@
       "source": "open synthetic SPICE circuit with explicit models and sources",
       "op": {
         "status": "valid",
-        "durationMs": 30,
-        "wallMs": 30.12,
-        "simulationMs": 17.95,
+        "durationMs": 32,
+        "wallMs": 32.57,
+        "simulationMs": 19.24,
         "simulationCalled": true,
         "mappedCount": 4,
         "totalCount": 4,
@@ -237,10 +237,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 91.24,
+            "placementMs": 88.32,
             "routingMs": 0
           },
-          "totalMs": 98.98,
+          "totalMs": 101.03,
           "electricalEquivalenceViolations": []
         },
         "B-3": {
@@ -292,10 +292,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 1.83,
-            "routingMs": 2.07
+            "placementMs": 1.9,
+            "routingMs": 2.04
           },
-          "totalMs": 5.42,
+          "totalMs": 5.38,
           "electricalEquivalenceViolations": []
         },
         "B-4": {
@@ -347,10 +347,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.31,
-            "routingMs": 0.61
+            "placementMs": 0.33,
+            "routingMs": 0.57
           },
-          "totalMs": 2.18,
+          "totalMs": 2.09,
           "electricalEquivalenceViolations": []
         },
         "B-6": {
@@ -402,10 +402,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.36,
-            "routingMs": 0.58
+            "placementMs": 0.42,
+            "routingMs": 0.55
           },
-          "totalMs": 2.1,
+          "totalMs": 2.31,
           "electricalEquivalenceViolations": []
         },
         "C": {
@@ -455,10 +455,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.37,
-            "routingMs": 0.51
+            "placementMs": 0.36,
+            "routingMs": 0.47
           },
-          "totalMs": 2.08,
+          "totalMs": 2.01,
           "electricalEquivalenceViolations": []
         },
         "D": {
@@ -508,10 +508,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.36,
-            "routingMs": 0.46
+            "placementMs": 0.38,
+            "routingMs": 0.43
           },
-          "totalMs": 1.99,
+          "totalMs": 1.94,
           "electricalEquivalenceViolations": []
         },
         "E": {
@@ -561,10 +561,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.32,
+            "placementMs": 0.2,
             "routingMs": 0.52
           },
-          "totalMs": 1.86,
+          "totalMs": 1.71,
           "electricalEquivalenceViolations": []
         },
         "F-3": {
@@ -619,9 +619,9 @@
             "foreignContacts": 0,
             "wireIntrusions": 0,
             "placementMs": 0.16,
-            "routingMs": 0.5
+            "routingMs": 0.48
           },
-          "totalMs": 1.74,
+          "totalMs": 1.69,
           "electricalEquivalenceViolations": []
         },
         "F-4": {
@@ -675,10 +675,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.18,
-            "routingMs": 0.45
+            "placementMs": 0.15,
+            "routingMs": 0.41
           },
-          "totalMs": 1.66,
+          "totalMs": 1.76,
           "electricalEquivalenceViolations": []
         },
         "F-6": {
@@ -732,10 +732,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.17,
-            "routingMs": 0.46
+            "placementMs": 0.21,
+            "routingMs": 0.56
           },
-          "totalMs": 1.55,
+          "totalMs": 1.92,
           "electricalEquivalenceViolations": []
         },
         "G": {
@@ -784,10 +784,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 14.56,
+            "placementMs": 19.86,
             "routingMs": 0
           },
-          "totalMs": 15.32,
+          "totalMs": 21.06,
           "electricalEquivalenceViolations": []
         }
       }
@@ -802,9 +802,9 @@
       "source": "open synthetic SPICE circuit with explicit models and sources",
       "op": {
         "status": "valid",
-        "durationMs": 2,
-        "wallMs": 2.63,
-        "simulationMs": 1.42,
+        "durationMs": 3,
+        "wallMs": 2.87,
+        "simulationMs": 1.53,
         "simulationCalled": true,
         "mappedCount": 13,
         "totalCount": 13,
@@ -944,10 +944,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 32.19,
+            "placementMs": 27.33,
             "routingMs": 0
           },
-          "totalMs": 34.26,
+          "totalMs": 29.14,
           "electricalEquivalenceViolations": []
         },
         "B-3": {
@@ -999,10 +999,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.71,
-            "routingMs": 1.35
+            "placementMs": 0.8,
+            "routingMs": 1.29
           },
-          "totalMs": 4.09,
+          "totalMs": 3.94,
           "electricalEquivalenceViolations": []
         },
         "B-4": {
@@ -1054,10 +1054,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.54,
-            "routingMs": 1.24
+            "placementMs": 0.44,
+            "routingMs": 1.13
           },
-          "totalMs": 3.55,
+          "totalMs": 3.13,
           "electricalEquivalenceViolations": []
         },
         "B-6": {
@@ -1109,10 +1109,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.45,
-            "routingMs": 0.81
+            "placementMs": 0.46,
+            "routingMs": 0.84
           },
-          "totalMs": 3.4,
+          "totalMs": 3.07,
           "electricalEquivalenceViolations": []
         },
         "C": {
@@ -1162,10 +1162,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.52,
-            "routingMs": 0.5
+            "placementMs": 0.38,
+            "routingMs": 0.37
           },
-          "totalMs": 3.06,
+          "totalMs": 2.45,
           "electricalEquivalenceViolations": []
         },
         "D": {
@@ -1215,10 +1215,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.43,
-            "routingMs": 0.52
+            "placementMs": 0.4,
+            "routingMs": 0.45
           },
-          "totalMs": 3.52,
+          "totalMs": 2.38,
           "electricalEquivalenceViolations": []
         },
         "E": {
@@ -1268,10 +1268,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.4,
-            "routingMs": 0.3
+            "placementMs": 0.61,
+            "routingMs": 0.39
           },
-          "totalMs": 1.89,
+          "totalMs": 2.62,
           "electricalEquivalenceViolations": []
         },
         "F-3": {
@@ -1325,10 +1325,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.39,
-            "routingMs": 0.86
+            "placementMs": 0.45,
+            "routingMs": 1.04
           },
-          "totalMs": 2.45,
+          "totalMs": 3.78,
           "electricalEquivalenceViolations": []
         },
         "F-4": {
@@ -1382,10 +1382,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.42,
-            "routingMs": 0.7
+            "placementMs": 0.41,
+            "routingMs": 0.71
           },
-          "totalMs": 2.29,
+          "totalMs": 2.28,
           "electricalEquivalenceViolations": []
         },
         "F-6": {
@@ -1439,10 +1439,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.49,
-            "routingMs": 0.66
+            "placementMs": 0.4,
+            "routingMs": 0.55
           },
-          "totalMs": 2.52,
+          "totalMs": 2.22,
           "electricalEquivalenceViolations": []
         },
         "G": {
@@ -1491,10 +1491,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 31.43,
+            "placementMs": 16.94,
             "routingMs": 0
           },
-          "totalMs": 32.58,
+          "totalMs": 18.46,
           "electricalEquivalenceViolations": []
         }
       }
@@ -1509,9 +1509,9 @@
       "source": "open synthetic SPICE circuit with explicit models and sources",
       "op": {
         "status": "valid",
-        "durationMs": 1,
-        "wallMs": 1.52,
-        "simulationMs": 1,
+        "durationMs": 2,
+        "wallMs": 1.79,
+        "simulationMs": 1.19,
         "simulationCalled": true,
         "mappedCount": 4,
         "totalCount": 4,
@@ -1606,10 +1606,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 27.43,
+            "placementMs": 26.78,
             "routingMs": 0
           },
-          "totalMs": 28.26,
+          "totalMs": 27.6,
           "electricalEquivalenceViolations": []
         },
         "B-3": {
@@ -1661,10 +1661,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.28,
-            "routingMs": 0.8
+            "placementMs": 0.31,
+            "routingMs": 0.82
           },
-          "totalMs": 1.89,
+          "totalMs": 1.86,
           "electricalEquivalenceViolations": []
         },
         "B-4": {
@@ -1716,10 +1716,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.2,
-            "routingMs": 0.77
+            "placementMs": 0.21,
+            "routingMs": 0.94
           },
-          "totalMs": 1.67,
+          "totalMs": 2.01,
           "electricalEquivalenceViolations": []
         },
         "B-6": {
@@ -1771,10 +1771,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.24,
-            "routingMs": 0.74
+            "placementMs": 0.25,
+            "routingMs": 0.95
           },
-          "totalMs": 1.64,
+          "totalMs": 2.06,
           "electricalEquivalenceViolations": []
         },
         "C": {
@@ -1824,10 +1824,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.22,
-            "routingMs": 0.99
+            "placementMs": 0.24,
+            "routingMs": 1.75
           },
-          "totalMs": 1.91,
+          "totalMs": 2.84,
           "electricalEquivalenceViolations": []
         },
         "D": {
@@ -1877,10 +1877,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.24,
+            "placementMs": 0.26,
             "routingMs": 0.67
           },
-          "totalMs": 1.67,
+          "totalMs": 1.84,
           "electricalEquivalenceViolations": []
         },
         "E": {
@@ -1930,10 +1930,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.21,
-            "routingMs": 0.67
+            "placementMs": 0.24,
+            "routingMs": 0.81
           },
-          "totalMs": 1.56,
+          "totalMs": 1.85,
           "electricalEquivalenceViolations": []
         },
         "F-3": {
@@ -1990,7 +1990,7 @@
             "placementMs": 0.19,
             "routingMs": 0.67
           },
-          "totalMs": 1.61,
+          "totalMs": 1.62,
           "electricalEquivalenceViolations": []
         },
         "F-4": {
@@ -2044,10 +2044,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.19,
-            "routingMs": 0.66
+            "placementMs": 0.26,
+            "routingMs": 0.84
           },
-          "totalMs": 1.56,
+          "totalMs": 1.86,
           "electricalEquivalenceViolations": []
         },
         "F-6": {
@@ -2101,10 +2101,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.21,
-            "routingMs": 0.66
+            "placementMs": 0.32,
+            "routingMs": 0.68
           },
-          "totalMs": 1.59,
+          "totalMs": 1.84,
           "electricalEquivalenceViolations": []
         },
         "G": {
@@ -2153,10 +2153,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 29.83,
+            "placementMs": 27.1,
             "routingMs": 0
           },
-          "totalMs": 30.74,
+          "totalMs": 27.95,
           "electricalEquivalenceViolations": []
         }
       }
@@ -2172,7 +2172,7 @@
       "op": {
         "status": "valid",
         "durationMs": 4,
-        "wallMs": 3.41,
+        "wallMs": 3.44,
         "simulationMs": 2.29,
         "simulationCalled": true,
         "mappedCount": 4,
@@ -2268,10 +2268,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.45,
-            "routingMs": 0.36
+            "placementMs": 0.46,
+            "routingMs": 0.41
           },
-          "totalMs": 1.89,
+          "totalMs": 2.03,
           "electricalEquivalenceViolations": []
         },
         "B-3": {
@@ -2323,10 +2323,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.15,
+            "placementMs": 0.16,
             "routingMs": 0.31
           },
-          "totalMs": 1.17,
+          "totalMs": 1.2,
           "electricalEquivalenceViolations": []
         },
         "B-4": {
@@ -2378,10 +2378,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.2,
-            "routingMs": 0.32
+            "placementMs": 0.22,
+            "routingMs": 0.33
           },
-          "totalMs": 1.19,
+          "totalMs": 1.22,
           "electricalEquivalenceViolations": []
         },
         "B-6": {
@@ -2433,10 +2433,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.17,
-            "routingMs": 0.32
+            "placementMs": 0.19,
+            "routingMs": 0.31
           },
-          "totalMs": 1.15,
+          "totalMs": 1.19,
           "electricalEquivalenceViolations": []
         },
         "C": {
@@ -2487,9 +2487,9 @@
             "foreignContacts": 0,
             "wireIntrusions": 0,
             "placementMs": 0.16,
-            "routingMs": 0.31
+            "routingMs": 0.3
           },
-          "totalMs": 1.19,
+          "totalMs": 1.18,
           "electricalEquivalenceViolations": []
         },
         "D": {
@@ -2539,10 +2539,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.22,
-            "routingMs": 0.33
+            "placementMs": 0.21,
+            "routingMs": 0.31
           },
-          "totalMs": 1.32,
+          "totalMs": 1.31,
           "electricalEquivalenceViolations": []
         },
         "E": {
@@ -2592,10 +2592,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.18,
-            "routingMs": 0.36
+            "placementMs": 0.19,
+            "routingMs": 0.3
           },
-          "totalMs": 1.26,
+          "totalMs": 1.41,
           "electricalEquivalenceViolations": []
         },
         "F-3": {
@@ -2649,10 +2649,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.17,
-            "routingMs": 0.32
+            "placementMs": 0.29,
+            "routingMs": 0.33
           },
-          "totalMs": 1.21,
+          "totalMs": 2.14,
           "electricalEquivalenceViolations": []
         },
         "F-4": {
@@ -2706,10 +2706,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.27,
-            "routingMs": 0.4
+            "placementMs": 0.22,
+            "routingMs": 0.33
           },
-          "totalMs": 1.45,
+          "totalMs": 1.24,
           "electricalEquivalenceViolations": []
         },
         "F-6": {
@@ -2763,10 +2763,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.16,
-            "routingMs": 0.31
+            "placementMs": 0.15,
+            "routingMs": 0.34
           },
-          "totalMs": 1.15,
+          "totalMs": 1.22,
           "electricalEquivalenceViolations": []
         },
         "G": {
@@ -2815,10 +2815,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 25.33,
+            "placementMs": 24.89,
             "routingMs": 0
           },
-          "totalMs": 26.41,
+          "totalMs": 25.94,
           "electricalEquivalenceViolations": []
         }
       }
@@ -2834,8 +2834,8 @@
       "op": {
         "status": "valid",
         "durationMs": 2,
-        "wallMs": 1.85,
-        "simulationMs": 1.19,
+        "wallMs": 1.96,
+        "simulationMs": 1.31,
         "simulationCalled": true,
         "mappedCount": 4,
         "totalCount": 4,
@@ -2930,10 +2930,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.22,
-            "routingMs": 0.43
+            "placementMs": 0.2,
+            "routingMs": 0.33
           },
-          "totalMs": 1.8,
+          "totalMs": 1.5,
           "electricalEquivalenceViolations": []
         },
         "B-3": {
@@ -2985,10 +2985,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.17,
-            "routingMs": 0.41
+            "placementMs": 0.14,
+            "routingMs": 0.31
           },
-          "totalMs": 1.5,
+          "totalMs": 1.14,
           "electricalEquivalenceViolations": []
         },
         "B-4": {
@@ -3040,10 +3040,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.19,
-            "routingMs": 0.45
+            "placementMs": 0.14,
+            "routingMs": 0.31
           },
-          "totalMs": 2.26,
+          "totalMs": 1.08,
           "electricalEquivalenceViolations": []
         },
         "B-6": {
@@ -3095,10 +3095,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.21,
-            "routingMs": 0.4
+            "placementMs": 0.17,
+            "routingMs": 0.33
           },
-          "totalMs": 1.76,
+          "totalMs": 1.18,
           "electricalEquivalenceViolations": []
         },
         "C": {
@@ -3148,10 +3148,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.15,
+            "placementMs": 0.22,
             "routingMs": 0.31
           },
-          "totalMs": 1.13,
+          "totalMs": 1.2,
           "electricalEquivalenceViolations": []
         },
         "D": {
@@ -3201,10 +3201,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.16,
-            "routingMs": 0.34
+            "placementMs": 0.22,
+            "routingMs": 0.55
           },
-          "totalMs": 1.16,
+          "totalMs": 1.52,
           "electricalEquivalenceViolations": []
         },
         "E": {
@@ -3254,10 +3254,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.15,
-            "routingMs": 0.35
+            "placementMs": 0.17,
+            "routingMs": 0.34
           },
-          "totalMs": 1.18,
+          "totalMs": 1.22,
           "electricalEquivalenceViolations": []
         },
         "F-3": {
@@ -3311,10 +3311,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.19,
-            "routingMs": 0.31
+            "placementMs": 0.24,
+            "routingMs": 0.38
           },
-          "totalMs": 1.2,
+          "totalMs": 1.4,
           "electricalEquivalenceViolations": []
         },
         "F-4": {
@@ -3368,10 +3368,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.16,
-            "routingMs": 0.32
+            "placementMs": 0.22,
+            "routingMs": 0.28
           },
-          "totalMs": 1.18,
+          "totalMs": 1.24,
           "electricalEquivalenceViolations": []
         },
         "F-6": {
@@ -3425,10 +3425,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.15,
-            "routingMs": 0.29
+            "placementMs": 0.16,
+            "routingMs": 0.3
           },
-          "totalMs": 1.11,
+          "totalMs": 1.17,
           "electricalEquivalenceViolations": []
         },
         "G": {
@@ -3477,10 +3477,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 31.75,
+            "placementMs": 30.95,
             "routingMs": 0
           },
-          "totalMs": 90.62,
+          "totalMs": 90.09,
           "electricalEquivalenceViolations": []
         }
       }
@@ -3495,9 +3495,9 @@
       "source": "open synthetic SPICE circuit with explicit models and sources",
       "op": {
         "status": "valid",
-        "durationMs": 3,
-        "wallMs": 2.64,
-        "simulationMs": 1.73,
+        "durationMs": 2,
+        "wallMs": 2.25,
+        "simulationMs": 1.45,
         "simulationCalled": true,
         "mappedCount": 6,
         "totalCount": 6,
@@ -3603,10 +3603,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.38,
-            "routingMs": 2.48
+            "placementMs": 0.31,
+            "routingMs": 2
           },
-          "totalMs": 4.27,
+          "totalMs": 3.7,
           "electricalEquivalenceViolations": []
         },
         "B-3": {
@@ -3658,10 +3658,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.32,
-            "routingMs": 1.49
+            "placementMs": 0.33,
+            "routingMs": 1.55
           },
-          "totalMs": 4.21,
+          "totalMs": 3.34,
           "electricalEquivalenceViolations": []
         },
         "B-4": {
@@ -3713,10 +3713,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.2,
-            "routingMs": 0.87
+            "placementMs": 0.34,
+            "routingMs": 1.51
           },
-          "totalMs": 1.89,
+          "totalMs": 3.24,
           "electricalEquivalenceViolations": []
         },
         "B-6": {
@@ -3768,10 +3768,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.2,
-            "routingMs": 0.88
+            "placementMs": 0.33,
+            "routingMs": 1.47
           },
-          "totalMs": 1.9,
+          "totalMs": 3.25,
           "electricalEquivalenceViolations": []
         },
         "C": {
@@ -3821,10 +3821,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.21,
-            "routingMs": 0.84
+            "placementMs": 0.34,
+            "routingMs": 1.49
           },
-          "totalMs": 2.19,
+          "totalMs": 3.24,
           "electricalEquivalenceViolations": []
         },
         "D": {
@@ -3874,10 +3874,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.36,
-            "routingMs": 1.46
+            "placementMs": 0.35,
+            "routingMs": 1.36
           },
-          "totalMs": 3.31,
+          "totalMs": 2.85,
           "electricalEquivalenceViolations": []
         },
         "E": {
@@ -3927,10 +3927,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.35,
-            "routingMs": 0.68
+            "placementMs": 0.21,
+            "routingMs": 1.95
           },
-          "totalMs": 2.19,
+          "totalMs": 3.28,
           "electricalEquivalenceViolations": []
         },
         "F-3": {
@@ -3984,10 +3984,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.21,
-            "routingMs": 0.71
+            "placementMs": 0.24,
+            "routingMs": 0.69
           },
-          "totalMs": 1.71,
+          "totalMs": 1.72,
           "electricalEquivalenceViolations": []
         },
         "F-4": {
@@ -4042,9 +4042,9 @@
             "foreignContacts": 0,
             "wireIntrusions": 0,
             "placementMs": 0.24,
-            "routingMs": 0.69
+            "routingMs": 0.68
           },
-          "totalMs": 1.72,
+          "totalMs": 1.68,
           "electricalEquivalenceViolations": []
         },
         "F-6": {
@@ -4098,10 +4098,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.2,
+            "placementMs": 0.21,
             "routingMs": 0.69
           },
-          "totalMs": 1.62,
+          "totalMs": 1.63,
           "electricalEquivalenceViolations": []
         },
         "G": {
@@ -4150,10 +4150,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 44.43,
+            "placementMs": 40.86,
             "routingMs": 0
           },
-          "totalMs": 45.48,
+          "totalMs": 41.98,
           "electricalEquivalenceViolations": []
         }
       }
@@ -4168,9 +4168,9 @@
       "source": "open synthetic SPICE circuit with explicit models and sources",
       "op": {
         "status": "valid",
-        "durationMs": 3,
-        "wallMs": 3.08,
-        "simulationMs": 2.43,
+        "durationMs": 5,
+        "wallMs": 5.08,
+        "simulationMs": 4.26,
         "simulationCalled": true,
         "mappedCount": 4,
         "totalCount": 4,
@@ -4265,10 +4265,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.18,
+            "placementMs": 0.19,
             "routingMs": 0.25
           },
-          "totalMs": 1.11,
+          "totalMs": 1.14,
           "electricalEquivalenceViolations": []
         },
         "B-3": {
@@ -4320,10 +4320,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.15,
-            "routingMs": 0.24
+            "placementMs": 0.14,
+            "routingMs": 0.26
           },
-          "totalMs": 0.95,
+          "totalMs": 0.98,
           "electricalEquivalenceViolations": []
         },
         "B-4": {
@@ -4375,10 +4375,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.13,
-            "routingMs": 0.24
+            "placementMs": 0.14,
+            "routingMs": 0.25
           },
-          "totalMs": 0.93,
+          "totalMs": 0.96,
           "electricalEquivalenceViolations": []
         },
         "B-6": {
@@ -4430,10 +4430,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.2,
-            "routingMs": 0.44
+            "placementMs": 0.15,
+            "routingMs": 0.24
           },
-          "totalMs": 2.84,
+          "totalMs": 0.99,
           "electricalEquivalenceViolations": []
         },
         "C": {
@@ -4483,10 +4483,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.16,
-            "routingMs": 0.25
+            "placementMs": 0.15,
+            "routingMs": 0.27
           },
-          "totalMs": 1.03,
+          "totalMs": 1.07,
           "electricalEquivalenceViolations": []
         },
         "D": {
@@ -4536,10 +4536,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.17,
-            "routingMs": 0.27
+            "placementMs": 0.16,
+            "routingMs": 0.28
           },
-          "totalMs": 3.34,
+          "totalMs": 1.68,
           "electricalEquivalenceViolations": []
         },
         "E": {
@@ -4589,10 +4589,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.18,
-            "routingMs": 0.26
+            "placementMs": 0.29,
+            "routingMs": 0.32
           },
-          "totalMs": 1.14,
+          "totalMs": 1.4,
           "electricalEquivalenceViolations": []
         },
         "F-3": {
@@ -4647,9 +4647,9 @@
             "foreignContacts": 0,
             "wireIntrusions": 0,
             "placementMs": 0.15,
-            "routingMs": 0.25
+            "routingMs": 5.02
           },
-          "totalMs": 1.02,
+          "totalMs": 5.99,
           "electricalEquivalenceViolations": []
         },
         "F-4": {
@@ -4703,10 +4703,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.15,
-            "routingMs": 0.25
+            "placementMs": 0.22,
+            "routingMs": 0.29
           },
-          "totalMs": 0.97,
+          "totalMs": 1.23,
           "electricalEquivalenceViolations": []
         },
         "F-6": {
@@ -4760,10 +4760,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.19,
+            "placementMs": 0.2,
             "routingMs": 0.24
           },
-          "totalMs": 0.98,
+          "totalMs": 1.01,
           "electricalEquivalenceViolations": []
         },
         "G": {
@@ -4812,10 +4812,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 24.18,
+            "placementMs": 19.68,
             "routingMs": 0
           },
-          "totalMs": 24.94,
+          "totalMs": 20.38,
           "electricalEquivalenceViolations": []
         }
       }
@@ -4831,8 +4831,8 @@
       "op": {
         "status": "valid",
         "durationMs": 2,
-        "wallMs": 1.8,
-        "simulationMs": 1.11,
+        "wallMs": 2.18,
+        "simulationMs": 1.36,
         "simulationCalled": true,
         "mappedCount": 8,
         "totalCount": 8,
@@ -4950,10 +4950,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.43,
-            "routingMs": 1.96
+            "placementMs": 0.51,
+            "routingMs": 2.17
           },
-          "totalMs": 3.48,
+          "totalMs": 3.93,
           "electricalEquivalenceViolations": []
         },
         "B-3": {
@@ -5005,10 +5005,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.95,
-            "routingMs": 1.98
+            "placementMs": 0.34,
+            "routingMs": 1.94
           },
-          "totalMs": 3.95,
+          "totalMs": 3.21,
           "electricalEquivalenceViolations": []
         },
         "B-4": {
@@ -5060,8 +5060,8 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.33,
-            "routingMs": 1.94
+            "placementMs": 0.31,
+            "routingMs": 1.95
           },
           "totalMs": 3.18,
           "electricalEquivalenceViolations": []
@@ -5116,9 +5116,9 @@
             "foreignContacts": 0,
             "wireIntrusions": 0,
             "placementMs": 0.3,
-            "routingMs": 1.95
+            "routingMs": 1.96
           },
-          "totalMs": 3.12,
+          "totalMs": 3.2,
           "electricalEquivalenceViolations": []
         },
         "C": {
@@ -5168,10 +5168,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.36,
-            "routingMs": 1.94
+            "placementMs": 0.43,
+            "routingMs": 2.09
           },
-          "totalMs": 3.21,
+          "totalMs": 3.56,
           "electricalEquivalenceViolations": []
         },
         "D": {
@@ -5222,9 +5222,9 @@
             "foreignContacts": 0,
             "wireIntrusions": 0,
             "placementMs": 0.48,
-            "routingMs": 1.98
+            "routingMs": 2
           },
-          "totalMs": 3.41,
+          "totalMs": 3.46,
           "electricalEquivalenceViolations": []
         },
         "E": {
@@ -5274,8 +5274,8 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.33,
-            "routingMs": 1.85
+            "placementMs": 0.3,
+            "routingMs": 1.88
           },
           "totalMs": 3.14,
           "electricalEquivalenceViolations": []
@@ -5331,10 +5331,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.33,
-            "routingMs": 2.61
+            "placementMs": 0.3,
+            "routingMs": 1.91
           },
-          "totalMs": 4.02,
+          "totalMs": 3.13,
           "electricalEquivalenceViolations": []
         },
         "F-4": {
@@ -5388,10 +5388,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.35,
-            "routingMs": 1.98
+            "placementMs": 0.33,
+            "routingMs": 1.91
           },
-          "totalMs": 3.35,
+          "totalMs": 3.15,
           "electricalEquivalenceViolations": []
         },
         "F-6": {
@@ -5445,10 +5445,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.33,
-            "routingMs": 1.95
+            "placementMs": 0.3,
+            "routingMs": 2.13
           },
-          "totalMs": 3.26,
+          "totalMs": 3.4,
           "electricalEquivalenceViolations": []
         },
         "G": {
@@ -5497,10 +5497,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 39.7,
+            "placementMs": 37.56,
             "routingMs": 0
           },
-          "totalMs": 108.12,
+          "totalMs": 111.98,
           "electricalEquivalenceViolations": []
         }
       }
@@ -5515,9 +5515,9 @@
       "source": "open synthetic SPICE circuit with explicit models and sources",
       "op": {
         "status": "valid",
-        "durationMs": 1,
-        "wallMs": 1.61,
-        "simulationMs": 1.04,
+        "durationMs": 2,
+        "wallMs": 1.88,
+        "simulationMs": 1.17,
         "simulationCalled": true,
         "mappedCount": 5,
         "totalCount": 5,
@@ -5618,10 +5618,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.27,
-            "routingMs": 0.44
+            "placementMs": 0.33,
+            "routingMs": 0.54
           },
-          "totalMs": 1.34,
+          "totalMs": 1.59,
           "electricalEquivalenceViolations": []
         },
         "B-3": {
@@ -5673,10 +5673,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.2,
+            "placementMs": 0.16,
             "routingMs": 0.43
           },
-          "totalMs": 1.19,
+          "totalMs": 1.24,
           "electricalEquivalenceViolations": []
         },
         "B-4": {
@@ -5728,10 +5728,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.18,
-            "routingMs": 0.43
+            "placementMs": 0.16,
+            "routingMs": 0.42
           },
-          "totalMs": 1.21,
+          "totalMs": 1.12,
           "electricalEquivalenceViolations": []
         },
         "B-6": {
@@ -5783,10 +5783,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.17,
-            "routingMs": 0.49
+            "placementMs": 0.16,
+            "routingMs": 0.43
           },
-          "totalMs": 1.21,
+          "totalMs": 1.13,
           "electricalEquivalenceViolations": []
         },
         "C": {
@@ -5836,10 +5836,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.19,
-            "routingMs": 0.55
+            "placementMs": 0.18,
+            "routingMs": 0.45
           },
-          "totalMs": 1.33,
+          "totalMs": 1.29,
           "electricalEquivalenceViolations": []
         },
         "D": {
@@ -5889,10 +5889,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.19,
-            "routingMs": 0.44
+            "placementMs": 0.18,
+            "routingMs": 0.43
           },
-          "totalMs": 1.23,
+          "totalMs": 1.21,
           "electricalEquivalenceViolations": []
         },
         "E": {
@@ -5942,10 +5942,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.24,
-            "routingMs": 0.45
+            "placementMs": 0.23,
+            "routingMs": 1.69
           },
-          "totalMs": 1.28,
+          "totalMs": 2.58,
           "electricalEquivalenceViolations": []
         },
         "F-3": {
@@ -5999,10 +5999,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.19,
-            "routingMs": 0.44
+            "placementMs": 0.23,
+            "routingMs": 0.54
           },
-          "totalMs": 1.2,
+          "totalMs": 1.48,
           "electricalEquivalenceViolations": []
         },
         "F-4": {
@@ -6056,10 +6056,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.19,
-            "routingMs": 0.45
+            "placementMs": 0.23,
+            "routingMs": 0.53
           },
-          "totalMs": 1.21,
+          "totalMs": 1.44,
           "electricalEquivalenceViolations": []
         },
         "F-6": {
@@ -6113,10 +6113,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.19,
-            "routingMs": 0.47
+            "placementMs": 0.23,
+            "routingMs": 0.51
           },
-          "totalMs": 1.23,
+          "totalMs": 1.38,
           "electricalEquivalenceViolations": []
         },
         "G": {
@@ -6165,10 +6165,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 20.67,
+            "placementMs": 25.69,
             "routingMs": 0
           },
-          "totalMs": 21.4,
+          "totalMs": 26.39,
           "electricalEquivalenceViolations": []
         }
       }
@@ -6184,8 +6184,8 @@
       "op": {
         "status": "valid",
         "durationMs": 3,
-        "wallMs": 2.81,
-        "simulationMs": 1.89,
+        "wallMs": 2.83,
+        "simulationMs": 1.88,
         "simulationCalled": true,
         "mappedCount": 11,
         "totalCount": 11,
@@ -6331,10 +6331,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.61,
-            "routingMs": 3.98
+            "placementMs": 0.62,
+            "routingMs": 3.87
           },
-          "totalMs": 6.44,
+          "totalMs": 6.36,
           "electricalEquivalenceViolations": []
         },
         "B-3": {
@@ -6386,10 +6386,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.49,
-            "routingMs": 3.9
+            "placementMs": 0.48,
+            "routingMs": 4.93
           },
-          "totalMs": 6,
+          "totalMs": 7.01,
           "electricalEquivalenceViolations": []
         },
         "B-4": {
@@ -6441,10 +6441,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.46,
-            "routingMs": 4.69
+            "placementMs": 0.5,
+            "routingMs": 3.8
           },
-          "totalMs": 6.69,
+          "totalMs": 5.84,
           "electricalEquivalenceViolations": []
         },
         "B-6": {
@@ -6496,10 +6496,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.46,
-            "routingMs": 3.88
+            "placementMs": 0.45,
+            "routingMs": 3.77
           },
-          "totalMs": 5.88,
+          "totalMs": 5.73,
           "electricalEquivalenceViolations": []
         },
         "C": {
@@ -6549,10 +6549,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.56,
-            "routingMs": 4.54
+            "placementMs": 0.58,
+            "routingMs": 4.45
           },
-          "totalMs": 6.8,
+          "totalMs": 6.69,
           "electricalEquivalenceViolations": []
         },
         "D": {
@@ -6602,10 +6602,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.58,
-            "routingMs": 4.01
+            "placementMs": 0.56,
+            "routingMs": 5.15
           },
-          "totalMs": 6.16,
+          "totalMs": 7.31,
           "electricalEquivalenceViolations": []
         },
         "E": {
@@ -6656,9 +6656,9 @@
             "foreignContacts": 0,
             "wireIntrusions": 0,
             "placementMs": 0.59,
-            "routingMs": 6
+            "routingMs": 3.74
           },
-          "totalMs": 8.17,
+          "totalMs": 5.9,
           "electricalEquivalenceViolations": []
         },
         "F-3": {
@@ -6712,10 +6712,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.51,
-            "routingMs": 4.08
+            "placementMs": 0.5,
+            "routingMs": 3.96
           },
-          "totalMs": 6.18,
+          "totalMs": 6.08,
           "electricalEquivalenceViolations": []
         },
         "F-4": {
@@ -6769,10 +6769,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.51,
-            "routingMs": 4.09
+            "placementMs": 0.5,
+            "routingMs": 3.97
           },
-          "totalMs": 6.18,
+          "totalMs": 6.06,
           "electricalEquivalenceViolations": []
         },
         "F-6": {
@@ -6826,10 +6826,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.55,
-            "routingMs": 4.03
+            "placementMs": 0.53,
+            "routingMs": 5.88
           },
-          "totalMs": 6.16,
+          "totalMs": 7.99,
           "electricalEquivalenceViolations": []
         },
         "G": {
@@ -6878,10 +6878,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 64.34,
+            "placementMs": 64.68,
             "routingMs": 0
           },
-          "totalMs": 195.08,
+          "totalMs": 193.13,
           "electricalEquivalenceViolations": []
         }
       }
@@ -6896,9 +6896,9 @@
       "source": "open synthetic SPICE circuit with explicit models and sources",
       "op": {
         "status": "valid",
-        "durationMs": 1,
-        "wallMs": 1.7,
-        "simulationMs": 1.03,
+        "durationMs": 2,
+        "wallMs": 1.58,
+        "simulationMs": 0.97,
         "simulationCalled": true,
         "mappedCount": 6,
         "totalCount": 6,
@@ -7003,10 +7003,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.32,
-            "routingMs": 1.65
+            "placementMs": 0.28,
+            "routingMs": 1.33
           },
-          "totalMs": 3.06,
+          "totalMs": 2.52,
           "electricalEquivalenceViolations": []
         },
         "B-3": {
@@ -7058,10 +7058,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.25,
-            "routingMs": 1.64
+            "placementMs": 0.21,
+            "routingMs": 1.31
           },
-          "totalMs": 2.96,
+          "totalMs": 2.36,
           "electricalEquivalenceViolations": []
         },
         "B-4": {
@@ -7113,10 +7113,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.26,
-            "routingMs": 1.64
+            "placementMs": 0.21,
+            "routingMs": 1.3
           },
-          "totalMs": 3.15,
+          "totalMs": 2.42,
           "electricalEquivalenceViolations": []
         },
         "B-6": {
@@ -7168,10 +7168,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.34,
-            "routingMs": 1.84
+            "placementMs": 0.25,
+            "routingMs": 1.28
           },
-          "totalMs": 3.28,
+          "totalMs": 2.37,
           "electricalEquivalenceViolations": []
         },
         "C": {
@@ -7222,9 +7222,9 @@
             "foreignContacts": 0,
             "wireIntrusions": 0,
             "placementMs": 0.27,
-            "routingMs": 1.51
+            "routingMs": 1.95
           },
-          "totalMs": 2.95,
+          "totalMs": 3.22,
           "electricalEquivalenceViolations": []
         },
         "D": {
@@ -7274,10 +7274,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.3,
-            "routingMs": 1.5
+            "placementMs": 0.27,
+            "routingMs": 1.46
           },
-          "totalMs": 2.88,
+          "totalMs": 2.75,
           "electricalEquivalenceViolations": []
         },
         "E": {
@@ -7327,10 +7327,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.27,
-            "routingMs": 1.5
+            "placementMs": 0.26,
+            "routingMs": 1.45
           },
-          "totalMs": 2.89,
+          "totalMs": 2.77,
           "electricalEquivalenceViolations": []
         },
         "F-3": {
@@ -7384,10 +7384,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.28,
-            "routingMs": 3.11
+            "placementMs": 0.24,
+            "routingMs": 1.49
           },
-          "totalMs": 4.35,
+          "totalMs": 2.75,
           "electricalEquivalenceViolations": []
         },
         "F-4": {
@@ -7441,10 +7441,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.25,
-            "routingMs": 1.2
+            "placementMs": 0.31,
+            "routingMs": 1.53
           },
-          "totalMs": 2.3,
+          "totalMs": 2.87,
           "electricalEquivalenceViolations": []
         },
         "F-6": {
@@ -7498,10 +7498,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.23,
-            "routingMs": 1.25
+            "placementMs": 0.33,
+            "routingMs": 1.61
           },
-          "totalMs": 2.26,
+          "totalMs": 2.93,
           "electricalEquivalenceViolations": []
         },
         "G": {
@@ -7550,10 +7550,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 30.81,
+            "placementMs": 30.73,
             "routingMs": 0
           },
-          "totalMs": 69.4,
+          "totalMs": 87.98,
           "electricalEquivalenceViolations": []
         }
       }
@@ -7568,9 +7568,9 @@
       "source": "open synthetic SPICE circuit with explicit models and sources",
       "op": {
         "status": "valid",
-        "durationMs": 1,
-        "wallMs": 1.38,
-        "simulationMs": 0.94,
+        "durationMs": 2,
+        "wallMs": 1.51,
+        "simulationMs": 0.95,
         "simulationCalled": true,
         "mappedCount": 6,
         "totalCount": 6,
@@ -7676,10 +7676,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.32,
-            "routingMs": 0.85
+            "placementMs": 0.37,
+            "routingMs": 0.84
           },
-          "totalMs": 1.89,
+          "totalMs": 1.97,
           "electricalEquivalenceViolations": []
         },
         "B-3": {
@@ -7731,10 +7731,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.21,
-            "routingMs": 0.8
+            "placementMs": 0.22,
+            "routingMs": 0.82
           },
-          "totalMs": 1.66,
+          "totalMs": 1.96,
           "electricalEquivalenceViolations": []
         },
         "B-4": {
@@ -7786,10 +7786,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.21,
-            "routingMs": 0.81
+            "placementMs": 0.24,
+            "routingMs": 0.8
           },
-          "totalMs": 1.67,
+          "totalMs": 1.74,
           "electricalEquivalenceViolations": []
         },
         "B-6": {
@@ -7842,9 +7842,9 @@
             "foreignContacts": 0,
             "wireIntrusions": 0,
             "placementMs": 0.21,
-            "routingMs": 0.8
+            "routingMs": 0.89
           },
-          "totalMs": 1.67,
+          "totalMs": 1.78,
           "electricalEquivalenceViolations": []
         },
         "C": {
@@ -7894,10 +7894,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.2,
-            "routingMs": 0.56
+            "placementMs": 0.21,
+            "routingMs": 0.58
           },
-          "totalMs": 1.44,
+          "totalMs": 1.49,
           "electricalEquivalenceViolations": []
         },
         "D": {
@@ -7947,10 +7947,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.23,
-            "routingMs": 0.63
+            "placementMs": 0.24,
+            "routingMs": 0.69
           },
-          "totalMs": 1.53,
+          "totalMs": 1.64,
           "electricalEquivalenceViolations": []
         },
         "E": {
@@ -8000,10 +8000,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.22,
-            "routingMs": 0.63
+            "placementMs": 0.24,
+            "routingMs": 0.66
           },
-          "totalMs": 1.57,
+          "totalMs": 1.62,
           "electricalEquivalenceViolations": []
         },
         "F-3": {
@@ -8057,10 +8057,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.23,
-            "routingMs": 0.63
+            "placementMs": 0.42,
+            "routingMs": 0.68
           },
-          "totalMs": 1.53,
+          "totalMs": 1.78,
           "electricalEquivalenceViolations": []
         },
         "F-4": {
@@ -8115,9 +8115,9 @@
             "foreignContacts": 0,
             "wireIntrusions": 0,
             "placementMs": 0.21,
-            "routingMs": 0.63
+            "routingMs": 0.67
           },
-          "totalMs": 1.5,
+          "totalMs": 1.53,
           "electricalEquivalenceViolations": []
         },
         "F-6": {
@@ -8171,10 +8171,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.21,
-            "routingMs": 1.64
+            "placementMs": 0.23,
+            "routingMs": 0.64
           },
-          "totalMs": 2.52,
+          "totalMs": 1.73,
           "electricalEquivalenceViolations": []
         },
         "G": {
@@ -8223,10 +8223,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 24.18,
+            "placementMs": 22.19,
             "routingMs": 0
           },
-          "totalMs": 24.89,
+          "totalMs": 22.88,
           "electricalEquivalenceViolations": []
         }
       }
@@ -8241,9 +8241,9 @@
       "source": "open synthetic SPICE circuit with explicit models and sources",
       "op": {
         "status": "valid",
-        "durationMs": 2,
-        "wallMs": 1.45,
-        "simulationMs": 0.88,
+        "durationMs": 1,
+        "wallMs": 1.52,
+        "simulationMs": 0.96,
         "simulationCalled": true,
         "mappedCount": 7,
         "totalCount": 7,
@@ -8366,10 +8366,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.32,
+            "placementMs": 0.35,
             "routingMs": 0.81
           },
-          "totalMs": 2,
+          "totalMs": 2.31,
           "electricalEquivalenceViolations": []
         },
         "B-3": {
@@ -8422,9 +8422,9 @@
             "foreignContacts": 0,
             "wireIntrusions": 0,
             "placementMs": 0.3,
-            "routingMs": 0.78
+            "routingMs": 0.79
           },
-          "totalMs": 1.91,
+          "totalMs": 1.94,
           "electricalEquivalenceViolations": []
         },
         "B-4": {
@@ -8476,10 +8476,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.29,
+            "placementMs": 0.32,
             "routingMs": 0.78
           },
-          "totalMs": 1.91,
+          "totalMs": 1.96,
           "electricalEquivalenceViolations": []
         },
         "B-6": {
@@ -8531,10 +8531,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.29,
-            "routingMs": 0.78
+            "placementMs": 0.32,
+            "routingMs": 0.83
           },
-          "totalMs": 1.9,
+          "totalMs": 2.01,
           "electricalEquivalenceViolations": []
         },
         "C": {
@@ -8584,10 +8584,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.32,
-            "routingMs": 0.78
+            "placementMs": 0.31,
+            "routingMs": 0.81
           },
-          "totalMs": 1.97,
+          "totalMs": 2.05,
           "electricalEquivalenceViolations": []
         },
         "D": {
@@ -8637,10 +8637,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.37,
-            "routingMs": 0.78
+            "placementMs": 0.35,
+            "routingMs": 0.79
           },
-          "totalMs": 2,
+          "totalMs": 2.24,
           "electricalEquivalenceViolations": []
         },
         "E": {
@@ -8690,10 +8690,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.33,
-            "routingMs": 1.73
+            "placementMs": 0.32,
+            "routingMs": 1.78
           },
-          "totalMs": 2.93,
+          "totalMs": 2.98,
           "electricalEquivalenceViolations": []
         },
         "F-3": {
@@ -8747,10 +8747,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.32,
-            "routingMs": 0.84
+            "placementMs": 0.35,
+            "routingMs": 1.02
           },
-          "totalMs": 2.04,
+          "totalMs": 2.36,
           "electricalEquivalenceViolations": []
         },
         "F-4": {
@@ -8805,9 +8805,9 @@
             "foreignContacts": 0,
             "wireIntrusions": 0,
             "placementMs": 0.32,
-            "routingMs": 0.78
+            "routingMs": 0.8
           },
-          "totalMs": 1.96,
+          "totalMs": 2.02,
           "electricalEquivalenceViolations": []
         },
         "F-6": {
@@ -8862,9 +8862,9 @@
             "foreignContacts": 0,
             "wireIntrusions": 0,
             "placementMs": 0.32,
-            "routingMs": 0.78
+            "routingMs": 0.8
           },
-          "totalMs": 1.96,
+          "totalMs": 2,
           "electricalEquivalenceViolations": []
         },
         "G": {
@@ -8913,10 +8913,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 17.59,
+            "placementMs": 16.67,
             "routingMs": 0
           },
-          "totalMs": 18.48,
+          "totalMs": 17.58,
           "electricalEquivalenceViolations": []
         }
       }
@@ -8932,8 +8932,8 @@
       "op": {
         "status": "valid",
         "durationMs": 3,
-        "wallMs": 3.32,
-        "simulationMs": 2.68,
+        "wallMs": 3.34,
+        "simulationMs": 2.72,
         "simulationCalled": true,
         "mappedCount": 7,
         "totalCount": 7,
@@ -9144,10 +9144,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 28.73,
+            "placementMs": 27.29,
             "routingMs": 0
           },
-          "totalMs": 29.57,
+          "totalMs": 28.23,
           "electricalEquivalenceViolations": []
         },
         "B-3": {
@@ -9199,10 +9199,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.3,
-            "routingMs": 0.49
+            "placementMs": 0.23,
+            "routingMs": 0.38
           },
-          "totalMs": 2.04,
+          "totalMs": 1.43,
           "electricalEquivalenceViolations": []
         },
         "B-4": {
@@ -9254,10 +9254,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.16,
-            "routingMs": 0.3
+            "placementMs": 0.19,
+            "routingMs": 0.37
           },
-          "totalMs": 1.11,
+          "totalMs": 1.35,
           "electricalEquivalenceViolations": []
         },
         "B-6": {
@@ -9310,9 +9310,9 @@
             "foreignContacts": 0,
             "wireIntrusions": 0,
             "placementMs": 0.15,
-            "routingMs": 0.31
+            "routingMs": 0.3
           },
-          "totalMs": 1.08,
+          "totalMs": 1.13,
           "electricalEquivalenceViolations": []
         },
         "C": {
@@ -9369,10 +9369,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.23,
+            "placementMs": 0.22,
             "routingMs": 0.3
           },
-          "totalMs": 1.29,
+          "totalMs": 1.32,
           "electricalEquivalenceViolations": []
         },
         "D": {
@@ -9429,10 +9429,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.22,
-            "routingMs": 0.35
+            "placementMs": 0.2,
+            "routingMs": 0.38
           },
-          "totalMs": 1.25,
+          "totalMs": 1.29,
           "electricalEquivalenceViolations": []
         },
         "E": {
@@ -9553,8 +9553,8 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.17,
-            "routingMs": 0.33
+            "placementMs": 0.16,
+            "routingMs": 0.34
           },
           "totalMs": 1.16,
           "electricalEquivalenceViolations": []
@@ -9620,7 +9620,7 @@
             "placementMs": 0.16,
             "routingMs": 0.33
           },
-          "totalMs": 1.16,
+          "totalMs": 1.15,
           "electricalEquivalenceViolations": []
         },
         "F-6": {
@@ -9681,10 +9681,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.17,
+            "placementMs": 0.16,
             "routingMs": 0.33
           },
-          "totalMs": 1.16,
+          "totalMs": 1.14,
           "electricalEquivalenceViolations": []
         },
         "G": {
@@ -9733,10 +9733,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 17.75,
+            "placementMs": 17.63,
             "routingMs": 0
           },
-          "totalMs": 18.43,
+          "totalMs": 18.32,
           "electricalEquivalenceViolations": []
         }
       }
@@ -9752,8 +9752,8 @@
       "op": {
         "status": "valid",
         "durationMs": 2,
-        "wallMs": 2.14,
-        "simulationMs": 1.56,
+        "wallMs": 2.13,
+        "simulationMs": 1.54,
         "simulationCalled": true,
         "mappedCount": 5,
         "totalCount": 5,
@@ -9854,10 +9854,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.43,
-            "routingMs": 0.48
+            "placementMs": 0.46,
+            "routingMs": 0.49
           },
-          "totalMs": 1.81,
+          "totalMs": 1.87,
           "electricalEquivalenceViolations": []
         },
         "B-3": {
@@ -9910,9 +9910,9 @@
             "foreignContacts": 0,
             "wireIntrusions": 0,
             "placementMs": 0.14,
-            "routingMs": 0.4
+            "routingMs": 0.56
           },
-          "totalMs": 1.16,
+          "totalMs": 1.42,
           "electricalEquivalenceViolations": []
         },
         "B-4": {
@@ -9964,10 +9964,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.13,
-            "routingMs": 0.4
+            "placementMs": 0.16,
+            "routingMs": 0.45
           },
-          "totalMs": 1.15,
+          "totalMs": 1.36,
           "electricalEquivalenceViolations": []
         },
         "B-6": {
@@ -10020,9 +10020,9 @@
             "foreignContacts": 0,
             "wireIntrusions": 0,
             "placementMs": 0.12,
-            "routingMs": 0.4
+            "routingMs": 0.44
           },
-          "totalMs": 1.14,
+          "totalMs": 1.23,
           "electricalEquivalenceViolations": []
         },
         "C": {
@@ -10073,9 +10073,9 @@
             "foreignContacts": 0,
             "wireIntrusions": 0,
             "placementMs": 0.12,
-            "routingMs": 0.4
+            "routingMs": 0.43
           },
-          "totalMs": 1.15,
+          "totalMs": 1.22,
           "electricalEquivalenceViolations": []
         },
         "D": {
@@ -10126,9 +10126,9 @@
             "foreignContacts": 0,
             "wireIntrusions": 0,
             "placementMs": 0.13,
-            "routingMs": 0.4
+            "routingMs": 0.43
           },
-          "totalMs": 1.15,
+          "totalMs": 1.23,
           "electricalEquivalenceViolations": []
         },
         "E": {
@@ -10178,10 +10178,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.12,
-            "routingMs": 0.42
+            "placementMs": 0.13,
+            "routingMs": 0.41
           },
-          "totalMs": 1.17,
+          "totalMs": 1.21,
           "electricalEquivalenceViolations": []
         },
         "F-3": {
@@ -10236,9 +10236,9 @@
             "foreignContacts": 0,
             "wireIntrusions": 0,
             "placementMs": 0.14,
-            "routingMs": 0.42
+            "routingMs": 0.45
           },
-          "totalMs": 1.19,
+          "totalMs": 1.24,
           "electricalEquivalenceViolations": []
         },
         "F-4": {
@@ -10292,10 +10292,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.12,
+            "placementMs": 0.13,
             "routingMs": 0.42
           },
-          "totalMs": 1.17,
+          "totalMs": 1.2,
           "electricalEquivalenceViolations": []
         },
         "F-6": {
@@ -10349,8 +10349,8 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.13,
-            "routingMs": 0.4
+            "placementMs": 0.12,
+            "routingMs": 0.41
           },
           "totalMs": 1.16,
           "electricalEquivalenceViolations": []
@@ -10401,10 +10401,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 28.36,
+            "placementMs": 25.24,
             "routingMs": 0
           },
-          "totalMs": 29.09,
+          "totalMs": 25.93,
           "electricalEquivalenceViolations": []
         }
       }
@@ -10419,9 +10419,9 @@
       "source": "open synthetic SPICE circuit with explicit models and sources",
       "op": {
         "status": "valid",
-        "durationMs": 1,
-        "wallMs": 1.68,
-        "simulationMs": 1.08,
+        "durationMs": 2,
+        "wallMs": 1.74,
+        "simulationMs": 1.17,
         "simulationCalled": true,
         "mappedCount": 7,
         "totalCount": 7,
@@ -10533,9 +10533,9 @@
             "foreignContacts": 0,
             "wireIntrusions": 0,
             "placementMs": 0.15,
-            "routingMs": 1.78
+            "routingMs": 1.81
           },
-          "totalMs": 2.68,
+          "totalMs": 2.72,
           "electricalEquivalenceViolations": []
         },
         "B-3": {
@@ -10587,10 +10587,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.14,
-            "routingMs": 1.84
+            "placementMs": 0.13,
+            "routingMs": 1.87
           },
-          "totalMs": 2.65,
+          "totalMs": 2.68,
           "electricalEquivalenceViolations": []
         },
         "B-4": {
@@ -10642,10 +10642,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.12,
-            "routingMs": 1.79
+            "placementMs": 0.13,
+            "routingMs": 1.74
           },
-          "totalMs": 2.59,
+          "totalMs": 2.56,
           "electricalEquivalenceViolations": []
         },
         "B-6": {
@@ -10698,9 +10698,9 @@
             "foreignContacts": 0,
             "wireIntrusions": 0,
             "placementMs": 0.12,
-            "routingMs": 1.87
+            "routingMs": 1.85
           },
-          "totalMs": 2.67,
+          "totalMs": 2.65,
           "electricalEquivalenceViolations": []
         },
         "C": {
@@ -10750,10 +10750,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.21,
-            "routingMs": 3.04
+            "placementMs": 0.14,
+            "routingMs": 2.83
           },
-          "totalMs": 4.02,
+          "totalMs": 3.74,
           "electricalEquivalenceViolations": []
         },
         "D": {
@@ -10803,10 +10803,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.15,
-            "routingMs": 1.22
+            "placementMs": 0.14,
+            "routingMs": 1.25
           },
-          "totalMs": 2.1,
+          "totalMs": 2.13,
           "electricalEquivalenceViolations": []
         },
         "E": {
@@ -10856,10 +10856,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.14,
-            "routingMs": 1.21
+            "placementMs": 0.13,
+            "routingMs": 1.22
           },
-          "totalMs": 2.04,
+          "totalMs": 2.13,
           "electricalEquivalenceViolations": []
         },
         "F-3": {
@@ -10913,10 +10913,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.14,
-            "routingMs": 1.36
+            "placementMs": 0.16,
+            "routingMs": 1.6
           },
-          "totalMs": 2.22,
+          "totalMs": 2.63,
           "electricalEquivalenceViolations": []
         },
         "F-4": {
@@ -10971,9 +10971,9 @@
             "foreignContacts": 0,
             "wireIntrusions": 0,
             "placementMs": 0.14,
-            "routingMs": 1.22
+            "routingMs": 1.21
           },
-          "totalMs": 2.07,
+          "totalMs": 1.99,
           "electricalEquivalenceViolations": []
         },
         "F-6": {
@@ -11027,10 +11027,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.13,
-            "routingMs": 1.22
+            "placementMs": 0.16,
+            "routingMs": 1.21
           },
-          "totalMs": 1.99,
+          "totalMs": 2.02,
           "electricalEquivalenceViolations": []
         },
         "G": {
@@ -11079,10 +11079,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 30.51,
+            "placementMs": 29.28,
             "routingMs": 0
           },
-          "totalMs": 31.17,
+          "totalMs": 29.95,
           "electricalEquivalenceViolations": []
         }
       }
@@ -11097,7 +11097,7 @@
       "source": "open synthetic SPICE circuit with explicit models and sources",
       "op": {
         "status": "invalid",
-        "durationMs": 0,
+        "durationMs": 1,
         "wallMs": 0.47,
         "simulationMs": 0,
         "simulationCalled": false,
@@ -11175,10 +11175,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.17,
-            "routingMs": 0.28
+            "placementMs": 0.16,
+            "routingMs": 0.25
           },
-          "totalMs": 1.07,
+          "totalMs": 1.02,
           "electricalEquivalenceViolations": []
         },
         "B-3": {
@@ -11230,10 +11230,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.15,
-            "routingMs": 0.72
+            "placementMs": 0.11,
+            "routingMs": 0.24
           },
-          "totalMs": 1.47,
+          "totalMs": 0.9,
           "electricalEquivalenceViolations": []
         },
         "B-4": {
@@ -11285,10 +11285,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.1,
-            "routingMs": 0.2
+            "placementMs": 0.09,
+            "routingMs": 0.19
           },
-          "totalMs": 0.75,
+          "totalMs": 0.77,
           "electricalEquivalenceViolations": []
         },
         "B-6": {
@@ -11340,10 +11340,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.1,
+            "placementMs": 0.09,
             "routingMs": 0.19
           },
-          "totalMs": 0.74,
+          "totalMs": 0.7,
           "electricalEquivalenceViolations": []
         },
         "C": {
@@ -11416,10 +11416,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 24,
+            "placementMs": 24.43,
             "routingMs": 0
           },
-          "totalMs": 24.49,
+          "totalMs": 25.06,
           "electricalEquivalenceViolations": []
         }
       }
@@ -11435,8 +11435,8 @@
       "op": {
         "status": "valid",
         "durationMs": 3,
-        "wallMs": 2.72,
-        "simulationMs": 2.16,
+        "wallMs": 2.41,
+        "simulationMs": 1.81,
         "simulationCalled": true,
         "mappedCount": 13,
         "totalCount": 13,
@@ -11576,10 +11576,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 26.93,
+            "placementMs": 26.33,
             "routingMs": 0
           },
-          "totalMs": 27.95,
+          "totalMs": 27.29,
           "electricalEquivalenceViolations": []
         },
         "B-3": {
@@ -11631,10 +11631,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.38,
+            "placementMs": 0.37,
             "routingMs": 0.66
           },
-          "totalMs": 1.97,
+          "totalMs": 1.99,
           "electricalEquivalenceViolations": []
         },
         "B-4": {
@@ -11686,10 +11686,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.32,
-            "routingMs": 0.55
+            "placementMs": 0.33,
+            "routingMs": 0.56
           },
-          "totalMs": 1.75,
+          "totalMs": 1.78,
           "electricalEquivalenceViolations": []
         },
         "B-6": {
@@ -11741,10 +11741,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.32,
-            "routingMs": 0.36
+            "placementMs": 0.33,
+            "routingMs": 0.38
           },
-          "totalMs": 1.5,
+          "totalMs": 1.54,
           "electricalEquivalenceViolations": []
         },
         "C": {
@@ -11794,10 +11794,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.33,
-            "routingMs": 0.18
+            "placementMs": 0.49,
+            "routingMs": 0.28
           },
-          "totalMs": 1.34,
+          "totalMs": 2.13,
           "electricalEquivalenceViolations": []
         },
         "D": {
@@ -11847,10 +11847,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.36,
-            "routingMs": 0.15
+            "placementMs": 0.53,
+            "routingMs": 0.24
           },
-          "totalMs": 1.67,
+          "totalMs": 2.21,
           "electricalEquivalenceViolations": []
         },
         "E": {
@@ -11900,10 +11900,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.35,
-            "routingMs": 0.16
+            "placementMs": 0.36,
+            "routingMs": 0.21
           },
-          "totalMs": 1.38,
+          "totalMs": 1.69,
           "electricalEquivalenceViolations": []
         },
         "F-3": {
@@ -11957,10 +11957,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.35,
-            "routingMs": 0.65
+            "placementMs": 0.39,
+            "routingMs": 1.03
           },
-          "totalMs": 2.77,
+          "totalMs": 3.53,
           "electricalEquivalenceViolations": []
         },
         "F-4": {
@@ -12014,10 +12014,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.35,
-            "routingMs": 0.55
+            "placementMs": 0.39,
+            "routingMs": 0.56
           },
-          "totalMs": 1.77,
+          "totalMs": 1.83,
           "electricalEquivalenceViolations": []
         },
         "F-6": {
@@ -12071,10 +12071,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 0.34,
+            "placementMs": 0.36,
             "routingMs": 0.36
           },
-          "totalMs": 1.52,
+          "totalMs": 1.57,
           "electricalEquivalenceViolations": []
         },
         "G": {
@@ -12123,10 +12123,10 @@
             "connectivityErrors": [],
             "foreignContacts": 0,
             "wireIntrusions": 0,
-            "placementMs": 28.82,
+            "placementMs": 25.56,
             "routingMs": 0
           },
-          "totalMs": 29.75,
+          "totalMs": 26.39,
           "electricalEquivalenceViolations": []
         }
       }
@@ -12152,8 +12152,8 @@
           "symmetryDeviationPx": 0.86,
           "voltageOrderInversions": 0.18,
           "connectivityViolations": 0,
-          "placementMs": 11.71,
-          "routingMs": 0.88
+          "placementMs": 11.14,
+          "routingMs": 0.84
         },
         "meanDeltaVsA": {
           "wireCrossings": 0,
@@ -12198,8 +12198,8 @@
           "symmetryDeviationPx": 0.86,
           "voltageOrderInversions": 0.18,
           "connectivityViolations": 0,
-          "placementMs": 0.4,
-          "routingMs": 1.13
+          "placementMs": 0.36,
+          "routingMs": 1.14
         },
         "meanDeltaVsA": {
           "wireCrossings": 0,
@@ -12216,8 +12216,8 @@
           "symmetryDeviationPx": 0,
           "voltageOrderInversions": 0,
           "connectivityViolations": 0,
-          "placementMs": -11.31,
-          "routingMs": 0.25
+          "placementMs": -10.78,
+          "routingMs": 0.3
         },
         "totalConnectivityViolations": 0,
         "totalRowLimitViolations": 0,
@@ -12244,8 +12244,8 @@
           "symmetryDeviationPx": 0.86,
           "voltageOrderInversions": 0.18,
           "connectivityViolations": 0,
-          "placementMs": 0.24,
-          "routingMs": 1
+          "placementMs": 0.25,
+          "routingMs": 0.97
         },
         "meanDeltaVsA": {
           "wireCrossings": 0,
@@ -12262,7 +12262,7 @@
           "symmetryDeviationPx": 0,
           "voltageOrderInversions": 0,
           "connectivityViolations": 0,
-          "placementMs": -11.47,
+          "placementMs": -10.89,
           "routingMs": 0.13
         },
         "totalConnectivityViolations": 0,
@@ -12308,8 +12308,8 @@
           "symmetryDeviationPx": 0,
           "voltageOrderInversions": 0,
           "connectivityViolations": 0,
-          "placementMs": -11.46,
-          "routingMs": 0.07
+          "placementMs": -10.89,
+          "routingMs": 0.11
         },
         "totalConnectivityViolations": 0,
         "totalRowLimitViolations": 0,
@@ -12336,8 +12336,8 @@
           "symmetryDeviationPx": 0.86,
           "voltageOrderInversions": 0,
           "connectivityViolations": 0,
-          "placementMs": 0.27,
-          "routingMs": 1.03
+          "placementMs": 0.28,
+          "routingMs": 1.13
         },
         "meanDeltaVsA": {
           "wireCrossings": 0.06,
@@ -12354,8 +12354,8 @@
           "symmetryDeviationPx": 0,
           "voltageOrderInversions": -0.18,
           "connectivityViolations": 0,
-          "placementMs": -12.12,
-          "routingMs": 0.12
+          "placementMs": -11.5,
+          "routingMs": 0.25
         },
         "totalConnectivityViolations": 0,
         "totalRowLimitViolations": 0,
@@ -12382,8 +12382,8 @@
           "symmetryDeviationPx": 0.86,
           "voltageOrderInversions": 0,
           "connectivityViolations": 0,
-          "placementMs": 0.29,
-          "routingMs": 0.91
+          "placementMs": 0.3,
+          "routingMs": 0.99
         },
         "meanDeltaVsA": {
           "wireCrossings": -0.18,
@@ -12400,8 +12400,8 @@
           "symmetryDeviationPx": 0,
           "voltageOrderInversions": -0.18,
           "connectivityViolations": 0,
-          "placementMs": -12.1,
-          "routingMs": 0
+          "placementMs": -11.48,
+          "routingMs": 0.12
         },
         "totalConnectivityViolations": 0,
         "totalRowLimitViolations": 0,
@@ -12429,7 +12429,7 @@
           "voltageOrderInversions": 0,
           "connectivityViolations": 0,
           "placementMs": 0.27,
-          "routingMs": 1.03
+          "routingMs": 1.06
         },
         "meanDeltaVsA": {
           "wireCrossings": 0.06,
@@ -12446,8 +12446,8 @@
           "symmetryDeviationPx": 0,
           "voltageOrderInversions": -0.18,
           "connectivityViolations": 0,
-          "placementMs": -12.12,
-          "routingMs": 0.12
+          "placementMs": -11.51,
+          "routingMs": 0.19
         },
         "totalConnectivityViolations": 0,
         "totalRowLimitViolations": 0,
@@ -12474,8 +12474,8 @@
           "symmetryDeviationPx": 0.86,
           "voltageOrderInversions": 0,
           "connectivityViolations": 0,
-          "placementMs": 0.24,
-          "routingMs": 1.06
+          "placementMs": 0.27,
+          "routingMs": 1.27
         },
         "meanDeltaVsA": {
           "wireCrossings": -0.18,
@@ -12492,8 +12492,8 @@
           "symmetryDeviationPx": 0,
           "voltageOrderInversions": -0.18,
           "connectivityViolations": 0,
-          "placementMs": -12.15,
-          "routingMs": 0.15
+          "placementMs": -11.51,
+          "routingMs": 0.4
         },
         "totalConnectivityViolations": 0,
         "totalRowLimitViolations": 0,
@@ -12520,8 +12520,8 @@
           "symmetryDeviationPx": 0.86,
           "voltageOrderInversions": 0,
           "connectivityViolations": 0,
-          "placementMs": 0.25,
-          "routingMs": 0.89
+          "placementMs": 0.26,
+          "routingMs": 0.91
         },
         "meanDeltaVsA": {
           "wireCrossings": -0.18,
@@ -12538,8 +12538,8 @@
           "symmetryDeviationPx": 0,
           "voltageOrderInversions": -0.18,
           "connectivityViolations": 0,
-          "placementMs": -12.14,
-          "routingMs": -0.02
+          "placementMs": -11.52,
+          "routingMs": 0.04
         },
         "totalConnectivityViolations": 0,
         "totalRowLimitViolations": 0,
@@ -12566,8 +12566,8 @@
           "symmetryDeviationPx": 0.86,
           "voltageOrderInversions": 0,
           "connectivityViolations": 0,
-          "placementMs": 0.25,
-          "routingMs": 0.93
+          "placementMs": 0.26,
+          "routingMs": 1.01
         },
         "meanDeltaVsA": {
           "wireCrossings": -0.18,
@@ -12584,8 +12584,8 @@
           "symmetryDeviationPx": 0,
           "voltageOrderInversions": -0.18,
           "connectivityViolations": 0,
-          "placementMs": -12.14,
-          "routingMs": 0.02
+          "placementMs": -11.52,
+          "routingMs": 0.14
         },
         "totalConnectivityViolations": 0,
         "totalRowLimitViolations": 0,
@@ -12612,7 +12612,7 @@
           "symmetryDeviationPx": 54.26,
           "voltageOrderInversions": 0.12,
           "connectivityViolations": 0,
-          "placementMs": 29.35,
+          "placementMs": 27.77,
           "routingMs": 0
         },
         "meanDeltaVsA": {
@@ -12630,8 +12630,8 @@
           "symmetryDeviationPx": 53.4,
           "voltageOrderInversions": -0.06,
           "connectivityViolations": 0,
-          "placementMs": 17.64,
-          "routingMs": -0.87
+          "placementMs": 16.64,
+          "routingMs": -0.84
         },
         "totalConnectivityViolations": 0,
         "totalRowLimitViolations": 0,

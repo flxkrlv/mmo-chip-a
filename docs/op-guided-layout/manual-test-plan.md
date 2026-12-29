@@ -20,14 +20,16 @@ npm run build:packages
 cd F:\MMOCHIP\boron\mmo-chip-a
 node scripts/link-netlistdraw-local.mjs --build
 
-# 2. Clear Vite prebundle if the dev server was already running
-#    (stop it, then remove node_modules/.vite if needed)
+# The link script clears both Vite dependency caches
+# (frontend/node_modules/.vite and node_modules/.vite). Vite is configured with
+# optimizeDeps.exclude for netlistdraw/@netlistdraw/react, so rebuilt files are
+# served directly; restart the Vite dev server if it was already running.
 
-# 3. Start the MMO dev stack (backend 3001 + frontend 5173 + ML sidecar)
+# 2. Start the MMO dev stack (backend 3001 + frontend 5173 + ML sidecar)
 $env:JWT_SECRET=$null; $env:MMOCHIP_TOKEN=$null
 npm run dev
 
-# 4. In another terminal, start the benchmark gallery (port 4175)
+# 3. In another terminal, start the benchmark gallery (port 4175)
 node benchmarks/op-guided-layout/serve.mjs
 ```
 
@@ -125,14 +127,22 @@ Use node voltages for placement: off**, **Show DC voltages: off**.
 2. Select preset rows 3, 4, 6, 12 and **Custom** (enter a positive integer;
    invalid input such as 0/-1/decimal shows a validation message and is not
    applied). Confirm rows and `limit met/exceeded` in the compact diagnostics
-   bar update after Arrange.
-3. Select **Auto** and Arrange: baseline layout is reproduced, no row limit
-   diagnostics.
+   bar update after Arrange. Changing the selection must visibly redraw the
+   schematic (device transforms/SVG change), not merely persist the preference;
+   this must hold for both soft and strict without any `.op`.
+3. Select **Auto** and Arrange: baseline layout is reproduced byte-for-byte
+   (same device positions/geometry signature), no row limit diagnostics.
 4. Keep rows = 3 and switch **Prefer limit (soft)** vs **Strict limit**. Soft
    folds long stacks (e.g. benchmark 02 chain / 18 long stack) and reports
    exceed only when constraints prevent it. Strict reports
    `Strict row limit 3 was not met (actual N rows).` when impossible (e.g.
    locked devices/ELK path), still producing a valid drawing with diagnostics.
+   On wide schematics (> 14 columns, e.g. many parallel branches) the trigger
+   uses the actual row count after skyline packing, so a budget smaller than
+   those rows must fold even if raw constraint levels are fewer than `maxRows`.
+   Live verification on the 91-device die example: Auto 12 rows; rows 2/3
+   soft or strict fold to 2/3 rows with `limit met` and a new geometry
+   signature; returning to Auto restores the exact baseline signature.
 5. Enable both a small row budget and OP guidance (e.g. rows 4 + Balanced).
    Confirm diagnostics show both row fields (`requestedRows`, `actualRows`,
    `rowLimitMode`, `rowLimitSatisfied`, `rowLimitApplied`, `rowViolations`)

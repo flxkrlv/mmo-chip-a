@@ -23,8 +23,12 @@ layoutCircuit(circuit, {
 ## Semantic placement budget
 
 `placeBranches()` computes vertical levels from union-find ranks after
-normalization. If `requestedRows` is set and the baseline level count exceeds
-it, folding runs before coordinates are emitted:
+normalization and first builds the unbounded placement, including skyline
+packing for wide schematics (> 14 columns). The baseline row count is measured
+from the actual placed device Y coordinates **after** skyline packing, not from
+the raw constraint-level count: a wide schematic can have only a few constraint
+levels yet spread its branch groups over many more visual rows. Folding runs when
+`requestedRows` is set and the measured baseline rows exceed it:
 
 - All rows are mapped to one-based levels sorted by rank. Each level is placed
   into chunk `floor(level / maxRows)` at folded row `level % maxRows`.
@@ -38,6 +42,9 @@ it, folding runs before coordinates are emitted:
   device Y coordinates; `rowLimitApplied` records whether folding ran.
 - `semanticLayout` still adds rails, I/O, hierarchy blocks and routes, so the
   electrical connectivity and terminal anchors remain valid.
+- Selecting a budget or switching soft/strict re-runs layout, so the schematic
+  geometry is redrawn even with OP off; selecting Auto removes
+  `verticalPlacement` and reproduces the baseline drawing byte-for-byte.
 
 ### Soft vs strict
 

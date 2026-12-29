@@ -13,9 +13,12 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(packageJson.version ?? "unknown"),
   },
   // NetlistDraw is consumed as a package but can be rebuilt locally without
-  // changing its npm version. Keep Vite's prebundle in sync with those builds.
+  // changing its npm version. Prebundling it in node_modules/.vite would keep
+  // serving the previous build until Vite's cache hash changes, so load the
+  // built ESM directly and only prebundle its CJS dependency (elkjs).
   optimizeDeps: {
-    include: ["netlistdraw", "@netlistdraw/react"],
+    exclude: ["netlistdraw", "@netlistdraw/react"],
+    include: ["elkjs/lib/elk.bundled.js"],
   },
   resolve: {
     alias: {

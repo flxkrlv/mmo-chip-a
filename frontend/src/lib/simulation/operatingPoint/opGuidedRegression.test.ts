@@ -323,6 +323,51 @@ describe("Gate 8.1 MMO regression — equivalents, nodes, geometry and layout", 
       .toEqual({});
   }, 30_000);
 
+  test("vertical row budget redraws schematic geometry without DC operating point", async () => {
+    const circuit = loadCircuit(chain);
+    const baselineLayout = await layoutCircuit(circuit, {
+      electricalHints: undefined,
+      verticalPlacement: undefined,
+    });
+    const baselineScene = buildScene(circuit, baselineLayout);
+    const baselineSvg = renderSchematicSvg(baselineScene).svg;
+    expect(baselineLayout.diagnostics?.operatingPoint).toBe("off");
+    expect(baselineLayout.diagnostics?.actualRows).toBeGreaterThan(3);
+
+    for (const mode of ["soft", "strict"] as const) {
+      const verticalPlacement = verticalPlacementFromPreferences({
+        maxDeviceRows: 3,
+        rowLimitMode: mode,
+      });
+      const layout = await layoutCircuit(circuit, { verticalPlacement });
+      const scene = buildScene(circuit, layout);
+      expect(layout.diagnostics?.operatingPoint).toBe("off");
+      expect(layout.diagnostics?.requestedRows).toBe(3);
+      expect(layout.diagnostics?.rowLimitMode).toBe(mode);
+      expect(layout.diagnostics?.rowLimitApplied).toBe(true);
+      expect(layout.diagnostics?.rowLimitSatisfied).toBe(true);
+      expect(layout.diagnostics?.strictFailure).toBeUndefined();
+      expect(layout.diagnostics?.actualRows).toBeLessThanOrEqual(3);
+      expect(scene.positions).not.toEqual(baselineScene.positions);
+      expect(renderSchematicSvg(scene).svg).not.toBe(baselineSvg);
+      expect(electricalEquivalenceViolations(baselineScene, scene)).toEqual([]);
+      checkScene(scene);
+    }
+
+    // Auto maps to no verticalPlacement and must restore the baseline drawing.
+    const auto = await layoutCircuit(circuit, {
+      verticalPlacement: verticalPlacementFromPreferences({
+        maxDeviceRows: null,
+        rowLimitMode: "strict",
+      }),
+    });
+    const autoScene = buildScene(circuit, auto);
+    expect(auto.diagnostics?.requestedRows).toBeUndefined();
+    expect(auto.diagnostics?.rowLimitApplied).toBe(false);
+    expect(autoScene.positions).toEqual(baselineScene.positions);
+    expect(renderSchematicSvg(autoScene).svg).toBe(baselineSvg);
+  }, 30_000);
+
   test("layout exchange and Analog Canvas exports keep every terminal connected", async () => {
     const circuit = loadCircuit(divider);
     const hints = syntheticHints(circuit, "balanced");
