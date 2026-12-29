@@ -284,9 +284,17 @@ export function convertNetlistToNgspice(input: string): NetlistConversion {
   let titleAdded = false;
 
   for (const raw of lines) {
-    const trimmed = raw.trim();
+    let trimmed = raw.trim();
     if (!trimmed) { out.push(""); continue; }
-    if (trimmed.startsWith("*") || trimmed.startsWith("//")) { out.push(trimmed); continue; }
+    // The native Spectre exporter emits bare subckt/ends. Normalize before
+    // device parsing so the picker and ngspice consume the same hierarchy.
+    if (/^simulator\s+lang\s*=\s*spectre$/i.test(trimmed)) continue;
+    if (/^global\s+0$/i.test(trimmed)) continue; // node 0 is already global
+    if (trimmed.startsWith("//")) { out.push("*" + trimmed.slice(2)); continue; }
+    if (/^subckt\s+\S+\s*\(/i.test(trimmed) || /^ends(?:\s+\S+)?$/i.test(trimmed)) {
+      trimmed = "." + trimmed;
+    }
+    if (trimmed.startsWith("*")) { out.push(trimmed); continue; }
 
     // .subckt — strip the port-list parentheses.
     if (/^\.subckt\b/i.test(trimmed)) {

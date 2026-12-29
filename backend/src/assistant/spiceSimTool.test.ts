@@ -86,6 +86,20 @@ D1 (Net_94 Net_95) diode
   assert.ok(notes.length > 0);
 });
 
+test("native Spectre hierarchy becomes positional ngspice subcircuits", () => {
+  const { netlist } = convertNetlistToNgspice([
+    "simulator lang=spectre", "global 0", "// Spectre hierarchical netlist",
+    "subckt bias (vdd ref)", "R1 (vdd ref) resistor r=1000", "ends bias",
+    "SUBCKT top (supply out)", "X1 (supply out) bias", "ENDS top",
+  ].join("\n"));
+  assert.match(netlist, /^\.subckt bias vdd ref$/m);
+  assert.match(netlist, /^\.ends bias$/m);
+  assert.match(netlist, /^\.SUBCKT top supply out$/m);
+  assert.match(netlist, /^X1 supply out bias$/m);
+  assert.match(netlist, /^\.ENDS top$/m);
+  assert.doesNotMatch(netlist, /^(simulator|global 0|\/\/)/im);
+});
+
 test("convertNetlistToNgspice keeps a leading directive out of the title slot", () => {
   const { netlist } = convertNetlistToNgspice(".model npn NPN (BF=200)\nV1 in 0 DC 5\nR1 in out 1k\n.op\n.end");
   const lines = netlist.split(/\r?\n/).filter((l) => l.trim());
