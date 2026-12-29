@@ -305,3 +305,83 @@ OP-режимах на пассивных цепях и при малом row bu
     baseline, 0 ошибок, 0 нарушений связности/электрики.
 12. Для повторного benchmark: `npx tsx benchmarks/op-guided-layout/run.ts` из
     корня `mmo-chip-a`; для галереи: `node benchmarks/op-guided-layout/serve.mjs`.
+
+## 13. Bug-fix addendum (2026-12-30): Vertical placement не перерисовывал схему
+
+Сообщение пользователя: «Vertical placement ничего не перерисовывает и не
+меняет (dc .op не используется при этом), вне зависимости от prefer/strict,
+даже не перерисовывается схема». Найдены и исправлены две независимые причины.
+
+### Причина 1 — устаревший Vite prebundle NetlistDraw
+
+Vite во `frontend/` использовал `optimizeDeps.include: ["netlistdraw",
+"@netlistdraw/react"]`, поэтому в `frontend/node_modules/.vite/deps` лежал
+prebundle от 25 декабря без `verticalPlacement`, `rowsSig` и layout-диагностики.
+Пересборка и `link-netlistdraw-local.mjs` обновляли `node_modules/netlistdraw`,
+но браузер продолжал получать старый оптимизированный бандл; скрипт линковки
+также чистил только корневой `node_modules/.vite`, а не
+`frontend/node_modules/.vite`.
+
+Исправление:
+
+- `frontend/vite.config.ts`: `optimizeDeps.exclude` для `netlistdraw` и
+  `@netlistdraw/react`; их ESM отдаётся напрямую, prebundle остаётся только для
+  CJS-зависимости `elkjs/lib/elk.bundled.js`.
+- `scripts/link-netlistdraw-local.mjs`: после копирования пакетов удаляет оба
+  кэша Vite (`frontend/node_modules/.vite` и `node_modules/.vite`) и сообщает о
+  необходимости перезапустить dev-сервер.
+- `frontend/src/lib/simulation/operatingPoint/netlistDrawDevLink.test.ts`:
+  регрессионный тест на конфигурацию Vite и очистку обоих кэшей.
+
+### Причина 2 — row budget сравнивался с числом constraint-уровней до skyline
+
+`placeBranches()` принимал решение о сворачивании по числу сырых уровней
+ограничений (`levelValues.length`), а не по фактическим строкам после skyline
+упаковки. Для широких схем (> 14 колонок; например, проверенная плата с 91
+устройством и 128 цепями) фактические строки были 12, а сырых уровней — мало,
+поэтому при `maxRows=3/4/6` сворачивание не запускалось: геометрия не менялась,
+а strict ошибочно сообщал о невыполнении лимита.
+
+Исправление в `NetlistDraw/packages/core/src/layout/placement.ts`: сначала
+строится неограниченная раскладка (включая skyline), затем измеряется
+фактическое число строк по округлённым Y-координатам устройств; если оно больше
+`maxRows`, центры очищаются и выполняется folding по чанкам. Добавлены тесты:
+
+- NetlistDraw `packages/core/test/op-guided-regression.test.ts`: redraw и
+  восстановление Auto без OP-подсказок; срабатывание бюджета по фактическим
+  skyline-строкам на широкой схеме.
+- MMO `frontend/src/lib/simulation/operatingPoint/opGuidedRegression.test.ts`:
+  смена геометрии при row budget без DC OP (soft и strict), отсутствие
+  электрических нарушений, точное восстановление baseline при Auto.
+
+### Проверка
+
+- Headless Chrome/CDP, die `0f76cd51-7ffd-402a-85db-952045223ce3` (91 устройство,
+  128 цепей), DC OP выключен (`Operating point: off`):
+  - Auto: 12 строк, baseline-подпись геометрии `2166:M1translate(510, 102)|…`.
+  - Rows 2 soft/strict: 2 строки, диагностика `2 rows · limit 2 met`, подпись
+    геометрии `2203:M1translate(460, 102)|…` (схема перерисована).
+  - Rows 3 strict: 3 строки, `3 rows · limit 3 met`, подпись
+    `2201:M1translate(460, 102)|…`.
+  - Rows 2 strict повторно: возврат к 2-строчной геометрии; Auto: точное
+    совпадение baseline-подписи и диагностики. Ошибок консоли нет.
+- Тесты после исправления: NetlistDraw — 9 файлов, 202 passed; MMO backend —
+  355 passed, 7 skipped, 0 failed; MMO frontend — 126 файлов, 1083 passed.
+- Сборки: NetlistDraw `npm run build:packages` и `npm run typecheck` успешно;
+  MMO `npm run build` (backend `tsc` + frontend `tsc --noEmit && vite build`)
+  успешно. `cargo test` для Tauri по-прежнему не запускается из-за окружения
+  (`STATUS_ACCESS_VIOLATION` в build-script `proc-macro2`); Rust не менялся.
+- Benchmark перезапущен (`npx tsx benchmarks/op-guided-layout/run.ts`,
+  `results.json` от 2026-12-29T21:49:07.823Z): 18/18 детерминированных
+  baseline, 0 mode errors, 0 connectivity violations, 0 electrical-preservation
+  violations, 6 skipped (схема 17 × OP-режимы); метрики совпадают с таблицей
+  раздела 6, обновлены только тайминги.
+
+### Локальные коммиты исправления (без push/merge)
+
+- NetlistDraw `dfabda41c0470a71357e2809c2efec216f9941e2` — row-budget reflow
+  по фактическим skyline-строкам и регрессионные тесты.
+- MMO-CHIP-A `386303b225a5bc5ff626b3339d6c075cb741aaeb` — Vite/link fix,
+  регрессионные тесты, обновлённые документация и результаты benchmark.
+- Финальный docs-коммит с этим addendum добавлен поверх `386303b` отдельно; его
+  SHA приведён в ответе ассистента.
