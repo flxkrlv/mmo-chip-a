@@ -53,6 +53,11 @@ export interface DcSetupConfig {
   excitations: TerminalExcitation[];
   /** Optional simulation temperature in °C (emits `.temp` in derived deck). */
   temperature?: number;
+  /**
+   * Optional reference terminal for `customTestbench` mode. Kept separate from
+   * DC Setup excitations so switching modes never rewrites DC Setup settings.
+   */
+  customReferenceTerminal?: string;
 }
 
 export interface DiagnosticMessage {

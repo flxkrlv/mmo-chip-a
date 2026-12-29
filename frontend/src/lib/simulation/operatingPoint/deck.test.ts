@@ -53,6 +53,27 @@ R1 A B 1k
 .ends`);
     expect(got.terminals).toEqual(["A", "B"]);
   });
+
+  test("stops parsing ports at params: and prefers a matching scope name in full mode", () => {
+    const netlist = `.subckt first A B
+R1 A B 1k
+.ends first
+
+.subckt bandgap VDD GND VBGOUT params: w=2u l=1u
+R1 VDD VBGOUT 100k
+.ends bandgap`;
+    const got = discoverDutTerminals(netlist, { kind: "full", name: "bandgap" });
+    expect(got.subcircuitName).toBe("bandgap");
+    expect(got.terminals).toEqual(["VDD", "GND", "VBGOUT"]);
+  });
+
+  test("stops parsing ports at params: in subcircuit mode too", () => {
+    const netlist = `.subckt amp IN OUT PARAMS: W=1u L=2u
+R1 IN OUT 1k
+.ends`;
+    expect(discoverDutTerminals(netlist, { kind: "subcircuit", name: "amp" }).terminals)
+      .toEqual(["IN", "OUT"]);
+  });
 });
 
 describe("validateDcSetup", () => {

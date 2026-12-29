@@ -1,0 +1,145 @@
+import { describe, expect, test } from "vitest";
+import {
+  buildDutMappingContext,
+  collectDutNetTokens,
+  isDcSetupConfigured,
+  referenceTerminalOfConfig,
+  runDcOperatingPointForDut,
+  scopeForDut,
+} from "./integration";
+import { MemoryStorage, DcOperatingPointStore } from "./store";
+import type { DcSetupConfig } from "./types";
+
+const subckt = `.subckt amp VDD GND IN OUT
+M1 OUT IN GND GND nmos W=2u L=1u
+R1 VDD OUT 10k
+.ends amp`;
+
+describe("integration helpers", () => {
+  test("scopeForDut builds subcircuit and full scopes", () => {
+    expect(scopeForDut({ selectedSubcircuit: "amp", fullName: "chip" })).toEqual({ kind: "subcircuit", name: "amp" });
+    expect(scopeForDut({ selectedSubcircuit: null, fullName: "chip", instancePath: "x1" }))
+      .toEqual({ kind: "full", name: "chip", instancePath: "x1" });
+  });
+
+  test("collects net tokens from device lines", () => {
+    expect(new Set(collectDutNetTokens(subckt))).toEqual(new Set(["VDD", "GND", "IN", "OUT"]));
+  });
+
+  test("filters scope nets and maps explicit reference to SPICE node 0", () => {
+    const namedNets = new Map<number, string>([
+      [1, "VDD"],
+      [2, "GND"],
+      [3, "IN"],
+      [4, "OUT"],
+      [5, "UNRELATED"],
+    ]);
+    const config: DcSetupConfig = {
+      mode: "dcSetup",
+      excitations: [{ terminal: "GND", kind: "reference" }, { terminal: "VDD", kind: "dc_voltage", value: 5 }],
+    };
+    const ctx = buildDutMappingContext({
+      scope: { kind: "subcircuit", name: "amp" },
+      dutNetlist: subckt,
+      namedNets,
+      selectedDeviceNames: ["M1", "R1"],
+      config,
+    });
+    expect([...ctx.namedNets.keys()]).toEqual([1, 2, 3, 4]);
+    expect(ctx.terminals).toEqual(["VDD", "GND", "IN", "OUT"]);
+    expect(ctx.exportedNames["2"]).toBe("0");
+    expect(ctx.globals["2"]).toBe("0");
+    expect(ctx.exportedNames["1"]).toBe("VDD");
+    expect(ctx.referenceTerminal).toBe("GND");
+  });
+
+  test("custom mode reference is separate from DC Setup reference", () => {
+    const config: DcSetupConfig = {
+      mode: "customTestbench",
+      excitations: [{ terminal: "VDD", kind: "reference" }],
+      customReferenceTerminal: "GND",
+    };
+    expect(referenceTerminalOfConfig(config)).toBe("GND");
+    expect(referenceTerminalOfConfig({ ...config, customReferenceTerminal: undefined })).toBe("VDD");
+  });
+
+  test("namespace sanitization mismatch maps explicitly", () => {
+    const namedNets = new Map<number, string>([[7, "net-out.1"]]);
+    const ctx = buildDutMappingContext({
+      scope: { kind: "full", name: "chip" },
+      dutNetlist: "R1 net-out.1 0 1k",
+      namedNets,
+    });
+    expect(ctx.exportedNames["7"]).toBe("net_out_1");
+  });
+
+  test("isDcSetupConfigured requires reference and at least one value", () => {
+    expect(isDcSetupConfigured(undefined)).toBe(false);
+    expect(isDcSetupConfigured({ mode: "dcSetup", excitations: [{ terminal: "GND", kind: "reference" }] })).toBe(false);
+    expect(isDcSetupConfigured({
+      mode: "dcSetup",
+      excitations: [
+        { terminal: "GND", kind: "reference" },
+        { terminal: "VDD", kind: "dc_voltage" },
+      ],
+    })).toBe(false);
+    expect(isDcSetupConfigured({
+      mode: "dcSetup",
+      excitations: [
+        { terminal: "GND", kind: "reference" },
+        { terminal: "VDD", kind: "dc_voltage", value: 5 },
+      ],
+    })).toBe(true);
+  });
+
+  test("run wrapper persists per-die/scope snapshot with mapped reference", async () => {
+    const storage = new MemoryStorage();
+    const store = new DcOperatingPointStore({ storage, now: () => "2026-01-01T00:00:00.000Z" });
+    const mapping = buildDutMappingContext({
+      scope: { kind: "subcircuit", name: "amp" },
+      dutNetlist: subckt,
+      namedNets: new Map<number, string>([[1, "VDD"], [2, "GND"], [3, "IN"], [4, "OUT"]]),
+      config: {
+        mode: "dcSetup",
+        excitations: [{ terminal: "GND", kind: "reference" }, { terminal: "VDD", kind: "dc_voltage", value: 5 }],
+      },
+    });
+    const result = await runDcOperatingPointForDut({
+      dieId: "die-1",
+      backend: "wasm",
+      scope: { kind: "subcircuit", name: "amp" },
+      dutNetlist: subckt,
+      dutName: "amp",
+      terminals: ["VDD", "GND", "IN", "OUT"],
+      config: {
+        mode: "dcSetup",
+        excitations: [{ terminal: "GND", kind: "reference" }, { terminal: "VDD", kind: "dc_voltage", value: 5 }],
+      },
+      mapping,
+      selection: { nmos: "nmos-level1" },
+      store,
+      deps: {
+        runSimulation: async () => ({
+          header: "",
+          numVariables: 3,
+          variableNames: ["v(vdd)", "v(out)", "v(in)"],
+          numPoints: 1,
+          dataType: "real",
+          data: [
+            { name: "v(vdd)", type: "voltage", values: [5] },
+            { name: "v(out)", type: "voltage", values: [2.5] },
+            { name: "v(in)", type: "voltage", values: [1.2] },
+          ],
+        }),
+        initSimulation: async () => {},
+        getErrors: async () => [],
+      },
+    });
+    expect(result.snapshot.status).toBe("valid");
+    expect(result.mapping.entries.find((e) => e.mmoNetName === "GND")?.status).toBe("reference");
+    expect(result.mapping.hints["GND"].voltage).toBe(0);
+    expect(result.mapping.hints["VDD"].voltage).toBe(5);
+    expect(result.snapshot.projectId).toBe("die-1");
+    expect(store.getSnapshotForScope("die-1", "die-1", { kind: "subcircuit", name: "amp" })).toBeDefined();
+  });
+});

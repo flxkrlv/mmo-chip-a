@@ -6,7 +6,7 @@
  */
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { AppShell } from "../components/shell/AppShell";
 import { SubBar } from "../components/shell/SubBar";
 import { PanelToggle, usePanelCollapsed } from "../components/shell/PanelToggle";
@@ -14,6 +14,9 @@ import { WaveformViewer, type WaveformViewerHandle } from "../components/simulat
 import { SchematicViewPanel } from "../components/netlist/SchematicViewPanel";
 import { SubcircuitPicker, parseSubcircuits, filterTopLevel, type SubcircuitEntry } from "../components/simulation/SubcircuitPicker";
 import { DirectiveEditor, DEFAULT_DIRECTIVES } from "../components/simulation/DirectiveEditor";
+import { DcSetupWorkspace } from "../components/simulation/DcSetupWorkspace";
+import { scopeForDut } from "../lib/simulation/operatingPoint";
+import { useI18n } from "../i18n/useI18n";
 import { CollapsibleSection } from "../components/simulation/CollapsibleSection";
 import { SpiceChatPanel } from "../components/simulation/SpiceChatPanel";
 import { ModelEditorPopup } from "../components/simulation/ModelEditorPopup";
@@ -71,12 +74,35 @@ export function SpiceSimulationPage() {
       </AppShell>
     );
   }
-  return <SpiceSimulator key={dieId} dieId={dieId} />;
+  const initialDut = params.get("dut");
+  const focusDcSetup = params.get("dcsetup") === "1";
+  const returnTo = params.get("returnTo");
+  return (
+    <SpiceSimulator
+      key={dieId}
+      dieId={dieId}
+      initialDut={initialDut}
+      focusDcSetup={focusDcSetup}
+      returnTo={returnTo}
+    />
+  );
 }
 
 // ── Inner page ────────────────────────────────────────────────────
 
-function SpiceSimulator({ dieId }: { dieId: string }) {
+function SpiceSimulator({
+  dieId,
+  initialDut,
+  focusDcSetup,
+  returnTo,
+}: {
+  dieId: string;
+  initialDut?: string | null;
+  focusDcSetup?: boolean;
+  returnTo?: string | null;
+}) {
+  const navigate = useNavigate();
+  const { t } = useI18n();
   const die = useDie(dieId).data;
   const annotationsQ = useAnnotations(dieId);
   useAnnotationsWebSocket(dieId);
@@ -137,6 +163,14 @@ function SpiceSimulator({ dieId }: { dieId: string }) {
 
   // ── State ──
   const [selectedSubcircuit, setSelectedSubcircuit] = useState<string | null>(null);
+  const appliedInitialDutRef = useRef(false);
+  useEffect(() => {
+    if (appliedInitialDutRef.current || !initialDut) return;
+    const match = allSubcircuits.find((s) => s.name.toLowerCase() === initialDut.toLowerCase());
+    if (!match) return;
+    appliedInitialDutRef.current = true;
+    setSelectedSubcircuit(match.name);
+  }, [initialDut, allSubcircuits]);
   const [engineReady, setEngineReady] = useState(false);
   const [running, setRunning] = useState(false);
   const [leftCollapsed, toggleLeft] = usePanelCollapsed("spice.left");
@@ -371,6 +405,13 @@ function SpiceSimulator({ dieId }: { dieId: string }) {
     return { name: selectedSubckt.name, devices: selectedSubckt.deviceCount, kind: selectedSubckt.source === "ai" ? "AI Finding" : "Subcircuit" };
   }, [selectedSubckt, moduleName, netlistResult.data?.totalDevices]);
 
+  const opScope = useMemo(
+    () => scopeForDut({ selectedSubcircuit, fullName: moduleName }),
+    [selectedSubcircuit, moduleName],
+  );
+  const opScopeKey = `${opScope.kind}:${opScope.name}:${opScope.instancePath ?? ""}`;
+  const customTestbenchNetlist = effectiveNetlist;
+
   return (
     <AppShell breadcrumb="SPICE Simulation" meta={die?.name}>
       <SubBar
@@ -461,27 +502,43 @@ function SpiceSimulator({ dieId }: { dieId: string }) {
 
       <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
         {/* ── Left panel ── */}        {!leftCollapsed && (
-        <div style={{ width: 300, minWidth: 240, borderRight: "1px solid var(--l2)", display: "flex", flexDirection: "column", overflow: "hidden" }}>
+        <div style={{ width: 390, minWidth: 300, borderRight: "1px solid var(--l2)", display: "flex", flexDirection: "column", overflow: "hidden" }}>
           {/* Subcircuit list */}
-          <div style={{ flex: "0 0 auto", maxHeight: "30%", overflow: "auto", borderBottom: "1px solid var(--l2)" }}>
+          <div style={{ flex: "0 0 auto", maxHeight: "26%", overflow: "auto", borderBottom: "1px solid var(--l2)" }}>
             <SubcircuitPicker subcircuits={allSubcircuits} selected={selectedSubcircuit} onSelect={setSelectedSubcircuit} />
           </div>
 
-          {/* Model file — opens the editor popup with the standard library */}
-          <div style={{ flex: "0 0 auto", padding: 8, borderBottom: "1px solid var(--l2)" }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
-              <span style={{ fontSize: 10, fontWeight: 600, color: "var(--ink3)", textTransform: "uppercase", letterSpacing: 0.5 }}>Models</span>
-              <button className="btn ghost" style={{ fontSize: 9 }} onClick={() => setModelPopupOpen(true)}>edit…</button>
-            </div>
-            <div style={{ fontSize: 9, color: "var(--ink3)", lineHeight: 1.4 }}>
-              {modelCardCount} model card{modelCardCount === 1 ? "" : "s"} in the netlist
-              {" · "}<button className="btn ghost" style={{ fontSize: 9, padding: "0 4px" }} onClick={() => setModelPopupOpen(true)}>choose per device type</button>
-            </div>
-          </div>
-
-          {/* Directive editor */}
+          {/* DC operating point setup (with the existing testbench editor in Custom tab) */}
           <div style={{ flex: "1 1 0", overflow: "auto", padding: 8 }}>
-            <DirectiveEditor value={directives} onChange={setDirectives} />
+            <DcSetupWorkspace
+              key={opScopeKey}
+              dieId={dieId}
+              scope={opScope}
+              dutLabel={selectedSubckt ? `DUT: ${selectedSubckt.name}` : "Full Netlist"}
+              dutName={selectedSubckt?.name ?? "chip"}
+              dutNetlist={dutNetlist}
+              customNetlist={customTestbenchNetlist}
+              selection={modelSelection}
+              customModels={customModels}
+              namedNets={namedNets}
+              selectedDeviceNames={selectedDeviceNames}
+              backend={ngspiceMode}
+              onBackendChange={setNgspiceMode}
+              binPath={ngspicePath}
+              onEditModels={() => setModelPopupOpen(true)}
+              customEditor={<DirectiveEditor value={directives} onChange={setDirectives} />}
+              focusMode={focusDcSetup ? "dcSetup" : undefined}
+              returnAction={returnTo ? (
+                <button
+                  className="btn ghost"
+                  style={{ fontSize: 9, padding: "0 5px" }}
+                  title={returnTo}
+                  onClick={() => navigate(returnTo)}
+                >
+                  ← {t("operatingPoint:layout.returnToSchematic")}
+                </button>
+              ) : undefined}
+            />
           </div>
 
           {/* Status */}

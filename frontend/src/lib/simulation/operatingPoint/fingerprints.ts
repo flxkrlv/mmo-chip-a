@@ -138,7 +138,10 @@ export function fingerprintExcitation(
   const custom = config.mode === "customTestbench"
     ? normalizeTextForFingerprint(customTestbenchText)
     : "";
-  return stableHash64(`excitation|${config.mode}|${temp}|${excitations}|${custom}`);
+  const customRef = config.customReferenceTerminal
+    ? String(config.customReferenceTerminal).trim().toLowerCase()
+    : "";
+  return stableHash64(`excitation|${config.mode}|${temp}|${excitations}|${custom}|${customRef}`);
 }
 
 export interface MappingFingerprintInput {

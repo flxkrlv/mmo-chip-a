@@ -279,16 +279,20 @@ export function discoverDutTerminals(
     const trimmed = raw.trim();
     const m = /^\.subckt\s+(\S+)\s*(.*)$/i.exec(trimmed);
     if (!m) continue;
-    let portText = m[2] ?? "";
-    portText = portText.replace(/[()]/g, " ").trim();
-    const ports = portText
-      .split(/\s+/)
-      .filter((p) => p && !p.includes("="))
-      .map((p) => p.trim());
+    const portText = String(m[2] ?? "").replace(/[()]/g, " ");
+    const ports: string[] = [];
+    for (const token of portText.split(/\s+/)) {
+      if (!token) continue;
+      // `.subckt name ports params: a=1 b=2` — everything after `params:`
+      // is parameters, not terminals.
+      if (/^params:?$/i.test(token)) break;
+      if (token.includes("=")) continue;
+      ports.push(token.trim());
+    }
     subckts.push({ name: m[1], ports });
   }
   if (subckts.length > 0) {
-    const wanted = scope?.kind === "subcircuit" ? scope.name.toLowerCase() : undefined;
+    const wanted = scope?.name ? scope.name.trim().toLowerCase() : "";
     const match = (wanted ? subckts.find((s) => s.name.toLowerCase() === wanted) : undefined)
       ?? subckts[0];
     const seen = new Set<string>();
@@ -793,8 +797,10 @@ export function buildDerivedOpDeck(input: DeckBuildInput): DeckBuildResult {
     if (config.temperature !== undefined && (!isFiniteNumber(config.temperature) || config.temperature <= -273.15)) {
       errors.push(makeMessage("invalid_temperature", "error", "Simulation temperature must be a finite number above absolute zero."));
     }
+    const customRef = String(config.customReferenceTerminal ?? "").trim();
     const refs = (config.excitations ?? []).filter((e) => e.kind === "reference" && String(e.terminal ?? "").trim());
-    if (refs.length > 0) referenceTerminal = String(refs[0].terminal).trim();
+    if (customRef) referenceTerminal = customRef;
+    else if (refs.length > 0) referenceTerminal = String(refs[0].terminal).trim();
     if (refs.length > 1) {
       warnings.push(makeMessage("multiple_references", "warning", "Multiple reference terminals configured; the first one is used for the derived deck."));
     }

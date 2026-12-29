@@ -18,6 +18,7 @@ import enSettings from "./en/settings.json";
 import enImages from "./en/images.json";
 import enWorkspace from "./en/workspace.json";
 import enDialogs from "./en/dialogs.json";
+import enOperatingPoint from "./en/operatingPoint.json";
 import ruCommon from "./ru/common.json";
 import ruShell from "./ru/shell.json";
 import ruLogin from "./ru/login.json";
@@ -26,6 +27,7 @@ import ruSettings from "./ru/settings.json";
 import ruImages from "./ru/images.json";
 import ruWorkspace from "./ru/workspace.json";
 import ruDialogs from "./ru/dialogs.json";
+import ruOperatingPoint from "./ru/operatingPoint.json";
 
 export type Dictionary = { [key: string]: string | Dictionary };
 
@@ -37,7 +39,8 @@ export const en = {
   settings: enSettings,
   images: enImages,
   workspace: enWorkspace,
-  dialogs: enDialogs
+  dialogs: enDialogs,
+  operatingPoint: enOperatingPoint
 } as const satisfies Record<string, Dictionary>;
 
 export type Namespace = keyof typeof en;
@@ -90,7 +93,8 @@ const resources: Record<string, Partial<Record<Namespace, Dictionary>>> = {
     settings: ruSettings,
     images: ruImages,
     workspace: ruWorkspace,
-    dialogs: ruDialogs
+    dialogs: ruDialogs,
+    operatingPoint: ruOperatingPoint
   }
 };
 
