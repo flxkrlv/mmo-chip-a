@@ -385,3 +385,168 @@ prebundle от 25 декабря без `verticalPlacement`, `rowsSig` и layout
   регрессионные тесты, обновлённые документация и результаты benchmark.
 - Финальный docs-коммит с этим addendum добавлен поверх `386303b` отдельно; его
   SHA приведён в ответе ассистента.
+
+## 14. Bug-fix addendum 2 (2026-12-30): паритет Analog Netlist/Spice Sim, иерархический mapping, row-budget plateau
+
+Сообщения пользователя: (1) при валидном `.op` в Spice Sim в **Analog
+Netlist → Layout settings** показывается `Not configured`/`unavailable`;
+(2) пресеты вертикальных строк 8–12 дают одинаковую геометрию, скачок только
+на 13; (3) маппинг OP находит только `2 / 94` цепей, подсказки размещения не
+перерисовывают схему, а overlay не показывает напряжения внутренних узлов.
+Все три проблемы исправлены и проверены живьём на полном DUT
+`new_test_2937` и подсхеме `bandgap`.
+
+### 14.1 Паритет статуса Analog Netlist и Spice Sim
+
+**Причины.** Две страницы строили контекст OP по-разному: Analog Netlist не
+передавал общий DUT-контекст (согласованные merged config, иерархический
+Spectre-нетлист, выбор моделей, директивы и имя scope), а выбор региона
+floorplan не отображался в то же имя подсхемы, которое использует Spice Sim.
+В Spice Sim идентификатор региона из SchematicViewPanel мог не совпадать с
+именем подсхемы и сбрасывать выбор на полный нетлист. Дополнительно
+`autoInstantiateDut` в `shared/src/spiceNetlist.ts` выбирал первую
+объявленную подсхему (`bandgap`) вместо неинстанцированной верхней
+`new_test_2937`, что ломало полный DUT в тестбенче.
+
+**Исправление.**
+
+- Добавлен общий модуль `frontend/src/lib/simulation/operatingPoint/dutContext.ts`
+  (и `defaultModelFile.ts` для единого default-файла моделей):
+  `buildOperatingPointDutInventory`, `buildOperatingPointDutContext`,
+  `mergeOperatingPointSpiceConfig`, `resolveRegionScopeSelection`,
+  `findSubcircuitForRegion`/`findRegionForSubcircuit`,
+  `resolveDutParamRegion`, `buildGeneratorNetAliases` и
+  `buildConfigureOperatingPointUrl`.
+- `SpiceSimulationPage.tsx` и `AnalogNetlistPage.tsx` теперь используют один
+  и тот же inventory/context: одинаковые merged config, модели, директивы,
+  backend и scope (`full/<module>` или `subcircuit/<name>`). На Analog Netlist
+  выбор региона floorplan преобразуется в имя подсхемы по тем же правилам
+  `sanitizeSpiceName(region.name || Region_<id8>)`; `?dut=bandgap` открывает
+  соответствующий регион, `?dut=<module>` и неизвестное значение остаются на
+  полном/flat scope, явный выбор **Flat schematic** имеет приоритет.
+- Deep link и кнопка **Configure in Spice Sim** сохраняют scope: для полного
+  DUT в URL идёт имя модуля (не обёртка `chip`), для региона — имя подсхемы;
+  **Return to schematic** возвращает исходный путь, search и выбранный scope.
+- `autoInstantiateDut` выбирает неинстанцированную верхнюю подсхему, а не
+  первую по порядку; добавлены регрессионные тесты в
+  `frontend/src/lib/simulation/spiceNetlist.test.ts`.
+
+### 14.2 Иерархический node mapping, порт-алиасы, redraw и overlay
+
+**Причины.** ngspice хранит локальные узлы подсхем как `<instance>.<node>`
+(вложенно `x1.x1.net_35`). Старый маппинг пробовал только
+`instancePath.name`, поэтому для полного DUT и вложенных блоков терял
+внутренние цепи и оставлял лишь VDD/GND (`2 / 94`). Кроме того, генератор
+иерархического нетлиста переименовывает глобальные порты floorplan
+(например `VCC → VCC_1`), но mapping не знал этих алиасов и не мог
+сопоставить экспортированные имена.
+
+**Исправление (`nodeMapping.ts`, `integration.ts`, `layoutState.ts`,
+`runner.ts`, `DcSetupWorkspace.tsx`, `SpiceSimulationPage.tsx`,
+`SchematicViewPanel.tsx`, `fingerprints.ts`).**
+
+- `nodeMapping.ts`: разбор иерархии нетлиста (`parseHierarchyNetlist`) и
+  явное разрешение путей `buildHierarchyNodeMap(netlist)`. Учитываются
+  `.subckt`/`.ends`, продолжения строк `+`, `.global`, порты и связи
+  экземпляров, вложенные `X…`, `0` как reference и защита от циклов.
+  Результат передаётся как `hierarchyNodes` (каноническое локальное имя →
+  отсортированные пути узлов) в маппинг и `remapSnapshot()` из runner и
+  layout-state resolver. Кандидаты путей ищутся только по точным ключам
+  (raw, exported, sanitized) с confidence 0.9; подстрочного или leaf-угадывания
+  нет.
+- `dutContext.ts`/`integration.ts`: `buildGeneratorNetAliases()` повторяет
+  пропуск VDD/GND/reference и санитизацию генератора; `netAliases`
+  передаётся через inventory и общий контекст. `buildDutMappingContext()`
+  использует алиасы при фильтрации цепей выбранного scope и при построении
+  `exportedNames` (reference-терминал по-прежнему ведёт в `0`).
+- `fingerprints.ts`: версия mapping-отпечатка поднята до `mapping|v2|…`,
+  чтобы старые снимки с неполным маппингом не переиспользовались.
+- Подсказки размещения (`Use node voltages for placement`) теперь меняют
+  геометрию схемы и полностью её восстанавливают при выключении, а overlay
+  (`Show DC voltages on schematic`) независим от размещения, показывает
+  числовые напряжения только известных цепей и исчезает при выключении.
+
+**Живая проверка (headless Chrome/CDP, backend 3001, Vite 5173).**
+
+- Полный scope `new_test_2937`: mapping `92 mapped + 2 reference`, `0 missing`
+  (94 записи; 91 уникальная подсказка из-за схлопывания совпадающих имён),
+  среди них алиасные цепи `VCC_1`, `GND_1`, `ref`, `Net 54`, `Net 116`,
+  `Net 70`. Хеш геометрии при включении OP изменился
+  `3115358228 → 1019970573` и вернулся к исходному при выключении. Overlay:
+  73 числовые метки, `unknown: []`, `mismatched: []`, `nonNumeric: []`,
+  подсказки обновляются вместе с маппингом; `VCC`/`GND` пропускаются по
+  правилам коллизий/размещения; ошибок консоли нет.
+- Подсхема `bandgap` (регион `4f47ce4e-bd85-4ced-828f-3f099f0b8ead`): модели
+  `{"npn":"npn-gp","diode":"diode-generic"}`, DC Setup
+  `GND = reference, ref = high_z, VCC_1 = 5 V, GND_1 = 0 V`; `.op` валиден
+  (WASM), 24 узловых напряжения, mapping `27 / 29`. Подсказки включают
+  алиасы и внутренние узлы; OP-размещение изменило хеш
+  `1863590 → 2309271035` и восстановило исходный при выключении. Overlay:
+  19 числовых меток, `unknown: []`, `mismatched: []`, `nonNumeric: []`, в том
+  числе `VCC_1 = 5 V`, `ref = 3.261 V`, `GND_1 = 0 V`,
+  `Net 35 = 0.7349 V`; при выключении overlay удаляется. Ошибок консоли нет.
+  По завершении проверки исходные localStorage-ключи восстановлены,
+  тестовые ключи `bandgap` удалены, настройки возвращены в
+  `useOperatingPoint:false`, `showNodeVoltages:false`, `maxDeviceRows:null`,
+  `rowLimitMode:"soft"`.
+
+### 14.3 Plateau пресетов вертикальных строк 8–12
+
+**Диагноз.** Исходный код NetlistDraw уже содержал сворачивание по
+фактическим строкам skyline (`dfabda41` и `3c578e6`): для широкой платы
+(91 устройство, 128 цепей) фактические строки — 14, поэтому бюджеты 2…13
+должны давать разную геометрию. В живом браузере Vite отдавал устаревший
+prebundle локально слинкованного NetlistDraw без актуального кода
+сворачивания. После чистого `npm run build:packages` в NetlistDraw,
+`node scripts/link-netlistdraw-local.mjs --build`, остановки Vite, очистки
+`frontend/node_modules/.vite` и перезапуска Vite с `--force` (и свежего
+Chrome) живой probe показал:
+
+- бюджеты 2…13 — каждый даёт собственную геометрию (разные хеши),
+  `actualRows === maxRows`, `rowLimitSatisfied: true`, без `strictFailure`;
+- Auto (и бюджет ≥ 14) — базовую геометрию: 152 устройства, хеш
+  `1052117239`, 14 строк;
+- ошибок консоли нет. Временные отладочные `console.warn` удалены,
+  `placement.ts` совпадает с HEAD `3c578e6`; в NetlistDraw остались только
+  пользовательские изменения `scripts/inspect-drawing.mjs` и
+  `benchmarks/reverse/`, которые не коммитились.
+
+Временный предупреждающий раздел добавлен в `row-budget.md`; отдельная
+регрессия NetlistDraw `op-guided-regression.test.ts` (14 параллельных стоек ×
+8 последовательных резисторов, baseline 16 строк, бюджеты 8…13 в soft и
+strict дают 6 разных геометрий, бюджеты ≥ baseline восстанавливают baseline)
+проходит.
+
+### 14.4 Тесты, сборка и документация
+
+- MMO-CHIP-A: `npm test` (при очищенных `JWT_SECRET`/`MMOCHIP_TOKEN`) —
+  backend `355 passed, 7 skipped, 0 failed`; frontend `127 files, 1110
+  passed`. `npm run build` (backend `tsc` + frontend `tsc --noEmit && vite
+  build`) успешно. До коммита также проходили focused-тесты
+  `operatingPoint`/`spiceNetlist`: `16 files, 253 tests`.
+- NetlistDraw: `npm test` — `9 files, 203 passed`; `npm run typecheck` по всем
+  четырём workspace прошёл; focused `op-guided-regression.test.ts` — `17
+  passed`.
+- Новые/расширенные тесты: иерархический резолвер (явные пути, вложенные
+  порты, globals, дубли путей, продолжения строк, некорректные `subckt`);
+  явные `hierarchyNodes` (приоритет, неоднозначность); маппинг производного
+  deck в runner; remap сохранённых вложенных векторов в `layoutState`;
+  `buildGeneratorNetAliases` (пропуск VDD/GND/reference, пустые случаи);
+  alias-aware `buildDutMappingContext` (фильтрация scope и exported names);
+  `dutContext.test.ts` (инвентарь, DUT-контекст, выбор региона, `?dut=`,
+  Configure/Return); `autoInstantiateDut`; регрессии паритета/overlay.
+- Документы обновлены: `node-mapping.md` (иерархия, `hierarchyNodes`,
+  порт-алиасы, `mapping|v2|`), `manual-test-plan.md` (паритет, deep link,
+  Configure/Return, прогрессия row budget), `row-budget.md` (диагноз
+  устаревшего prebundle и порядок пересборки), этот раздел.
+
+### 14.5 Локальные коммиты этого addendum (без push/merge/publish)
+
+- MMO-CHIP-A `dd41f2eb476e1f33db4f1e290e82a686fd5e5b20` — общий DUT-контекст
+  и паритет Analog Netlist/Spice Sim, иерархический mapping и порт-алиасы,
+  `mapping|v2|`, тесты и обновлённые руководства.
+- Отдельный финальный docs-коммит с этим разделом добавлен поверх
+  `dd41f2e`; его SHA приведён в ответе ассистента.
+- Новых изменений исходников NetlistDraw в этом addendum нет: используются
+  уже закоммиченные локально `dfabda41c0470a71357e2809c2efec216f9941e2` и
+  `3c578e6`; пользовательские файлы NetlistDraw не затронуты.
