@@ -39,6 +39,16 @@ import {
   saveSpiceConfigToBackend,
   type AnalogNetlistGroup,
 } from "../api/analogNetlist";
+import { DEFAULT_MODEL_FILE } from "../lib/simulation/defaultModelFile";
+import { DEFAULT_DIRECTIVES } from "../components/simulation/DirectiveEditor";
+import { useModelFile, useDirectives, useModelSelection } from "../lib/simulation/useSpicePersistence";
+import { useAssistantSession } from "../state/assistantSession";
+import {
+  buildOperatingPointDutContext,
+  buildOperatingPointDutInventory,
+  mergeOperatingPointSpiceConfig,
+  resolveRegionScopeSelection,
+} from "../lib/simulation/operatingPoint";
 import { renameDeviceInstance, validateDeviceName } from "../api/dieWideAnalog";
 import { setActiveProject, flushProjectDeviceNames } from "../state/analogDeviceNames";
 import { loadClipper } from "../lib/extraction";
@@ -121,6 +131,9 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
   // Global supply net names
   const [vddNet, setVddNet] = useState("VDD");
   const [gndNet, setGndNet] = useState("GND");
+  // Raw backend SpiceConfig, kept separate from the editable local config so
+  // the OP layout context matches Spice Sim's generated netlist.
+  const [backendSpiceConfig, setBackendSpiceConfig] = useState<SpiceConfig>({});
 
   // Module name: same convention as the Code page.
   const moduleName = useMemo(
@@ -138,6 +151,8 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
     (s) => (s as any).capDensity ?? DEFAULT_CAP_DENSITY,
   );
   const analogOverrides = usePreferences((s) => (s as any).analogOverrides ?? {});
+  const ngspiceMode = usePreferences((s) => s.ngspiceMode);
+  const ngspicePath = usePreferences((s) => s.ngspicePath);
 
   const spiceConfig: SpiceConfig = useMemo(
     () => ({
@@ -168,6 +183,7 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
     let cancelled = false;
     loadSpiceConfig(dieId).then((cfg) => {
       if (cancelled) return;
+      setBackendSpiceConfig(cfg);
       lastConfigRef.current = cfg;
       if (cfg.vdd && cfg.vdd !== "VDD") setVddNet(cfg.vdd);
       if (cfg.gnd && cfg.gnd !== "GND") setGndNet(cfg.gnd);
@@ -204,6 +220,7 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
 
   // Auto-save with 500ms debounce
   useEffect(() => {
+    let cancelled = false;
     const timer = setTimeout(async () => {
       const prefs = usePreferences.getState() as any;
       const merged: SpiceConfig = {
@@ -218,11 +235,15 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
       try {
         await saveSpiceConfigToBackend(dieId, merged);
         lastConfigRef.current = merged;
+        if (!cancelled) setBackendSpiceConfig(merged);
       } catch {
         // Silent — user can re-save on next edit
       }
     }, 500);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [vddNet, gndNet, resistorFormat, dieId, sheetRPrefs, capDensityPref]);
 
   const netlist = useAnalogNetlist(annotations, moduleName, dialect, spiceConfig, hierarchical, analogOverrides);
@@ -258,6 +279,71 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
   const [selectedLine, setSelectedLine] = useState<number | null>(null);
   const [selectedInstance, setSelectedInstance] = useState<string | null>(null);
   const [focusDevice, setFocusDevice] = useState<{ name: string }>();
+
+  // ── DC operating-point context (parity with Spice Sim) ──────────
+  // Use the same config merge, generated netlist, model/directive state
+  // and scope naming as SpiceSimulationPage so Layout settings resolve the
+  // same status for the same DUT block (full or floorplan subcircuit).
+  const opMergedConfig = useMemo(
+    () => mergeOperatingPointSpiceConfig(backendSpiceConfig, sheetRPrefs, capDensityPref),
+    [backendSpiceConfig, sheetRPrefs, capDensityPref],
+  );
+  const opNetlistResult = useAnalogNetlist(
+    annotations,
+    moduleName,
+    "spectre",
+    opMergedConfig,
+    true,
+    analogOverrides,
+  );
+  const opFullNetlistSpectre = opNetlistResult.data?.source ?? "";
+  const assistantSession = useAssistantSession((s) => s.byDieId[dieId]);
+  const findings = useMemo(() => assistantSession?.result?.findings ?? [], [assistantSession]);
+  const opInventory = useMemo(
+    () => buildOperatingPointDutInventory({
+      annotations,
+      fullNetlistSpectre: opFullNetlistSpectre,
+      mergedConfig: opMergedConfig,
+      findings,
+    }),
+    [annotations, opFullNetlistSpectre, opMergedConfig, findings],
+  );
+  const dutParam = searchParams.get("dut");
+  const regionScope = useMemo(
+    () => resolveRegionScopeSelection({
+      regions: annotations?.floorplanRegions,
+      allSubcircuits: opInventory.allSubcircuits,
+      selectedRegion,
+      dutParam,
+      moduleName,
+    }),
+    [annotations?.floorplanRegions, opInventory.allSubcircuits, selectedRegion, dutParam, moduleName],
+  );
+  useEffect(() => {
+    if (regionScope.autoSelectRegionId && regionScope.autoSelectRegionId !== selectedRegion) {
+      setSelectedRegion(regionScope.autoSelectRegionId);
+    }
+  }, [regionScope.autoSelectRegionId, selectedRegion]);
+  const [customModels] = useModelFile(dieId, DEFAULT_MODEL_FILE);
+  const { selection: modelSelection } = useModelSelection(dieId);
+  const [directives] = useDirectives(dieId, regionScope.selectedSubcircuit, DEFAULT_DIRECTIVES);
+  const opDutContext = useMemo(
+    () => buildOperatingPointDutContext({
+      dieId,
+      moduleName,
+      inventory: opInventory,
+      selectedSubcircuit: regionScope.selectedSubcircuit,
+      modelSelection,
+      customModels,
+      directives,
+      backend: ngspiceMode,
+      binPath: ngspicePath,
+    }),
+    [
+      dieId, moduleName, opInventory, regionScope.selectedSubcircuit,
+      modelSelection, customModels, directives, ngspiceMode, ngspicePath,
+    ],
+  );
 
   useEffect(() => {
     const toggleSettings = () => {
@@ -689,10 +775,11 @@ function AnalogNetlist({ dieId }: { dieId: string }) {
         onDeviceSelect={onSelectSchematicDevice}
         spiceConfig={spiceConfig}
         floorplanRegions={annotations.floorplanRegions}
-        selectedRegion={selectedRegion}
+        selectedRegion={regionScope.selectedRegion}
         onSelectRegion={setSelectedRegion}
         selectedDeviceNames={assistantInstances}
         manualSource={manualNetlist}
+        operatingPointContext={opDutContext.context}
         onRnlExport={project => generateRnl(project)}
       />;
     }

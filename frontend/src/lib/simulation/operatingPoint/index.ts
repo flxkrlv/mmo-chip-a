@@ -14,4 +14,5 @@ export * from "./dcSetupState";
 export * from "./integration";
 export * from "./runs";
 export * from "./layoutState";
+export * from "./dutContext";
 export * from "./useOperatingPointLayout";

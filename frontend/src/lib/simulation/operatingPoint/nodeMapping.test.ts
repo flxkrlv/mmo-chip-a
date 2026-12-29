@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+  buildHierarchyNodeMap,
   canonicalNetKey,
   mapOperatingPointToHints,
   sanitizeSpiceNetName,
@@ -251,5 +252,157 @@ describe("mapOperatingPointToHints — currents", () => {
       "i(q1)": 0.001,
     });
     expect(res.ignored.some((i) => i.name === "v(out)")).toBe(true);
+  });
+});
+
+const hierarchicalDeck = `.global VCC
+.subckt bandgap GND ref VCC_1 GND_1
+R1 ref GND 10k
+R2 ref GND_1 5k
+Xinner GND ref VCC_1 GND_1 inner
+.ends bandgap
+.subckt inner a b c d
+R3 b a 1k
+.ends inner
+.subckt top GND VCC
+X1 GND ref VCC_1 GND_1 bandgap
+R4 VCC Net_35 1k
+.ends top
+X1 0 VCC top
+V1 VCC 0 DC 5`;
+
+describe("buildHierarchyNodeMap — explicit hierarchy paths", () => {
+  test("resolves nested subcircuit nodes, collapsed ports and globals", () => {
+    const map = buildHierarchyNodeMap(hierarchicalDeck);
+    expect(map.vcc).toEqual(["vcc"]);
+    expect(map.gnd).toEqual(["0"]);
+    expect(map.ref).toEqual(["x1.ref"]);
+    expect(map.vcc_1).toEqual(["x1.vcc_1"]);
+    expect(map.gnd_1).toEqual(["x1.gnd_1"]);
+    expect(map.net_35).toEqual(["x1.net_35"]);
+    // `inner` R3 nodes resolve through the bandgap ports: b -> ref -> x1.ref,
+    // a -> GND -> 0, c -> VCC_1 -> x1.vcc_1, d -> GND_1 -> x1.gnd_1.
+    expect(map.b).toEqual(["x1.ref"]);
+    expect(map.a).toEqual(["0"]);
+    expect(map.c).toEqual(["x1.vcc_1"]);
+    expect(map.d).toEqual(["x1.gnd_1"]);
+  });
+
+  test("collects multiple explicit paths for duplicate local net names", () => {
+    const deck = `.subckt a x y
+R1 x mid 1k
+R2 mid y 1k
+.ends a
+.subckt b x y
+R3 x mid 1k
+R4 mid y 1k
+.ends b
+X1 0 vcc a
+X2 0 vcc b`;
+    const map = buildHierarchyNodeMap(deck);
+    expect(map.mid).toEqual(["x1.mid", "x2.mid"]);
+  });
+
+  test("handles flat wrapped DUT and parameterized instances", () => {
+    const deck = `.subckt div VDD 0 OUT
+R1 VDD mid 1k
+R2 mid OUT 1k
+R3 OUT 0 1k
+.ends div
+X1 VDD 0 OUT div params: R=2k`;
+    const map = buildHierarchyNodeMap(deck);
+    // Port connection nets live at the wrapper top level; internal nets are
+    // prefixed by the instance path.
+    expect(map.vdd).toEqual(["vdd"]);
+    expect(map.out).toEqual(["out"]);
+    expect(map.mid).toEqual(["x1.mid"]);
+    expect(map["0"]).toEqual(["0"]);
+  });
+
+  test("ignores continuation lines, comments and malformed subcircuits", () => {
+    const deck = `* comment
+// slash comment
+.subckt s a b
+R1 a b
++ 1k $ inline ignored
+.ends
+.subckt orphan p q
+R9 p q 1k
+.ends orphan
+X1 in out s`;
+    expect(buildHierarchyNodeMap(deck)).toEqual({
+      a: ["in"],
+      b: ["out"],
+      in: ["in"],
+      out: ["out"],
+    });
+  });
+});
+
+describe("mapOperatingPointToHints — explicit hierarchyNodes", () => {
+  test("maps hierarchical MMO nets onto simulator node paths", () => {
+    const hierarchyNodes = buildHierarchyNodeMap(hierarchicalDeck);
+    const res = mapOperatingPointToHints({
+      namedNets: new Map<number, string>([
+        [1, "GND"],
+        [2, "VCC"],
+        [3, "ref"],
+        [4, "GND_1"],
+        [5, "Net 35"],
+      ]),
+      nodeVoltages: {
+        "v(x1.ref)": 0.72,
+        "v(x1.gnd_1)": 4.64,
+        "v(x1.net_35)": 0.64,
+        "v(vcc)": 5,
+      },
+      exportedNames: { 5: "Net_35" },
+      hierarchyNodes,
+    });
+    expect(res.hints.GND).toEqual({
+      voltage: 0,
+      confidence: 0.9,
+      warnings: ['mapped via hierarchical node "0"'],
+    });
+    // VCC also matches the top-level `v(vcc)` vector exactly, so the exact
+    // candidate keeps confidence 1; the hierarchy path agrees.
+    expect(res.hints.VCC).toEqual({ voltage: 5, confidence: 1 });
+    expect(res.hints.ref?.voltage).toBe(0.72);
+    expect(res.hints.GND_1?.voltage).toBe(4.64);
+    expect(res.hints["Net 35"]?.voltage).toBe(0.64);
+    expect(res.entries.every((e) => e.status === "mapped" || e.status === "reference")).toBe(true);
+  });
+
+  test("keeps an explicit global binding label when hierarchy also matches node 0", () => {
+    const hierarchyNodes = buildHierarchyNodeMap(hierarchicalDeck);
+    const res = mapOperatingPointToHints({
+      namedNets: [[1, "GND"]],
+      nodeVoltages: {},
+      globals: { GND: "0" },
+      hierarchyNodes,
+    });
+    expect(res.hints.GND?.warnings).toEqual(['mapped via global binding "0"']);
+  });
+
+  test("excludes duplicate local names whose explicit paths disagree in voltage", () => {
+    const deck = `.subckt a x y
+R1 x mid 1k
+R2 mid y 1k
+.ends a
+.subckt b x y
+R3 x mid 1k
+R4 mid y 1k
+.ends b
+X1 0 vcc a
+X2 0 vcc b`;
+    const hierarchyNodes = buildHierarchyNodeMap(deck);
+    const res = mapOperatingPointToHints({
+      namedNets: { 1: "mid" },
+      nodeVoltages: { "v(x1.mid)": 1.2, "v(x2.mid)": 3.4, "v(vcc)": 5 },
+      hierarchyNodes,
+    });
+    expect(res.hints.mid).toBeUndefined();
+    expect(res.entries[0].status).toBe("ambiguous");
+    expect(res.entries[0].reason).toContain("ambiguous simulation node match");
   });
 });

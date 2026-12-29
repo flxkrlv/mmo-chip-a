@@ -30,8 +30,16 @@ the raw constraint-level count: a wide schematic can have only a few constraint
 levels yet spread its branch groups over many more visual rows. Folding runs when
 `requestedRows` is set and the measured baseline rows exceed it:
 
-- All rows are mapped to one-based levels sorted by rank. Each level is placed
-  into chunk `floor(level / maxRows)` at folded row `level % maxRows`.
+- The distinct rounded baseline skyline center Y values are sorted ascending
+  and numbered `0…R-1` (zero-based visual row indices). Every device (and
+  differential tail) is mapped to the index of its baseline row.
+- Each baseline visual row `r` is placed into chunk `floor(r / maxRows)` at
+  folded row `r % maxRows`. Because the indices describe actual drawn rows,
+  every budget below the baseline row count changes the geometry: there is no
+  plateau where budgets between the raw constraint-level count and the baseline
+  visual-row count produce the same drawing.
+- Budgets at or above the baseline row count do not fold
+  (`rowLimitApplied: false`) and leave the baseline placement unchanged.
 - Columns/bands are preserved inside chunks; bands and columns are emitted in
   deterministic order. Each chunk becomes a horizontal block of columns, so a
   long vertical stack reads left-to-right across chunks.
@@ -45,6 +53,12 @@ levels yet spread its branch groups over many more visual rows. Folding runs whe
 - Selecting a budget or switching soft/strict re-runs layout, so the schematic
   geometry is redrawn even with OP off; selecting Auto removes
   `verticalPlacement` and reproduces the baseline drawing byte-for-byte.
+- Regression coverage (`NetlistDraw/packages/core/test/op-guided-regression.test.ts`):
+  14 parallel stacks × 8 series resistors have 16 baseline skyline rows; budgets
+  8, 9, 10, 11, 12 and 13 in both soft and strict produce 6 distinct geometries,
+  `actualRows === maxRows`, `rowLimitSatisfied: true`, no `strictFailure`,
+  identical electrical signatures and clean drawing checks. Budgets equal to or
+  above the baseline row count restore the baseline geometry signature.
 
 ### Soft vs strict
 
@@ -118,3 +132,18 @@ The budget reduces rows as requested (e.g. the 12-row chains fold to 3/4/6)
 with zero row-limit violations, zero connectivity errors and zero symbol
 overlaps, at the cost of longer wires and more bends because folded stacks
 advance horizontally.
+
+## Avoiding a stale local NetlistDraw build
+
+When MMO-CHIP-A uses the locally linked NetlistDraw checkout, a live "plateau"
+where presets 8–12 look identical and only 13 or Auto changes the drawing was
+traced to a stale Vite prebundle, not to the folding code: the browser was
+still loading an older optimized copy of `netlistdraw` without the actual-row
+folding. After changing NetlistDraw, rebuild and relink it
+(`npm run build:packages` in NetlistDraw, then
+`node scripts/link-netlistdraw-local.mjs --build` in MMO-CHIP-A), stop the
+running Vite server, remove `frontend/node_modules/.vite` (and
+`node_modules/.vite`), and restart Vite with `--force` (and reload the
+browser). With a fresh build, every budget below the baseline row count
+(including 2…13 for the 14-row live schematic) produces distinct geometry and
+Auto restores the baseline byte-for-byte.

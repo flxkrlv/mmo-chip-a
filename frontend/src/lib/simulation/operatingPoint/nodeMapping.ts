@@ -69,12 +69,275 @@ export interface NodeMappingInput {
   equivalents?: Record<string, string | number>;
   /** Hierarchical instance path for local subcircuit nodes (`x1`). */
   instancePath?: string;
+  /**
+   * Explicit hierarchical simulator node names derived from the netlist
+   * hierarchy (canonical net name → node paths such as `x1.x1.net_35`).
+   * Used instead of guessing prefixes or matching leaf names.
+   */
+  hierarchyNodes?: Record<string, string[]>;
 }
 
 interface NamedNet {
   rawId: string;
   netId?: number;
   name: string;
+}
+
+// ── Explicit hierarchy resolution ────────────────────────────────
+//
+// ngspice keeps subcircuit-local nodes as `<instance>.<node>` (and nests
+// further for subcircuits inside subcircuits). The original MMO net names
+// live in the subcircuit where the device is declared, so mapping them onto
+// simulator vectors requires resolving port bindings upward through the
+// hierarchy. The parser below derives those explicit node paths from the
+// derived deck — it never guesses by prefix, substring or leaf name.
+
+interface HierarchyInstance {
+  name: string;
+  subckt: string;
+  connections: string[];
+}
+
+interface HierarchySubckt {
+  name: string;
+  ports: string[];
+  instances: HierarchyInstance[];
+  localNets: string[];
+}
+
+interface ParsedHierarchy {
+  subckts: Map<string, HierarchySubckt>;
+  topInstances: HierarchyInstance[];
+  topNets: string[];
+  globals: Set<string>;
+}
+
+function tokenizeSpiceLine(line: string): string[] {
+  return line
+    .trim()
+    .split(/\s+/)
+    .map((token) => token.replace(/^[()]+|[()]+$/g, ""))
+    .filter(Boolean);
+}
+
+function isSpiceParamToken(token: string): boolean {
+  return token.includes("=") || /^params:?$/i.test(token);
+}
+
+/** Locate the subcircuit name in an `Xname node… subckt [params…]` line. */
+function xLineSubcktIndex(tokens: string[]): number {
+  for (let i = tokens.length - 1; i >= 1; i -= 1) {
+    if (!isSpiceParamToken(tokens[i])) return i;
+  }
+  return -1;
+}
+
+function deviceNodeTokens(tokens: string[]): string[] {
+  if (tokens.length < 2) return [];
+  const letter = tokens[0].charAt(0).toLowerCase();
+  if (letter === "r" || letter === "c" || letter === "l" || letter === "d" || letter === "v" || letter === "i" || letter === "b") {
+    return tokens.slice(1).filter((t) => !isSpiceParamToken(t)).slice(0, 2);
+  }
+  if (letter === "q" || letter === "m" || letter === "j") {
+    const firstParam = tokens.findIndex((t, idx) => idx > 0 && t.includes("="));
+    const end = firstParam === -1 ? tokens.length : firstParam;
+    const modelIdx = end - 1;
+    const nodes: string[] = [];
+    for (let i = 1; i < modelIdx; i += 1) {
+      const t = tokens[i];
+      if (t && !isSpiceParamToken(t)) nodes.push(t);
+    }
+    return nodes;
+  }
+  // Unknown element: leading tokens up to an obvious parameter/numeric token.
+  const nodes: string[] = [];
+  for (let i = 1; i < tokens.length; i += 1) {
+    const t = tokens[i];
+    if (!t || isSpiceParamToken(t) || /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?[a-z]*$/i.test(t)) break;
+    if (/^(dc|ac|pulse|sin|exp|pwl|sffm)$/i.test(t)) break;
+    nodes.push(t);
+  }
+  return nodes;
+}
+
+function parseHierarchyNetlist(netlist: string): ParsedHierarchy {
+  const subckts = new Map<string, HierarchySubckt>();
+  const topInstances: HierarchyInstance[] = [];
+  const topNets = new Set<string>();
+  const globals = new Set<string>();
+  const rawLines = String(netlist ?? "").split(/\r?\n/);
+  const lines: string[] = [];
+  for (const raw of rawLines) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    if (trimmed.startsWith("*") || trimmed.startsWith("//")) continue;
+    if (trimmed.startsWith("+") && lines.length > 0) {
+      lines[lines.length - 1] += ` ${trimmed.slice(1).trim()}`;
+      continue;
+    }
+    lines.push(trimmed);
+  }
+
+  let current: HierarchySubckt | null = null;
+  for (const line of lines) {
+    if (/^\.subckt\b/i.test(line)) {
+      const tokens = tokenizeSpiceLine(line);
+      const name = tokens[1] ?? "";
+      if (!name) {
+        current = null;
+        continue;
+      }
+      const ports: string[] = [];
+      for (const token of tokens.slice(2)) {
+        if (/^params:?$/i.test(token)) break;
+        if (token.includes("=")) continue;
+        if (token) ports.push(token);
+      }
+      current = { name, ports, instances: [], localNets: [...ports] };
+      subckts.set(name.toLowerCase(), current);
+      continue;
+    }
+    if (/^\.ends\b/i.test(line)) {
+      current = null;
+      continue;
+    }
+    if (/^\.global\b/i.test(line)) {
+      for (const token of tokenizeSpiceLine(line).slice(1)) globals.add(token.toLowerCase());
+      continue;
+    }
+    if (line.startsWith(".")) continue;
+
+    const tokens = tokenizeSpiceLine(line);
+    if (tokens.length === 0) continue;
+    const first = tokens[0].charAt(0).toLowerCase();
+    if (first === "x") {
+      const subcktIdx = xLineSubcktIndex(tokens);
+      if (subcktIdx < 0) continue;
+      const subckt = tokens[subcktIdx];
+      const connections = tokens.slice(1, subcktIdx).filter((t) => !isSpiceParamToken(t));
+      const instance: HierarchyInstance = { name: tokens[0], subckt, connections };
+      if (current) {
+        current.instances.push(instance);
+        for (const node of connections) current.localNets.push(node);
+      } else {
+        topInstances.push(instance);
+        for (const node of connections) topNets.add(node);
+      }
+      continue;
+    }
+
+    const nodes = deviceNodeTokens(tokens);
+    if (current) {
+      for (const node of nodes) current.localNets.push(node);
+    } else {
+      for (const node of nodes) topNets.add(node);
+    }
+  }
+
+  for (const sub of subckts.values()) {
+    sub.localNets = [...new Set(sub.localNets)];
+  }
+  return { subckts, topInstances, topNets: [...topNets], globals };
+}
+
+interface HierarchyScope {
+  /** Lowercase instance path (`x1` or `x1.x1`); empty at testbench top level. */
+  path: string;
+  /** Port name (lowercase) → parent connection token. */
+  ports?: Map<string, string>;
+  parent?: HierarchyScope;
+}
+
+function resolveHierarchyNet(
+  scope: HierarchyScope,
+  token: string,
+  globals: Set<string>,
+  guard: Set<string>,
+): string | undefined {
+  const normalized = String(token ?? "").trim().replace(/^[()]+|[()]+$/g, "");
+  if (!normalized) return undefined;
+  const lower = normalized.toLowerCase();
+  if (lower === "0") return "0";
+  if (scope.ports?.has(lower)) {
+    const guardKey = `${scope.path}|port:${lower}`;
+    if (guard.has(guardKey)) return undefined;
+    const binding = scope.ports.get(lower);
+    if (!binding) return undefined;
+    const nextGuard = new Set(guard);
+    nextGuard.add(guardKey);
+    return resolveHierarchyNet(scope.parent ?? { path: "" }, binding, globals, nextGuard);
+  }
+  if (globals.has(lower)) return lower;
+  if (!scope.path) return lower;
+  return `${scope.path}.${lower}`;
+}
+
+/**
+ * Derive explicit simulator node paths from a composed SPICE deck:
+ * canonical local net name → e.g. `["x1.x1.net_35"]` or `["0"]`.
+ *
+ * Ports resolve upward through every enclosing subcircuit instance, so
+ * collapsed ports (`ref` → `x1.ref`) and global/reference nets (`VCC` →
+ * `vcc`, `GND` → `0`) map exactly to the node names ngspice reports.
+ */
+export function buildHierarchyNodeMap(netlist: string): Record<string, string[]> {
+  const parsed = parseHierarchyNetlist(netlist);
+  const paths = new Map<string, Set<string>>();
+  const addNet = (localName: string, rawPath: string | undefined) => {
+    if (!rawPath) return;
+    const netKey = canonicalNetKey(localName);
+    const pathKey = canonicalNetKey(rawPath);
+    if (!netKey || !pathKey) return;
+    const set = paths.get(netKey) ?? new Set<string>();
+    set.add(pathKey);
+    paths.set(netKey, set);
+  };
+
+  const topScope: HierarchyScope = { path: "" };
+  for (const net of parsed.topNets) {
+    addNet(net, resolveHierarchyNet(topScope, net, parsed.globals, new Set()));
+  }
+
+  const visit = (
+    subckt: HierarchySubckt,
+    instance: HierarchyInstance,
+    parentPath: string,
+    parentScope: HierarchyScope,
+    ancestors: Set<string>,
+  ) => {
+    const subcktKey = subckt.name.toLowerCase();
+    if (ancestors.has(subcktKey)) return; // cyclic subcircuit definition
+    const path = parentPath ? `${parentPath}.${instance.name.toLowerCase()}` : instance.name.toLowerCase();
+    const ports = new Map<string, string>();
+    for (let i = 0; i < subckt.ports.length; i += 1) {
+      const port = subckt.ports[i];
+      const binding = instance.connections[i];
+      if (port && binding) ports.set(port.toLowerCase(), binding);
+    }
+    const scope: HierarchyScope = { path, ports, parent: parentScope };
+    for (const net of subckt.localNets) {
+      addNet(net, resolveHierarchyNet(scope, net, parsed.globals, new Set()));
+    }
+    const nextAncestors = new Set(ancestors);
+    nextAncestors.add(subcktKey);
+    for (const child of subckt.instances) {
+      const childSubckt = parsed.subckts.get(child.subckt.toLowerCase());
+      if (!childSubckt) continue;
+      visit(childSubckt, child, path, scope, nextAncestors);
+    }
+  };
+
+  for (const instance of parsed.topInstances) {
+    const subckt = parsed.subckts.get(instance.subckt.toLowerCase());
+    if (!subckt) continue;
+    visit(subckt, instance, "", topScope, new Set());
+  }
+
+  const out: Record<string, string[]> = {};
+  for (const key of [...paths.keys()].sort((a, b) => a.localeCompare(b, "en"))) {
+    out[key] = [...paths.get(key)!].sort((a, b) => a.localeCompare(b, "en"));
+  }
+  return out;
 }
 
 interface VoltageVector {
@@ -358,6 +621,29 @@ export function mapOperatingPointToHints(input: NodeMappingInput): NodeMappingRe
     if (globalBinding !== undefined) {
       const globalKey = canonicalNetKey(globalBinding);
       addCandidate(globalKey, 0.9, "alias", `global binding "${globalBinding}"`);
+    }
+
+    // Explicit hierarchy node paths derived from the composed deck
+    // (`localNet` → `x1.x1.net_35`). Exact key lookup only — no guessing.
+    if (input.hierarchyNodes) {
+      const lookupKeys = new Set([
+        rawKey,
+        canonicalNetKey(exportedName),
+        canonicalNetKey(sanitizeSpiceNetName(rawName)),
+        canonicalNetKey(sanitizeSpiceNetName(exportedName)),
+      ]);
+      const explicitPaths = new Set<string>();
+      for (const lookupKey of lookupKeys) {
+        for (const path of input.hierarchyNodes[lookupKey] ?? []) explicitPaths.add(path);
+      }
+      for (const path of explicitPaths) {
+        addCandidate(
+          canonicalNetKey(path),
+          0.9,
+          "hierarchical",
+          `hierarchical node "${path}"`,
+        );
+      }
     }
 
     // Collapse equivalents: follow one level to the canonical net name.

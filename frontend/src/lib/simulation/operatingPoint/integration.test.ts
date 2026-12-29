@@ -73,6 +73,46 @@ describe("integration helpers", () => {
     expect(ctx.exportedNames["7"]).toBe("net_out_1");
   });
 
+  test("explicit net aliases filter subcircuit scope and export aliased deck names", () => {
+    const bandgap = `.subckt bandgap GND ref VCC_1 GND_1
+Q10 Net_35 Net_35 GND 0 npn
+R1 ref VCC_1 1k
+.ends bandgap`;
+    const namedNets = new Map<number, string>([
+      [1, "GND"],
+      [113, "Net 54"],
+      [126, "Net 116"],
+      [169, "Net 70"],
+      [200, "Unrelated"],
+    ]);
+    const netAliases = new Map<number, string>([
+      [113, "VCC_1"],
+      [126, "ref"],
+      [169, "GND_1"],
+    ]);
+    const config: DcSetupConfig = {
+      mode: "dcSetup",
+      excitations: [
+        { terminal: "GND", kind: "reference" },
+        { terminal: "VCC_1", kind: "dc_voltage", value: 5 },
+      ],
+    };
+    const ctx = buildDutMappingContext({
+      scope: { kind: "subcircuit", name: "bandgap" },
+      dutNetlist: bandgap,
+      namedNets,
+      netAliases,
+      config,
+    });
+    // Net 113/126/169 only match the bandgap netlist through their aliases.
+    expect([...ctx.namedNets.keys()]).toEqual([1, 113, 126, 169]);
+    expect(ctx.exportedNames["1"]).toBe("0");
+    expect(ctx.globals["1"]).toBe("0");
+    expect(ctx.exportedNames["113"]).toBe("VCC_1");
+    expect(ctx.exportedNames["126"]).toBe("ref");
+    expect(ctx.exportedNames["169"]).toBe("GND_1");
+  });
+
   test("isDcSetupConfigured requires reference and at least one value", () => {
     expect(isDcSetupConfigured(undefined)).toBe(false);
     expect(isDcSetupConfigured({ mode: "dcSetup", excitations: [{ terminal: "GND", kind: "reference" }] })).toBe(false);

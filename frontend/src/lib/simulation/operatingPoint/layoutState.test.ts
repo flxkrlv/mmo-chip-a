@@ -374,6 +374,52 @@ describe("resolveOperatingPointLayout — independent DC voltage overlay", () =>
   });
 });
 
+describe("resolveOperatingPointLayout — hierarchical mapping", () => {
+  test("remaps stored nested vectors onto MMO nets using the derived deck hierarchy", () => {
+    const nestedDut = `.subckt inner GND ref VCC_1 GND_1
+R1 ref GND 10k
+R2 ref GND_1 5k
+.ends inner
+.subckt top GND VCC
+X1 GND ref VCC_1 GND_1 inner
+R4 VCC Net_35 1k
+.ends top`;
+    const nestedScope: OperatingPointScope = { kind: "full", name: "top" };
+    const nestedCtx = context({
+      scope: nestedScope,
+      dutName: "top",
+      dutLabel: "DUT: top",
+      dutNetlist: nestedDut,
+      customTestbenchNetlist: nestedDut,
+      namedNets: new Map<number, string>([
+        [1, "GND"],
+        [2, "VCC"],
+        [3, "ref"],
+        [4, "GND_1"],
+        [5, "Net 35"],
+      ]),
+    });
+    const store = storeWithSnapshot({
+      ctx: nestedCtx,
+      nodeVoltages: {
+        "v(vcc)": 5,
+        "v(x1.ref)": 0.72,
+        "v(x1.gnd_1)": 4.64,
+        "v(x1.net_35)": 0.64,
+      },
+    });
+    const out = resolve(store, { context: nestedCtx });
+    expect(out.status).toBe("valid");
+    expect(out.mappedCount).toBe(5);
+    expect(out.totalCount).toBe(5);
+    expect(out.hints?.nodes.GND?.voltage).toBe(0);
+    expect(out.hints?.nodes.VCC?.voltage).toBe(5);
+    expect(out.hints?.nodes.ref?.voltage).toBe(0.72);
+    expect(out.hints?.nodes.GND_1?.voltage).toBe(4.64);
+    expect(out.hints?.nodes["Net 35"]?.voltage).toBe(0.64);
+  });
+});
+
 describe("verticalPlacementFromPreferences", () => {
   test("auto/undefined/invalid values disable the budget", () => {
     expect(verticalPlacementFromPreferences({ maxDeviceRows: null, rowLimitMode: "soft" })).toEqual({});

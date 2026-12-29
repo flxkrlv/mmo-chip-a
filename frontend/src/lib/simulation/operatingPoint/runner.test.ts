@@ -425,3 +425,60 @@ describe("remapSnapshot / composeModelDiagnostics", () => {
     expect(diag.warnings.length).toBeGreaterThan(0);
   });
 });
+
+describe("runOperatingPoint — hierarchical node mapping", () => {
+  test("maps nested subcircuit nodes and collapsed ports from the derived deck", async () => {
+    const nestedDut = `.subckt inner GND ref VCC_1 GND_1
+R1 ref GND 10k
+R2 ref GND_1 5k
+.ends inner
+.subckt top GND VCC
+X1 GND ref VCC_1 GND_1 inner
+R4 VCC Net_35 1k
+.ends top`;
+    const deps = makeDeps({
+      runSimulation: vi.fn(async () => makeResult([
+        { name: "v(vcc)", type: "voltage", value: 5 },
+        { name: "v(x1.ref)", type: "voltage", value: 0.72 },
+        { name: "v(x1.gnd_1)", type: "voltage", value: 4.64 },
+        { name: "v(x1.net_35)", type: "voltage", value: 0.64 },
+        { name: "v(x1.x1.net_35)", type: "voltage", value: 0.63 },
+      ])),
+    });
+    const res = await runOperatingPoint(makeInput({
+      scope: { kind: "full", name: "top" },
+      dutNetlist: nestedDut,
+      dutName: "top",
+      terminals: ["GND", "VCC"],
+      config: {
+        mode: "dcSetup",
+        excitations: [
+          { terminal: "GND", kind: "reference" },
+          { terminal: "VCC", kind: "dc_voltage", value: 5 },
+        ],
+      },
+      namedNets: [
+        [1, "GND"],
+        [2, "VCC"],
+        [3, "ref"],
+        [4, "GND_1"],
+        [5, "Net 35"],
+        [6, "VCC_1"],
+      ],
+      exportedNames: { 1: "0", 5: "Net_35" },
+      globals: {},
+      deps,
+    }));
+    expect(res.snapshot.status).toBe("valid");
+    expect(res.mapping.hints.GND?.voltage).toBe(0);
+    expect(res.mapping.hints.VCC?.voltage).toBe(5);
+    expect(res.mapping.hints.ref?.voltage).toBe(0.72);
+    expect(res.mapping.hints.GND_1?.voltage).toBe(4.64);
+    expect(res.mapping.hints["Net 35"]?.voltage).toBe(0.64);
+    // VCC_1 is a top-level local net that also matches x1.x1.vcc_1 in the
+    // deck; only x1.vcc_1 is actually driven here, so no guessed leaf match.
+    expect(res.mapping.hints.VCC_1).toBeUndefined();
+    expect(res.mapping.mappedCount).toBe(5);
+    expect(res.mapping.totalCount).toBe(6);
+  });
+});

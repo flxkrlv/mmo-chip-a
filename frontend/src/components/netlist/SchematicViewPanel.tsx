@@ -29,6 +29,7 @@ import {
   verticalPlacementFromPreferences,
   type OperatingPointLayoutContext,
 } from "../../lib/simulation/operatingPoint/layoutState";
+import { buildConfigureOperatingPointUrl } from "../../lib/simulation/operatingPoint/dutContext";
 import { generateBlockDiagram } from "../../lib/schematic/blockDiagramFormat";
 import { NetlistSettingsPanel } from "./NetlistSettingsPanel";
 import { LayoutDiagnosticsPanel } from "./LayoutDiagnosticsPanel";
@@ -166,15 +167,14 @@ export function SchematicViewPanel({
       onConfigureOperatingPoint();
       return;
     }
-    const query = new URLSearchParams();
-    if (dieId) query.set("die", dieId);
-    const dut = operatingPointContext?.scope.kind === "subcircuit"
-      ? operatingPointContext.scope.name
-      : operatingPointContext?.dutName ?? moduleName;
-    if (dut) query.set("dut", dut);
-    query.set("dcsetup", "1");
-    query.set("returnTo", `${location.pathname}${location.search}`);
-    navigate(`/spice-sim?${query.toString()}`);
+    navigate(buildConfigureOperatingPointUrl({
+      dieId,
+      pathname: location.pathname,
+      search: location.search,
+      scope: operatingPointContext?.scope ?? null,
+      dutName: operatingPointContext?.dutName,
+      moduleName,
+    }));
   }, [onConfigureOperatingPoint, dieId, operatingPointContext, moduleName, location.pathname, location.search, navigate]);
   const operatingPointScopeLabel = operatingPointContext
     ? `${operatingPointContext.dutLabel ?? operatingPointContext.scope.name}${operatingPointContext.scope.instancePath ? ` · ${operatingPointContext.scope.instancePath}` : ""}`

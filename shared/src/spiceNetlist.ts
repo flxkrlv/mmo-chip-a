@@ -487,10 +487,22 @@ export function autoInstantiateDut(netlist: string): { netlist: string; notes: s
   const lines = netlist.split(/\r?\n/);
 
   const subckts = new Map<string, string[]>();
+  const instantiated = new Set<string>();
   let current: string | null = null;
   let currentPorts: string[] = [];
   let instanceLine = -1;
   let instanceNodes: string[] = [];
+
+  // An instance line is `Xname node… subckt [params…]`: the subcircuit name is
+  // the last token that is not a `key=value` parameter or `params:` marker.
+  const subcktNameOf = (tokens: string[]): string | undefined => {
+    for (let k = tokens.length - 1; k >= 1; k -= 1) {
+      const tok = tokens[k];
+      if (!tok || tok.includes("=") || /^params:$/i.test(tok)) continue;
+      return tok;
+    }
+    return undefined;
+  };
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim();
@@ -503,15 +515,21 @@ export function autoInstantiateDut(netlist: string): { netlist: string; notes: s
       continue;
     }
     if (/^\.ends\b/i.test(line)) { current = null; continue; }
-    if (current) continue;
     if (line.startsWith(".")) continue;
     const x = /^([X]\w*)\s+(.+)$/i.exec(line);
     if (x) {
       const tokens = x[2].trim().split(/\s+/);
+      const subckt = subcktNameOf(tokens);
+      if (subckt) instantiated.add(subckt.toLowerCase());
+      if (current) continue; // instance inside a subcircuit body
       instanceLine = i;
-      instanceNodes = tokens.slice(0, -1);
-      const subckt = tokens[tokens.length - 1];
-      const ports = subckts.get(subckt);
+      const subcktIndex = subckt
+        ? tokens.findIndex((t) => t.toLowerCase() === subckt.toLowerCase())
+        : tokens.length - 1;
+      instanceNodes = tokens.slice(0, subcktIndex < 0 ? tokens.length - 1 : subcktIndex);
+      const ports = subckt
+        ? [...subckts.entries()].find(([n]) => n.toLowerCase() === subckt.toLowerCase())?.[1]
+        : undefined;
       if (ports && ports.length !== instanceNodes.length) {
         notes.push(`the ${x[1]} instance connects ${instanceNodes.length} node(s) but "${subckt}" has ${ports.length} port(s) — check the port order`);
       }
@@ -522,8 +540,13 @@ export function autoInstantiateDut(netlist: string): { netlist: string; notes: s
   if (instanceLine >= 0) return { netlist, notes, added: null };
   if (subckts.size === 0) return { netlist, notes, added: null };
 
-  // Only one candidate: the subcircuit that is not instantiated.
-  const [name, ports] = [...subckts.entries()][0];
+  // Instantiate the top-level subcircuit: the one no other subcircuit
+  // instantiates. Hierarchical netlists declare children before the top block
+  // (bandgap before the chip), so a netlist with more than one root falls back
+  // to the last declared candidate.
+  const entries = [...subckts.entries()];
+  const roots = entries.filter(([name]) => !instantiated.has(name.toLowerCase()));
+  const [name, ports] = roots.length > 0 ? roots[roots.length - 1] : entries[entries.length - 1];
   if (ports.length === 0) return { netlist, notes, added: null };
 
   const instance = `X1 ${ports.join(" ")} ${name}`;

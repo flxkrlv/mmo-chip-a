@@ -62,7 +62,10 @@ Use node voltages for placement: off**, **Show DC voltages: off**.
 | 13 | Import and export | Import/paste a SPICE netlist in Netlist; export SVG, PNG, Analog Canvas and RNL from Export | Files download/open; exported drawing matches canvas; devices/wires intact |
 | 14 | Switching blocks | Switch between two DUT blocks/subcircuits in Spice Sim, then check Schematic | Each block uses only its own DC Setup/OP; no cross-block hints |
 | 15 | No foreign or stale OP | Run `.op` on block A, switch to block B, then change block A netlist/models | Block B shows `otherBlock`/not configured; block A shows `Stale` after edit; neither applies hints |
-| 16 | Light/Dark theme | Open Settings (Ctrl+,) → Appearance → Interface theme; toggle Light and Dark | Schematic, symbols, voltage overlay colors and labels remain legible in both themes |
+| 16 | Analog Netlist vs Spice Sim layout status | Open the same die in **Spice Sim** and **Analog Netlist → Schematic → Layout settings** for the full module (`full/<module>` scope) and for a floorplan block such as `bandgap` | For the same scope both pages show the same status (`Not configured`, `Ready to run`, `Valid`, `Stale`, etc.), same mapped nets/models/DC excitation/scope; Analog Netlist never shows `unavailable`/`Not configured` when Spice Sim is configured |
+| 17 | Deep link and Configure/Return scope | Open `/analog-netlist?die=<id>&dut=bandgap`, `/analog-netlist?die=<id>&dut=<module>`, `/analog-netlist?die=<id>&dut=unknown` and choose the **Flat schematic** scope; click **Configure in Spice Sim** → **Return to schematic** | `bandgap` selects the matching region/subcircuit; the full module name (even if a region has the same name) and unknown names stay on the full/flat scope; Configure sets `dut` to the current scope (module name for full, subcircuit name for `bandgap`) and Return restores the same page/search/scope |
+| 18 | Row budget geometry progression | With DC OP off in Layout settings choose rows 2, 3, 4, …, 12, Custom 13, Custom 14 and Auto in both soft and strict; also switch between **Flat schematic** and block scopes | Each budget redraws/changes the schematic geometry and diagnostics; budgets below the baseline row count never plateau (no two different budgets with identical geometry); Auto restores the exact baseline; changing scope redraws and updates diagnostics |
+| 19 | Light/Dark theme | Open Settings (Ctrl+,) → Appearance → Interface theme; toggle Light and Dark | Schematic, symbols, voltage overlay colors and labels remain legible in both themes |
 
 ## 3. DC Setup and operating point acquisition
 
@@ -95,6 +98,20 @@ Use node voltages for placement: off**, **Show DC voltages: off**.
 2. Verify status: Disabled → Not configured / Ready to run / Valid / Partial /
    Stale / Failed / Unavailable, with mapped nets `N / M`, device models, DC
    excitation and scope shown.
+   - **Parity check:** open the same DUT scope in **Spice Sim** and **Analog
+     Netlist → Schematic → Layout settings** (full module `full/<module>` and a
+     floorplan block such as `bandgap`). Both pages must show the same status
+     and the same net/model/excitation/scope details. On `/analog-netlist` the
+     scope selector's **Flat schematic** corresponds to the full module;
+     selecting a floorplan region corresponds to its generated subcircuit
+     (`sanitizeSpiceName(region.name || Region_<id8>)`). `?dut=bandgap`
+     deep-links directly to that region; `?dut=<module>` and unknown `dut`
+     values stay on the full/flat scope; explicit **Flat schematic** wins over
+     `?dut=`.
+   - **Configure/Return check:** from each scope click **Configure in Spice
+     Sim**; the URL must carry `dut=<module>` for full or `dut=<subcircuit>`
+     for a region, and **Return to schematic** must restore the same
+     `/analog-netlist` search/scope.
 3. Toggle **Use node voltages for placement** on. Keep **Voltage influence:
    Balanced**. Click **Arrange**. Confirm diagnostics show strategy
    `Semantic + OP`, OP `valid` (or `partial` with warnings), mapped/usable/
@@ -124,12 +141,16 @@ Use node voltages for placement: off**, **Show DC voltages: off**.
 ## 5. Independent vertical row budget
 
 1. With OP guidance off, open **Layout settings → Vertical placement**.
-2. Select preset rows 3, 4, 6, 12 and **Custom** (enter a positive integer;
-   invalid input such as 0/-1/decimal shows a validation message and is not
-   applied). Confirm rows and `limit met/exceeded` in the compact diagnostics
-   bar update after Arrange. Changing the selection must visibly redraw the
-   schematic (device transforms/SVG change), not merely persist the preference;
-   this must hold for both soft and strict without any `.op`.
+2. Select preset rows 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 and **Custom** (enter a
+   positive integer such as 13 or 14; invalid input such as 0/-1/decimal shows a
+   validation message and is not applied). Confirm rows and `limit met/exceeded`
+   in the compact diagnostics bar update after Arrange. Changing the selection
+   must visibly redraw the schematic (device transforms/SVG/geometry signature
+   change), not merely persist the preference; this must hold for both soft and
+   strict without any `.op`. On a wide multi-stack schematic, every distinct
+   budget below the baseline visual row count must yield a distinct geometry
+   (no plateau where e.g. budgets 8–12 draw identically while 13 jumps); budgets
+   at or above the baseline row count leave the baseline unchanged.
 3. Select **Auto** and Arrange: baseline layout is reproduced byte-for-byte
    (same device positions/geometry signature), no row limit diagnostics.
 4. Keep rows = 3 and switch **Prefer limit (soft)** vs **Strict limit**. Soft

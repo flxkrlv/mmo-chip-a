@@ -49,6 +49,8 @@ export interface DcSetupWorkspaceProps {
   selection: SpiceModelSelection;
   customModels: string;
   namedNets: Map<number, string>;
+  /** Explicit deck net aliases (net id → exported alias). */
+  netAliases?: Map<number, string>;
   selectedDeviceNames?: string[];
   backend: OperatingPointBackend;
   onBackendChange: (backend: OperatingPointBackend) => void;
@@ -259,6 +261,7 @@ export function DcSetupWorkspace({
   selection,
   customModels,
   namedNets,
+  netAliases,
   selectedDeviceNames,
   backend,
   onBackendChange,
@@ -312,10 +315,11 @@ export function DcSetupWorkspace({
       scope,
       dutNetlist,
       namedNets,
+      netAliases,
       selectedDeviceNames,
       config,
     }),
-    [scope, dutNetlist, namedNets, selectedDeviceNames, config],
+    [scope, dutNetlist, namedNets, netAliases, selectedDeviceNames, config],
   );
 
   const deckResult = useMemo(

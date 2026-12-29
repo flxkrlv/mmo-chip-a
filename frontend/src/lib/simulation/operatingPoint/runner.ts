@@ -26,6 +26,7 @@ import {
   type MappingFingerprintInput,
 } from "./fingerprints";
 import {
+  buildHierarchyNodeMap,
   mapOperatingPointToHints,
   type NamedNetsInput,
 } from "./nodeMapping";
@@ -159,7 +160,10 @@ function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> 
   });
 }
 
-function emptyMapping(input: RunOperatingPointInput): NodeMappingResult {
+function emptyMapping(
+  input: RunOperatingPointInput,
+  hierarchyNodes?: Record<string, string[]>,
+): NodeMappingResult {
   return mapOperatingPointToHints({
     namedNets: input.namedNets,
     nodeVoltages: {},
@@ -169,6 +173,7 @@ function emptyMapping(input: RunOperatingPointInput): NodeMappingResult {
     globals: input.globals,
     equivalents: input.equivalents,
     instancePath: input.scope.instancePath,
+    hierarchyNodes,
   });
 }
 
@@ -271,6 +276,7 @@ async function runOperatingPointInternal(input: RunOperatingPointInput): Promise
     selection: input.selection,
     customModels: input.customModels,
   });
+  const hierarchyNodes = buildHierarchyNodeMap(deckResult.deck);
 
   const duration = () => Math.max(0, (deps.now ? deps.now() : Date.now()) - startedAt);
   const deckMessages = dedupeMessages([
@@ -281,7 +287,7 @@ async function runOperatingPointInternal(input: RunOperatingPointInput): Promise
 
   // ── validation failure: do not launch ngspice ──────────────────
   if (!deckResult.valid) {
-    const mapping = emptyMapping(input);
+    const mapping = emptyMapping(input, hierarchyNodes);
     const messages = dedupeMessages([
       ...deckMessages,
       {
@@ -313,7 +319,7 @@ async function runOperatingPointInternal(input: RunOperatingPointInput): Promise
 
   // ── pre-aborted ────────────────────────────────────────────────
   if (input.signal?.aborted) {
-    const mapping = emptyMapping(input);
+    const mapping = emptyMapping(input, hierarchyNodes);
     const diagnostics: OperatingPointDiagnostics = {
       messages: dedupeMessages([
         ...deckMessages,
@@ -388,7 +394,7 @@ async function runOperatingPointInternal(input: RunOperatingPointInput): Promise
   }
 
   if (failure || !rawResult) {
-    const mapping = emptyMapping(input);
+    const mapping = emptyMapping(input, hierarchyNodes);
     const ngspiceErrors = failure?.ngspiceErrors ?? [];
     const messages: DiagnosticMessage[] = [...deckMessages];
     messages.push({
@@ -433,7 +439,7 @@ async function runOperatingPointInternal(input: RunOperatingPointInput): Promise
   });
 
   if (points !== 1 || dataEntries.length === 0) {
-    const mapping = emptyMapping(input);
+    const mapping = emptyMapping(input, hierarchyNodes);
     const code = points === 0 || dataEntries.length === 0 ? "no_operating_point_data" : "not_single_point";
     const text = points === 0 || dataEntries.length === 0
       ? "Simulation produced no operating-point data."
@@ -477,7 +483,7 @@ async function runOperatingPointInternal(input: RunOperatingPointInput): Promise
   }
 
   if (Object.keys(nodeVoltages).length === 0) {
-    const mapping = emptyMapping(input);
+    const mapping = emptyMapping(input, hierarchyNodes);
     const text = nonFiniteVectors.length > 0
       ? "Simulation returned only non-finite node voltages."
       : "Simulation returned no finite node voltages.";
@@ -505,6 +511,7 @@ async function runOperatingPointInternal(input: RunOperatingPointInput): Promise
     globals: input.globals,
     equivalents: input.equivalents,
     instancePath: input.scope.instancePath,
+    hierarchyNodes,
   });
 
   const messages: DiagnosticMessage[] = [...deckMessages];
@@ -620,7 +627,7 @@ async function runOperatingPointInternal(input: RunOperatingPointInput): Promise
 /** Re-map an existing snapshot without running ngspice again. */
 export function remapSnapshot(
   snapshot: DcOperatingPointSnapshot,
-  input: Pick<NodeMappingInputForRemap, "namedNets" | "exportedNames" | "aliases" | "globals" | "equivalents">,
+  input: Pick<NodeMappingInputForRemap, "namedNets" | "exportedNames" | "aliases" | "globals" | "equivalents" | "hierarchyNodes">,
 ): NodeMappingResult {
   return mapOperatingPointToHints({
     namedNets: input.namedNets,
@@ -631,6 +638,7 @@ export function remapSnapshot(
     globals: input.globals,
     equivalents: input.equivalents,
     instancePath: snapshot.scope.instancePath,
+    hierarchyNodes: input.hierarchyNodes,
   });
 }
 

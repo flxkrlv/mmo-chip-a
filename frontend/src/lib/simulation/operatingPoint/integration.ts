@@ -31,6 +31,8 @@ export interface BuildDutMappingInput {
   scope: OperatingPointScope;
   dutNetlist: string;
   namedNets: NamedNetsInput;
+  /** Explicit deck net aliases (net id → exported alias, e.g. `VCC_1`). */
+  netAliases?: Map<number, string>;
   /** Device instance names that belong to the selected scope (optional). */
   selectedDeviceNames?: string[];
   config?: Pick<DcSetupConfig, "mode" | "excitations" | "customReferenceTerminal">;
@@ -146,9 +148,15 @@ export function buildDutMappingContext(input: BuildDutMappingInput): DutMappingC
     // instance names are available, intersect with their net IDs.
     const byToken = new Map<number, string>();
     for (const [id, name] of entries) {
-      const key = canonicalNetKey(name);
-      const sanitizedKey = canonicalNetKey(sanitizeSpiceNetName(name));
-      if (tokenKeys.has(key) || tokenKeys.has(sanitizedKey)) byToken.set(id, name);
+      const candidates = [name];
+      const alias = input.netAliases?.get(id);
+      if (alias) candidates.push(alias);
+      const matches = candidates.some((candidate) => {
+        const key = canonicalNetKey(candidate);
+        const sanitizedKey = canonicalNetKey(sanitizeSpiceNetName(candidate));
+        return tokenKeys.has(key) || tokenKeys.has(sanitizedKey);
+      });
+      if (matches) byToken.set(id, name);
     }
     scopeNets = byToken.size > 0 ? byToken : new Map<number, string>();
     if (deviceNameSet.size > 0) {
@@ -179,7 +187,7 @@ export function buildDutMappingContext(input: BuildDutMappingInput): DutMappingC
       exportedNames[String(id)] = "0";
       globals[String(id)] = "0";
     } else {
-      exportedNames[String(id)] = sanitizeSpiceNetName(name);
+      exportedNames[String(id)] = sanitizeSpiceNetName(input.netAliases?.get(id) ?? name);
     }
   }
 

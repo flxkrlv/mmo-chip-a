@@ -23,6 +23,7 @@ import {
   isDcSetupConfigured,
   type DutMappingContext,
 } from "./integration";
+import { buildHierarchyNodeMap } from "./nodeMapping";
 import { remapSnapshot } from "./runner";
 import type { DcOperatingPointStore } from "./store";
 import type {
@@ -83,6 +84,8 @@ export interface OperatingPointLayoutContext {
   selection?: SpiceModelSelection;
   customModels?: string;
   namedNets: Map<number, string>;
+  /** Explicit deck net aliases (net id → exported alias). */
+  netAliases?: Map<number, string>;
   selectedDeviceNames?: string[];
   backend: OperatingPointBackend;
   binPath?: string;
@@ -245,6 +248,7 @@ function resolveOperatingPointLayoutEnabled(
     scope: context.scope,
     dutNetlist: context.dutNetlist,
     namedNets: context.namedNets,
+    netAliases: context.netAliases,
     selectedDeviceNames: context.selectedDeviceNames,
     config: effectiveConfig,
   });
@@ -306,6 +310,7 @@ function resolveOperatingPointLayoutEnabled(
       namedNets: mapping.namedNets,
       exportedNames: mapping.exportedNames,
       globals: mapping.globals,
+      hierarchyNodes: buildHierarchyNodeMap(deckResult.deck),
     });
     const diagnostics = dedupeMessages([
       ...deckMessagesOf(deckResult),

@@ -181,7 +181,7 @@ export function fingerprintMapping(input: MappingFingerprintInput = {}): string 
     .toLowerCase()
     .replace(/^\.+|\.+$/g, "")
     .replace(/\.+/g, ".");
-  return stableHash64(`mapping|${path}|${exported}|${aliases}|${equivalents}`);
+  return stableHash64(`mapping|v2|${path}|${exported}|${aliases}|${equivalents}`);
 }
 
 export interface ComputeFingerprintsInput {

@@ -84,6 +84,23 @@ X1 out vcc 0 ref bandgap
   expect(added).toBeNull();
 });
 
+test("autoInstantiateDut instantiates the top subcircuit, not its first declared child", () => {
+  const { netlist, added } = autoInstantiateDut(`.subckt bandgap GND ref VCC GND_1
+R1 ref GND 1k
+.ends bandgap
+
+.subckt chip GND VCC
+X1 GND ref VCC GND_1 bandgap
+R2 VCC ref 1k
+.ends chip
+
+VDD VCC 0 DC 5
+.op`);
+  expect(added).toBe("X1 GND VCC chip");
+  expect(netlist).toMatch(/^X1 GND VCC chip$/m);
+  expect(netlist.match(/^X1 GND ref VCC GND_1 bandgap$/gm)).toHaveLength(1);
+});
+
 test("dedupeDeviceLines removes a repeated instance", () => {
   const { netlist, dropped } = dedupeDeviceLines(`VDD VCC 0 DC 5
 RLOAD OUT 0 10k

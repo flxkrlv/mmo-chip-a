@@ -12,10 +12,16 @@ import { SubBar } from "../components/shell/SubBar";
 import { PanelToggle, usePanelCollapsed } from "../components/shell/PanelToggle";
 import { WaveformViewer, type WaveformViewerHandle } from "../components/simulation/WaveformViewer";
 import { SchematicViewPanel } from "../components/netlist/SchematicViewPanel";
-import { SubcircuitPicker, parseSubcircuits, filterTopLevel, type SubcircuitEntry } from "../components/simulation/SubcircuitPicker";
+import { SubcircuitPicker } from "../components/simulation/SubcircuitPicker";
 import { DirectiveEditor, DEFAULT_DIRECTIVES } from "../components/simulation/DirectiveEditor";
 import { DcSetupWorkspace } from "../components/simulation/DcSetupWorkspace";
-import { scopeForDut, type OperatingPointLayoutContext } from "../lib/simulation/operatingPoint";
+import {
+  buildOperatingPointDutContext,
+  buildOperatingPointDutInventory,
+  mergeOperatingPointSpiceConfig,
+} from "../lib/simulation/operatingPoint";
+import { findRegionForSubcircuit, findSubcircuitForRegion } from "../lib/simulation/operatingPoint/dutContext";
+import { DEFAULT_MODEL_FILE } from "../lib/simulation/defaultModelFile";
 import { useI18n } from "../i18n/useI18n";
 import { CollapsibleSection } from "../components/simulation/CollapsibleSection";
 import { SpiceChatPanel } from "../components/simulation/SpiceChatPanel";
@@ -24,15 +30,12 @@ import { TestbenchSchematic } from "../components/simulation/TestbenchSchematic"
 import { detectDutName } from "../lib/schematic/testbench";
 import { SettingsPanel } from "../components/dieViewer/SettingsPanel";
 import { initSpice, runWithStepSupport, terminateSpice } from "../lib/simulation/spiceService";
-import { spectreToNgspice } from "../lib/simulation/spectreToNgspice";
-import { findingsToSubcircuits } from "../lib/simulation/findingsToSubcircuits";
 import { useModelFile, useDirectives, useModelSelection } from "../lib/simulation/useSpicePersistence";
-import { composeSimulationNetlist, extractModelCards } from "shared/spiceModels";
+import { extractModelCards } from "shared/spiceModels";
 import { buildTestbenchViewNetlist, splitSimulationSections } from "shared/spiceNetlist";
 import { useAssistantSession } from "../state/assistantSession";
 import { useSpiceHandoff, type SpiceHandoff } from "../state/spiceHandoff";
 import { fetchLatestSpiceHandoff } from "../api/spiceHandoff";
-import { collectDieWideAnalogDevices } from "../api/dieWideAnalog";
 import type { SpiceSimulationOutput } from "../lib/simulation/types";
 import { useDie } from "../api/dies";
 import { useAnnotations } from "../api/annotations";
@@ -44,10 +47,6 @@ import { useAnalogNetlist, loadSpiceConfig } from "../api/analogNetlist";
 import { isAltGraph, isImeComposing } from "../lib/keyboard";
 import { eventKey } from "../lib/hotkeys";
 import type { SpiceConfig, SpiceDialect } from "shared";
-
-const DEFAULT_MODEL_FILE = `* ── Custom Models ──
-* .MODEL myNPN NPN (BF=200 IS=1e-16 VAF=50)
-`;
 
 const TEXTAREA_STYLE: React.CSSProperties = {
   width: "100%", minHeight: 60, padding: "6px 8px",
@@ -122,11 +121,7 @@ function SpiceSimulator({
   }, [dieId]);
 
   const mergedConfig: SpiceConfig = useMemo(
-    () => ({
-      ...spiceConfig,
-      sheetR_ohms: { ...(spiceConfig.sheetR_ohms ?? {}), ...sheetRPrefs },
-      capDensity_fF_um2: capDensityPref,
-    }),
+    () => mergeOperatingPointSpiceConfig(spiceConfig, sheetRPrefs, capDensityPref),
     [spiceConfig, sheetRPrefs, capDensityPref],
   );
 
@@ -134,32 +129,24 @@ function SpiceSimulator({
 
   const netlistResult = useAnalogNetlist(annotations, moduleName, "spectre" as SpiceDialect, mergedConfig, true, analogOverrides);
   const fullNetlistSpectre = netlistResult.data?.source ?? "";
-  const fullNetlist = useMemo(() => spectreToNgspice(fullNetlistSpectre), [fullNetlistSpectre]);
 
   // ── LLM findings as subcircuits ──
   const assistantSession = useAssistantSession((s) => s.byDieId[dieId]);
-  const findings = assistantSession?.result?.findings ?? [];
+  const findings = useMemo(() => assistantSession?.result?.findings ?? [], [assistantSession]);
 
-  // Collect all devices + named nets for findings-to-subcircuits conversion
-  const { devices: allDevices, namedNets } = useMemo(() => {
-    if (!annotations) return { devices: [], namedNets: new Map<number, string>() };
-    return collectDieWideAnalogDevices(
+  const inventory = useMemo(
+    () => buildOperatingPointDutInventory({
       annotations,
-      spiceConfig.umPerPx ?? annotations.umPerPx ?? 1.0,
+      fullNetlistSpectre,
       mergedConfig,
-    );
-  }, [annotations, spiceConfig, mergedConfig]);
-
-  const aiSubcircuits = useMemo(
-    () => findingsToSubcircuits(findings, allDevices, namedNets, mergedConfig),
-    [findings, allDevices, namedNets, mergedConfig],
+      findings,
+    }),
+    [annotations, fullNetlistSpectre, mergedConfig, findings],
   );
-
-  // Merge: .subckt from netlist + AI findings
-  const allSubcircuits = useMemo(() => {
-    const fromNetlist = filterTopLevel(parseSubcircuits(fullNetlist));
-    return [...aiSubcircuits, ...fromNetlist];
-  }, [aiSubcircuits, fullNetlist]);
+  const fullNetlist = inventory.fullNetlist;
+  const allSubcircuits = inventory.allSubcircuits;
+  const aiSubcircuits = inventory.aiSubcircuits;
+  const namedNets = inventory.namedNets;
 
   // ── State ──
   const [selectedSubcircuit, setSelectedSubcircuit] = useState<string | null>(null);
@@ -230,15 +217,6 @@ function SpiceSimulator({
   }, [ngspiceMode]);
   useEffect(() => () => terminateSpice(), []);
 
-  const selectedSubckt = useMemo(() => {
-    if (!selectedSubcircuit) return null;
-    return allSubcircuits.find((s) => s.name === selectedSubcircuit) ?? null;
-  }, [selectedSubcircuit, allSubcircuits]);
-
-  // Device instance names for the selected subcircuit — used by SchematicViewPanel
-  // to filter devices when the subcircuit name doesn't match a floorplan region.
-  const selectedDeviceNames = selectedSubckt?.deviceNames;
-
   /**
    * The DUT section: AI findings are written in Spectre, subcircuits in ngspice.
    *
@@ -246,32 +224,52 @@ function SpiceSimulator({
    * agent simulated — but only until the user picks another subcircuit, which
    * means they want the page's own again.
    */
-  const dutNetlist = useMemo(() => {
-    if (handedDut && (!selectedSubckt || selectedSubckt.name === handedDut.name)) {
-      return handedDut.netlist;
+  const dutContext = useMemo(() => buildOperatingPointDutContext({
+    dieId,
+    moduleName,
+    inventory,
+    selectedSubcircuit,
+    modelSelection,
+    customModels,
+    directives,
+    backend: ngspiceMode,
+    binPath: ngspicePath,
+    netlistOverride,
+    handedDut,
+  }), [
+    dieId, moduleName, inventory, selectedSubcircuit, modelSelection,
+    customModels, directives, ngspiceMode, ngspicePath, netlistOverride, handedDut,
+  ]);
+  const selectedSubckt = dutContext.selectedSubckt;
+  // SchematicViewPanel navigates by floorplan region id, while Spice Sim's
+  // DUT picker stores a subcircuit name. Resolve the matching region so the
+  // schematic scope and the OP context stay on the same block (and an unknown
+  // region id no longer resets the selected subcircuit to the full netlist).
+  const selectedRegionId = useMemo(
+    () => findRegionForSubcircuit(annotations?.floorplanRegions, selectedSubcircuit)?.id ?? "",
+    [annotations?.floorplanRegions, selectedSubcircuit],
+  );
+  const handleSelectSchematicRegion = useCallback((id: string | null) => {
+    if (!id) {
+      setSelectedSubcircuit(null);
+      return;
     }
-    const raw = selectedSubckt ? selectedSubckt.netlist : fullNetlist;
-    return selectedSubckt?.source === "ai" ? spectreToNgspice(raw) : raw;
-  }, [handedDut, selectedSubckt, fullNetlist]);
-
-  const simulationNetlist = useMemo(() => {
-    return composeSimulationNetlist({
-      dutNetlist,
-      directives,
-      selection: modelSelection,
-      customModels,
-      dutLabel: selectedSubckt ? `DUT: ${selectedSubckt.name}` : "Full Netlist",
-      // A flat DUT is wrapped into a .subckt of this name, so the testbench
-      // always has a block to connect the sources to.
-      dutName: selectedSubckt?.name ?? "chip",
-    });
-  }, [dutNetlist, directives, modelSelection, customModels, selectedSubckt]);
+    const region = (annotations?.floorplanRegions ?? []).find((r) => r.id === id);
+    if (!region) return;
+    const subckt = findSubcircuitForRegion(allSubcircuits, region);
+    setSelectedSubcircuit(subckt?.name ?? null);
+  }, [annotations?.floorplanRegions, allSubcircuits]);
+  // Device instance names for the selected subcircuit — used by SchematicViewPanel
+  // to filter devices when the subcircuit name doesn't match a floorplan region.
+  const selectedDeviceNames = dutContext.selectedDeviceNames;
+  const dutNetlist = dutContext.dutNetlist;
+  const simulationNetlist = dutContext.simulationNetlist;
 
   /** How many model cards the composed netlist carries. */
   const modelCardCount = useMemo(() => Object.keys(extractModelCards(simulationNetlist)).length, [simulationNetlist]);
 
   /** What actually gets simulated: the hand-edited netlist when there is one. */
-  const effectiveNetlist = netlistOverride ?? simulationNetlist;
+  const effectiveNetlist = dutContext.effectiveNetlist;
 
   /**
    * What the Testbench tab draws: the testbench elements plus ONE rectangle
@@ -405,31 +403,11 @@ function SpiceSimulator({
     return { name: selectedSubckt.name, devices: selectedSubckt.deviceCount, kind: selectedSubckt.source === "ai" ? "AI Finding" : "Subcircuit" };
   }, [selectedSubckt, moduleName, netlistResult.data?.totalDevices]);
 
-  const opScope = useMemo(
-    () => scopeForDut({ selectedSubcircuit, fullName: moduleName }),
-    [selectedSubcircuit, moduleName],
-  );
+  const opScope = dutContext.opScope;
   const opScopeKey = `${opScope.kind}:${opScope.name}:${opScope.instancePath ?? ""}`;
-  const customTestbenchNetlist = effectiveNetlist;
+  const customTestbenchNetlist = dutContext.customTestbenchNetlist;
   const [dcSetupFocusTick, setDcSetupFocusTick] = useState(0);
-  const operatingPointContext = useMemo<OperatingPointLayoutContext>(() => ({
-    dieId,
-    scope: opScope,
-    dutLabel: selectedSubckt ? `DUT: ${selectedSubckt.name}` : "Full Netlist",
-    dutName: selectedSubckt?.name ?? "chip",
-    dutNetlist,
-    customTestbenchNetlist,
-    selection: modelSelection,
-    customModels,
-    namedNets,
-    selectedDeviceNames,
-    backend: ngspiceMode,
-    binPath: ngspicePath,
-  }), [
-    dieId, opScope, selectedSubckt, dutNetlist, customTestbenchNetlist,
-    modelSelection, customModels, namedNets, selectedDeviceNames,
-    ngspiceMode, ngspicePath,
-  ]);
+  const operatingPointContext = dutContext.context;
 
   return (
     <AppShell breadcrumb="SPICE Simulation" meta={die?.name}>
@@ -540,6 +518,7 @@ function SpiceSimulator({
               selection={modelSelection}
               customModels={customModels}
               namedNets={namedNets}
+              netAliases={inventory.netAliases}
               selectedDeviceNames={selectedDeviceNames}
               backend={ngspiceMode}
               onBackendChange={setNgspiceMode}
@@ -679,7 +658,7 @@ function SpiceSimulator({
             <div style={{ flex: 1, overflow: "hidden" }}>
               {annotations ? (
                 <SchematicViewPanel annotations={annotations} moduleName={moduleName} hierarchical={true} spiceConfig={mergedConfig}
-                  floorplanRegions={annotations.floorplanRegions} selectedRegion={selectedSubcircuit} onSelectRegion={setSelectedSubcircuit}
+                  floorplanRegions={annotations.floorplanRegions} selectedRegion={selectedRegionId} onSelectRegion={handleSelectSchematicRegion}
                   selectedDeviceNames={selectedDeviceNames}
                   operatingPointContext={operatingPointContext}
                   onConfigureOperatingPoint={() => {
