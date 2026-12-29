@@ -43,11 +43,13 @@ async function runSpiceSimulationWasm(netlist: string): Promise<SimulationResult
 async function runSpiceSimulationServer(
   netlist: string,
   binPath?: string,
+  signal?: AbortSignal,
 ): Promise<SimulationResult & { notes?: string[]; warnings?: string[]; measurements?: Record<string, number> }> {
   const resp = await fetch("/api/ngspice/run", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },
     body: JSON.stringify({ netlist, binPath }),
+    ...(signal ? { signal } : {}),
   });
   if (!resp.ok) {
     const err = await resp.json().catch(() => ({ error: resp.statusText }));
@@ -266,9 +268,10 @@ export async function runSpiceSimulation(
   netlist: string,
   mode: "wasm" | "server" = "wasm",
   binPath?: string,
+  options?: { signal?: AbortSignal },
 ): Promise<SimulationResult> {
   if (mode === "server") {
-    return runSpiceSimulationServer(netlist, binPath);
+    return runSpiceSimulationServer(netlist, binPath, options?.signal);
   }
   return runSpiceSimulationWasm(netlist);
 }
