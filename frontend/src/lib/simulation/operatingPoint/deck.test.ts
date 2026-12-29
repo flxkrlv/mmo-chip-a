@@ -383,6 +383,33 @@ describe("validateModels", () => {
     expect(res.warnings.length).toBeGreaterThan(0);
   });
 
+  test("rejects non-numeric model parameters and skips simulation in the derived deck", () => {
+    const res = validateModels({
+      dutNetlist: ".model broken nmos level=notalevel vto=notanumber kp=notakp\nM1 out vdd 0 0 broken w=10u l=1u",
+    });
+    expect(res.errors.join(" ")).toContain("broken");
+    expect(res.errors.join(" ")).toContain("level=notalevel");
+    expect(res.errors.join(" ")).toContain("vto=notanumber");
+    expect(res.models.find((m) => m.name === "broken")?.warning).toContain("Malformed");
+    const deck = buildDerivedOpDeck({
+      scope: { kind: "full", name: "chip" },
+      dutNetlist: ".model broken nmos level=notalevel vto=notanumber kp=notakp\nM1 out vdd 0 0 broken w=10u l=1u\nR1 vdd out 10k",
+      terminals: ["vdd", "0", "out"],
+      config: { mode: "customTestbench", excitations: [] },
+      composedNetlist: ".model broken nmos level=notalevel vto=notanumber kp=notakp\nV1 vdd 0 5\nM1 out vdd 0 0 broken w=10u l=1u\nR1 vdd out 10k\n.op\n.end",
+    });
+    expect(deck.valid).toBe(false);
+    expect(deck.errors.some((e) => e.code === "model_validation")).toBe(true);
+  });
+
+  test("accepts numeric, brace and quoted model parameters", () => {
+    const res = validateModels({
+      dutNetlist: ".model good nmos (level=1 vto=0.7 kp={2*60u} tnom='27')\nM1 out vdd 0 0 good w=1u l=1u",
+    });
+    expect(res.errors).toEqual([]);
+    expect(res.models[0].warning).toBeUndefined();
+  });
+
   test("custom card overrides a generic library card and is not generic by default", () => {
     const res = validateModels({
       dutNetlist: ".subckt amp A B\nD1 A B diode\n.ends amp",

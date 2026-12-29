@@ -291,7 +291,9 @@ export function analyzeOperatingPointReliability(input: ReliabilityInput): Opera
     switch (letter) {
       case "r": {
         resistorCount += 1;
-        if (nodes.length >= 2) {
+        // Use device.nodes (not the ground-filtered `nodes`) so a device
+        // tied to reference node 0 still contributes its DC edge.
+        if (device.nodes.length >= 2) {
           addEdge(adjacency, device.nodes[0], device.nodes[1]);
           conductiveNodes.add(device.nodes[0]).add(device.nodes[1]);
         }
@@ -307,7 +309,7 @@ export function analyzeOperatingPointReliability(input: ReliabilityInput): Opera
       case "l":
       case "d":
       case "b": {
-        if (nodes.length >= 2) {
+        if (device.nodes.length >= 2) {
           addEdge(adjacency, device.nodes[0], device.nodes[1]);
           conductiveNodes.add(device.nodes[0]).add(device.nodes[1]);
         }

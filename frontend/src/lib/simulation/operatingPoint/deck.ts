@@ -620,6 +620,25 @@ function isGenericModelCard(_name: string, card: string): boolean {
   return false;
 }
 
+function malformedModelParameters(card: string): string[] {
+  // Drop the `.model <name> <type>` header, then inspect `key=value` pairs.
+  const body = card.trim().replace(/^\.model\s+\S+\s+\S+\s*/i, "").replace(/^\((.*)\)\s*$/s, "$1");
+  const malformed: string[] = [];
+  const re = /([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([^\s()]+)/g;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(body)) !== null) {
+    const key = match[1];
+    const value = match[2];
+    if (!value) continue;
+    // Quoted strings, brace expressions and parenthesised expressions are
+    // deliberately left to the simulator; plain values must be numeric.
+    if (/^[{"']/.test(value) || value.includes("{")) continue;
+    if (NUMBERISH_RE.test(value)) continue;
+    malformed.push(`${key}=${value}`);
+  }
+  return malformed;
+}
+
 function referencedModelsInText(text: string): string[] {
   const found: string[] = [];
   const seen = new Set<string>();
@@ -682,6 +701,7 @@ export function validateModels(input: ModelValidationInput = {}): ModelValidatio
   );
 
   const models: ModelCardDiagnostic[] = [];
+  const modelErrors: string[] = [];
   for (const name of Object.keys(allCards).sort()) {
     const card = allCards[name];
     let source: ModelCardDiagnostic["source"] = "unknown";
@@ -692,6 +712,11 @@ export function validateModels(input: ModelValidationInput = {}): ModelValidatio
     const diagnostic: ModelCardDiagnostic = { name, card, source, generic };
     if (generic) {
       diagnostic.warning = "Generic model — the simulated operating point may differ substantially from the real device.";
+    }
+    const malformed = malformedModelParameters(card);
+    if (malformed.length > 0) {
+      diagnostic.warning = `Malformed model parameter value(s): ${malformed.join(", ")}.`;
+      modelErrors.push(`Model card "${name}" has malformed parameter value(s): ${malformed.join(", ")}.`);
     }
     models.push(diagnostic);
   }
@@ -712,6 +737,7 @@ export function validateModels(input: ModelValidationInput = {}): ModelValidatio
   if (missingModels.length > 0) {
     errors.push(`Model(s) referenced by devices but not defined: ${missingModels.join(", ")}.`);
   }
+  errors.push(...modelErrors);
 
   return {
     models,

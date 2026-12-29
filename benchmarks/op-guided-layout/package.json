@@ -1,0 +1,10 @@
+{
+  "name": "op-guided-layout-benchmark",
+  "private": true,
+  "type": "module",
+  "description": "Local benchmark runner and self-contained comparison gallery for the op-guided analog layout feature.",
+  "scripts": {
+    "run": "tsx run.ts",
+    "gallery": "node serve.mjs"
+  }
+}

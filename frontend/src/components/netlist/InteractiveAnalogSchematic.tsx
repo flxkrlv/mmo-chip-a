@@ -287,6 +287,8 @@ export function InteractiveAnalogSchematic({
         rails, vdd, gnd, strategy: layoutStrategy, direction: layoutDirection,
         compaction: compactionLevel, nodeNode, betweenLayers, edgeEdge, edgeNode, favorStraightEdges,
         hideStandardMosBulk: !showMosBulk,
+        electricalHints,
+        verticalPlacement,
       });
       const saved = layouts[collapseEquivalents ? `${cell.layoutScopeKey}:equivalent` : cell.layoutScopeKey];
       cells.push({
@@ -308,7 +310,7 @@ export function InteractiveAnalogSchematic({
     return cells;
   }, [blockCells, namedNets, vdd, gnd, capDensity, sheetR, collapseEquivalents, engine, rails, layoutStrategy,
     layoutDirection, compactionLevel, nodeNode, betweenLayers, edgeEdge, edgeNode, favorStraightEdges,
-    showMosBulk]);
+    showMosBulk, electricalHints, verticalPlacement]);
 
   if (layoutError) {
     return (

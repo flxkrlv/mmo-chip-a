@@ -142,3 +142,82 @@ last-entry fallback when instantiation evidence is ambiguous.
 8. **Gate 8:** Synthetic fixtures (18 required circuits), baseline regression
    tests, benchmark modes A–G and metrics, local HTML comparison gallery, docs
    suite and full test/build verification.
+
+## Implemented architecture (Gates 0–8)
+
+### MMO-CHIP-A
+
+- `frontend/src/lib/simulation/operatingPoint/` is a framework-independent
+  module suite: `types.ts` (serializable model), `store.ts` (observable,
+  storage-backed per project/die/scope snapshots and DC Setup configs),
+  `deck.ts` (derived `.op` deck only; never mutates DUT/testbench), `runner.ts`
+  (WASM/server backends, single-point validation, timeout/cancel, in-flight
+  registry), `nodeMapping.ts` (exact canonical chain, aliases, sanitization,
+  hierarchy, collapse equivalents, conflicts excluded — never zero default),
+  `reliability.ts` (explicit heuristic findings with per-net confidence
+  factors), `fingerprints.ts` (64-bit FNV-1a netlist/models/excitation/mapping
+  fingerprints; layout/view state excluded), `layoutState.ts` (pure resolver
+  for statuses `disabled/notConfigured/readyToRun/running/valid/partial/stale/
+  failed/unavailable`, `otherBlock`, `canApplyHints`, independent
+  `overlayHints`, validated `verticalPlacementFromPreferences`),
+  `integration.ts`/`setup.ts`/`dcSetupState.ts`/`runs.ts`/
+  `useOperatingPointLayout.ts`, and `layoutBenchmark.ts` (deterministic
+  framework-free metrics/modes).
+- UI: `DcSetupWorkspace.tsx` (DC Setup / Custom testbench, suggestions from
+  pin names only, sources/deck preview, model warnings, Run `.op`/Cancel) in
+  `SpiceSimulationPage.tsx`; `SchematicViewPanel.tsx` resolves OP hints and
+  passes `electricalHints`/`verticalPlacement`/overlay props to
+  `InteractiveAnalogSchematic.tsx`; `NetlistSettingsPanel.tsx` hosts vertical
+  placement and the experimental OP section; `LayoutDiagnosticsPanel.tsx`
+  shows compact/full diagnostics; preferences gain
+  `useOperatingPoint:false`, `voltageInfluence:"balanced"`,
+  `showNodeVoltages:false`, `maxDeviceRows:null`, `rowLimitMode:"soft"` in
+  `shared/src/settings.ts`/`state/preferences.ts`/`settingTiers`.
+- `shared/src/spiceNetlist.ts` normalizes native Spectre bare
+  `subckt`/`ends`; `SubcircuitPicker`/Spice Sim DUT discovery prefers
+  uninstantiated blocks from X-instances with legacy fallback.
+- Local integration: `scripts/link-netlistdraw-local.mjs` copies built
+  NetlistDraw `dist` packages into `node_modules` without changing
+  `package-lock.json`; `npm run netlistdraw:link` wraps it.
+
+### NetlistDraw
+
+- `packages/core/src/layout/electrical.ts`: public `ElectricalLayoutHints`,
+  `ElectricalNodeHint`, `VerticalPlacementOptions`, canonical net keys,
+  validation (`TypeError`/`RangeError`), resolution, deadbands/confidence
+  thresholds, principal-terminal extraction, voltage order and relative
+  potential normalization, orientation hints and `operatingPointStatus`.
+- `packages/core/src/layout/placement.ts` + `semantic.ts` + `engine.ts`:
+  OP-guided graphical orientations and semantic band ordering with bounded
+  insertion sweeps (P1 supply > P2 pairs > P3 voltage), placement-stage soft/
+  strict row budget for both semantic folding and ELK/grid reflow with
+  local re-routing, semantic group preservation diagnostics, and unchanged
+  baseline paths when both inputs are absent.
+- `packages/core/src/render/voltageOverlay.ts` + `render/svg.ts`: independent
+  DC voltage overlay labels (auto nV/mV/V/kV units, collision-aware, unknown
+  omitted, excluded from UI SVG/PNG exports by default, opt-in via
+  `renderSchematicSvg` options).
+- `packages/react/src/InteractiveSchematic.tsx` + `voltageOverlay.tsx`: canvas
+  props `electricalHints`, `overlayHints`, `showNodeVoltages`,
+  `verticalPlacement`, `onDiagnostics`; overlay independent of placement;
+  theme-aware colors.
+- `packages/core/src/generate.ts` forwards `options.layout` (including
+  `hideStandardMosBulk`, hints and row budget) to main and child cells.
+- Core/React remain free of ngspice, WASM, MMO-CHIP-A, server, model or
+  testbench imports.
+
+### Compatibility and defaults
+
+- `useOperatingPoint = false` and `maxDeviceRows = undefined` reproduce the
+  existing baseline; the benchmark verifies 18/18 deterministic baselines and
+  Gate 8 regression suites in both repositories cover electrical equivalence,
+  terminal IDs, device/net preservation, overlaps, collapse equivalents, MOS
+  bulk visibility, hierarchy, manual placement/saved positions, import/export,
+  block switching, stale/foreign OP, and Light/Dark themes.
+- OP hints and the row budget are independent: overlay ignores placement
+  toggle, row budget works with hints off, stale/foreign/failed snapshots
+  expose neither hints nor overlay.
+- Detailed design and results: `operating-point.md`, `node-mapping.md`,
+  `placement-algorithm.md`, `row-budget.md`, `benchmark.md`,
+  `limitations.md`, `manual-test-plan.md`, and the final report
+  (`final-report.md`).

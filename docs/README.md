@@ -49,6 +49,21 @@ Start with the user guide and the build guide for your target.
 - Gate 10: [final report](reports/gate10-final-report.md) · [Electron vs Tauri benchmark](reports/gate10-benchmark-report.md)
 - Advanced image registration: [final report](reports/advanced-image-registration-report.md) · [accuracy and benchmarks](reports/advanced-image-registration-benchmarks.md) · [E2E metrics](reports/screenshots/advanced-image-registration/metrics.json)
 
+## OP-guided layout (experimental)
+
+Documentation suite for the optional DC operating-point-guided placement,
+independent vertical row budget and DC voltage overlay:
+
+- [Architecture and baseline audit](op-guided-layout/architecture.md)
+- [Operating point in MMO-CHIP-A](op-guided-layout/operating-point.md)
+- [Node mapping](op-guided-layout/node-mapping.md)
+- [Placement algorithm](op-guided-layout/placement-algorithm.md)
+- [Vertical row budget](op-guided-layout/row-budget.md)
+- [Benchmark](op-guided-layout/benchmark.md)
+- [Limitations](op-guided-layout/limitations.md)
+- [Manual test plan](op-guided-layout/manual-test-plan.md)
+- [Final report](op-guided-layout/final-report.md)
+
 ## Releases
 
 - [v1.9-alpha](releases/RELEASE_v1.9-alpha.md)

@@ -56,6 +56,33 @@ describe("operating-point reliability heuristics", () => {
     expect(applied.hints.VDD).toEqual({ voltage: 5, confidence: 1 });
   });
 
+  test("devices tied to reference node 0 still form DC paths (no false no_dc_path)", () => {
+    const flatNetlist = `.model nch nmos level=1 vto=0.7 kp=120u
+V1 vdd 0 10
+R1 vdd mid 1k
+R2 mid out 1k
+R3 out 0 1k
+M1 out vdd 0 0 nch w=10u l=1u
+.op
+.end`;
+    const flatMapping = mapOperatingPointToHints({
+      namedNets: [[1, "vdd"], [2, "mid"], [3, "out"], [4, "0"]],
+      nodeVoltages: { vdd: 10, mid: 6.667, out: 3.333, "0": 0 },
+      exportedNames: { "4": "0" },
+      globals: { "4": "0" },
+    });
+    const reliability = analyzeOperatingPointReliability({
+      dutNetlist: flatNetlist,
+      config: { mode: "customTestbench", excitations: [] },
+      nodeVoltages: { vdd: 10, mid: 6.667, out: 3.333, "0": 0 },
+      mapping: flatMapping,
+      terminals: [],
+    });
+    expect(reliability.findings.map((f) => f.code)).not.toContain("no_dc_path");
+    expect(reliability.findings.map((f) => f.code)).not.toContain("floating_nodes");
+    expect(reliability.netConfidenceFactors).toEqual({});
+  });
+
   test("marks every finding as heuristic and converts them to diagnostic messages", () => {
     const input = baseInput({ nodeVoltages: { "v(vdd)": Number.NaN } });
     const reliability = analyzeOperatingPointReliability(input);

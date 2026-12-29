@@ -1,0 +1,151 @@
+{
+  "suite": "op-guided-layout",
+  "description": "Open synthetic SPICE circuits for comparing deterministic semantic/ELK layout, vertical row budgets and optional DC operating-point guidance.",
+  "simulation": "Real ngspice (eecircuit-engine WASM ngspice-45.2) via MMO-CHIP-A runOperatingPoint; no artificial voltages are presented as simulation results.",
+  "circuits": [
+    {
+      "id": "01-resistive-divider",
+      "file": "circuits/01-resistive-divider.sp",
+      "title": "01 — Resistive divider",
+      "category": "passive",
+      "description": "Three equal 10 kΩ resistors across a 10 V source.",
+      "expected": "Monotonic taps: vdd=10 V, mid=6.667 V, out=3.333 V."
+    },
+    {
+      "id": "02-long-resistive-chain",
+      "file": "circuits/02-long-resistive-chain.sp",
+      "title": "02 — Long resistive chain",
+      "category": "passive",
+      "description": "Twelve 1 kΩ resistors in series across 12 V.",
+      "expected": "Each tap drops 1 V monotonically; stresses row budget and long vertical routing."
+    },
+    {
+      "id": "03-resistive-bridge",
+      "file": "circuits/03-resistive-bridge.sp",
+      "title": "03 — Resistive Wheatstone bridge",
+      "category": "passive",
+      "description": "Asymmetric divider arms with a 5 kΩ bridge resistor between a and b.",
+      "expected": "Bridge node voltages between the two divider arms; cross-branch routing."
+    },
+    {
+      "id": "04-nmos-current-mirror",
+      "file": "circuits/04-nmos-current-mirror.sp",
+      "title": "04 — NMOS current mirror",
+      "category": "current-mirror",
+      "description": "Two matched NMOS devices with a diode-connected reference and resistive loads.",
+      "expected": "Simple current mirror; semantic placement should align the mirror pair."
+    },
+    {
+      "id": "05-pmos-current-mirror",
+      "file": "circuits/05-pmos-current-mirror.sp",
+      "title": "05 — PMOS current mirror",
+      "category": "current-mirror",
+      "description": "High-side PMOS current mirror with resistor loads to ground.",
+      "expected": "Complementary orientation and rail placement for PMOS mirror."
+    },
+    {
+      "id": "06-cascode-current-mirror",
+      "file": "circuits/06-cascode-current-mirror.sp",
+      "title": "06 — Cascode current mirror",
+      "category": "current-mirror",
+      "description": "Diode-connected mirror with cascode output device and explicit bias source.",
+      "expected": "Recognizes current-mirror and cascode structures; tests row folding."
+    },
+    {
+      "id": "07-bjt-current-mirror",
+      "file": "circuits/07-bjt-current-mirror.sp",
+      "title": "07 — NPN BJT current mirror",
+      "category": "current-mirror",
+      "description": "Two NPN transistors sharing a base node with emitter at ground.",
+      "expected": "BJT mirror recognition and DC base/collector potentials."
+    },
+    {
+      "id": "08-diff-pair-active-load",
+      "file": "circuits/08-diff-pair-active-load.sp",
+      "title": "08 — Differential pair with active load",
+      "category": "amplifier",
+      "description": "NMOS input pair with PMOS current-mirror active load, tail source and output load.",
+      "expected": "Recognizes differential pair and active load; symmetry metric applies."
+    },
+    {
+      "id": "09-common-source-amplifier",
+      "file": "circuits/09-common-source-amplifier.sp",
+      "title": "09 — Common-source amplifier",
+      "category": "amplifier",
+      "description": "Single NMOS gain device with gate bias resistor and resistive drain load.",
+      "expected": "Gain-stage recognition; drain above source in DC order."
+    },
+    {
+      "id": "10-two-stage-ota",
+      "file": "circuits/10-two-stage-ota.sp",
+      "title": "10 — Two-stage Miller OTA",
+      "category": "amplifier",
+      "description": "Five-transistor input stage plus second gain stage with Miller compensation.",
+      "expected": "Largest transistor circuit; multiple recognized structures and rows."
+    },
+    {
+      "id": "11-bandgap-like",
+      "file": "circuits/11-bandgap-like.sp",
+      "title": "11 — Bandgap-like reference",
+      "category": "reference",
+      "description": "PTAT delta-Vbe pair with different saturation-current models feeding a resistor divider.",
+      "expected": "Mixed PMOS mirror and NPN pair; multiple DC node levels."
+    },
+    {
+      "id": "12-negative-supply",
+      "file": "circuits/12-negative-supply.sp",
+      "title": "12 — Negative supply amplifier",
+      "category": "supply",
+      "description": "NPN common-emitter stage biased between +1.8 V and -1.8 V.",
+      "expected": "Negative rail potentials; high-to-low ordering still places positive above negative."
+    },
+    {
+      "id": "13-dual-supply-domains",
+      "file": "circuits/13-dual-supply-domains.sp",
+      "title": "13 — Dual supply domains",
+      "category": "supply",
+      "description": "1.8 V bias dividers driving two NMOS stages powered from a 3.3 V rail.",
+      "expected": "Two distinct positive supply rails and multiple independent branches."
+    },
+    {
+      "id": "14-floating-nodes",
+      "file": "circuits/14-floating-nodes.sp",
+      "title": "14 — Floating nodes",
+      "category": "edge-case",
+      "description": "Incomplete circuit: n2 is open at DC and iso1/iso2/isog connect only through capacitance.",
+      "expected": "ngspice falls back to gmin/transient stepping with singular-matrix warnings; floating nodes resolve near 0 V and must be reported as warnings, not treated as trusted grounds."
+    },
+    {
+      "id": "15-hierarchical-subcircuits",
+      "file": "circuits/15-hierarchical-subcircuits.sp",
+      "title": "15 — Hierarchical subcircuits",
+      "category": "hierarchy",
+      "description": "Two different subcircuits instantiated at the top level plus a load.",
+      "expected": "Top-level layout shows two hierarchy blocks and a load; ports remain wired."
+    },
+    {
+      "id": "16-multiple-instances",
+      "file": "circuits/16-multiple-instances.sp",
+      "title": "16 — Multiple subcircuit instances",
+      "category": "hierarchy",
+      "description": "Four cascaded instances of the same inverter subcircuit.",
+      "expected": "Four hierarchy blocks; repeated structure and port connectivity."
+    },
+    {
+      "id": "17-invalid-models",
+      "file": "circuits/17-invalid-models.sp",
+      "title": "17 — Invalid model parameters",
+      "category": "edge-case",
+      "description": "Model card with non-numeric level/vto/kp values.",
+      "expected": "Validation marks the deck invalid before ngspice runs; OP-guided modes are skipped, layout and row budgets still compare."
+    },
+    {
+      "id": "18-long-stack-insufficient-rows",
+      "file": "circuits/18-long-stack-insufficient-rows.sp",
+      "title": "18 — Long stack vs small row budget",
+      "category": "edge-case",
+      "description": "Eight series resistors and four series diodes forming a 12-device vertical stack.",
+      "expected": "Vertical stack exceeds budgets 3/4/6 and must fold into rows; diagnostics report requested vs actual rows."
+    }
+  ]
+}
