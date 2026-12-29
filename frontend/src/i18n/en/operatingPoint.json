@@ -111,6 +111,13 @@
     "reasonInsufficientMapping": "Insufficient node mapping.",
     "reasonOtherBlock": "Operating point belongs to another block.",
     "reasonNotConfigured": "DC Setup is not configured for this DUT.",
-    "rerun": "Run .op again"
+    "rerun": "Run .op again",
+    "confidence": "Hint confidence",
+    "strictFailure": "Strict row limit {{rows}} was not met (actual {{actual}} rows).",
+    "compactRows": "{{rows}} rows",
+    "compactLimitMet": "limit {{rows}} met",
+    "compactLimitExceeded": "limit {{rows}} exceeded",
+    "compactOp": "OP {{mapped}}/{{total}} nets",
+    "compactNoData": "Layout diagnostics unavailable"
   }
 }

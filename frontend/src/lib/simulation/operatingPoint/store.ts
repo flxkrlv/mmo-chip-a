@@ -23,6 +23,9 @@ export interface KeyValueStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem?(key: string): void;
+  /** Optional enumeration support (browser `localStorage` implements these). */
+  readonly length?: number;
+  key?(index: number): string | null;
 }
 
 export class MemoryStorage implements KeyValueStorage {
@@ -250,6 +253,37 @@ export class DcOperatingPointStore {
   /** Snapshot keys currently cached in memory (for diagnostics/tests). */
   cachedSnapshotKeys(): string[] {
     return [...this.snapshots.keys()];
+  }
+
+  /**
+   * Enumerate every snapshot stored for one project/die (all scopes). Used to
+   * diagnose an operating point that belongs to another block without guessing.
+   */
+  listSnapshotsForDie(projectId: string, dieId: string): DcOperatingPointSnapshot[] {
+    const byKey = new Map<string, DcOperatingPointSnapshot>();
+    const prefix = `mmo-chip-op:snapshot:${encodePart(projectId)}:${encodePart(dieId)}:`;
+    for (const [key, snapshot] of this.snapshots) {
+      if (key.startsWith(prefix)) byKey.set(key, snapshot);
+    }
+    const storage = this.storage();
+    if (storage && typeof storage.key === "function" && typeof storage.length === "number") {
+      for (let i = 0; i < storage.length; i += 1) {
+        let key: string | null = null;
+        try { key = storage.key(i); } catch { key = null; }
+        if (!key || !key.startsWith(prefix) || byKey.has(key)) continue;
+        let raw: string | null = null;
+        try { raw = storage.getItem(key); } catch { raw = null; }
+        if (!raw) continue;
+        try {
+          const parsed: unknown = JSON.parse(raw);
+          if (isValidSnapshot(parsed)) {
+            byKey.set(key, parsed);
+            this.snapshots.set(key, parsed);
+          }
+        } catch { /* ignore corrupted entries */ }
+      }
+    }
+    return [...byKey.values()];
   }
 
   // ── DC Setup configuration ────────────────────────────────────

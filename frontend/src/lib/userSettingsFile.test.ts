@@ -108,6 +108,19 @@ describe("settings registry", () => {
     expect(validateSettingValue("netlistNodeNode", null).ok).toBe(true);
     expect(validateSettingValue("netlistNodeNode", 42).ok).toBe(true);
     expect(validateSettingValue("netlistNodeNode", "42").ok).toBe(false);
+    // Operating-point layout preferences.
+    expect(validateSettingValue("useOperatingPoint", false).ok).toBe(true);
+    expect(validateSettingValue("useOperatingPoint", "false").ok).toBe(false);
+    expect(validateSettingValue("showNodeVoltages", true).ok).toBe(true);
+    expect(validateSettingValue("voltageInfluence", "balanced").ok).toBe(true);
+    expect(validateSettingValue("voltageInfluence", "extreme").ok).toBe(false);
+    expect(validateSettingValue("rowLimitMode", "strict").ok).toBe(true);
+    expect(validateSettingValue("rowLimitMode", "loose").ok).toBe(false);
+    expect(validateSettingValue("maxDeviceRows", null).ok).toBe(true);
+    expect(validateSettingValue("maxDeviceRows", 4).ok).toBe(true);
+    expect(validateSettingValue("maxDeviceRows", 0).ok).toBe(false);
+    expect(validateSettingValue("maxDeviceRows", 2.5).ok).toBe(false);
+    expect(validateSettingValue("maxDeviceRows", "4").ok).toBe(false);
     expect(validateSettingValue("notAKey", 1).ok).toBe(false);
   });
 });

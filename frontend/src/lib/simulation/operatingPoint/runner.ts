@@ -9,6 +9,7 @@
 
 import type { SpiceModelSelection } from "shared/spiceModels";
 import type { SimulationResult } from "../types";
+import { beginOperatingPointRun, operatingPointRunKey } from "./runs";
 import {
   getSpiceErrors,
   initSpice,
@@ -212,6 +213,19 @@ function makeSnapshot(input: {
  * validation failures — those are represented by `status: invalid | failed`.
  */
 export async function runOperatingPoint(input: RunOperatingPointInput): Promise<RunOperatingPointResult> {
+  const finishRun = beginOperatingPointRun(operatingPointRunKey({
+    projectId: input.projectId,
+    dieId: input.dieId,
+    scope: input.scope,
+  }));
+  try {
+    return await runOperatingPointInternal(input);
+  } finally {
+    finishRun();
+  }
+}
+
+async function runOperatingPointInternal(input: RunOperatingPointInput): Promise<RunOperatingPointResult> {
   const deps = input.deps ?? {};
   const startedAt = deps.now ? deps.now() : Date.now();
   const id = deps.createId

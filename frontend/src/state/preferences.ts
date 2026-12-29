@@ -435,6 +435,16 @@ interface PreferencesState {
    *  moved device (default); "full" re-routes the whole net (old behavior).
    *  Shift during drag overrides to full for that gesture. */
   netlistDragMode: "surgical" | "full";
+  /** Optional DC operating-point-guided placement. Off by default. */
+  useOperatingPoint: boolean;
+  /** Relative weight of DC voltage hints when OP placement is enabled. */
+  voltageInfluence: "low" | "balanced" | "high";
+  /** Independent DC voltage overlay on the interactive schematic. */
+  showNodeVoltages: boolean;
+  /** Placement-stage maximum device rows; null = Auto (no budget). */
+  maxDeviceRows: number | null;
+  /** Soft allows documented exceptions; strict must satisfy the budget. */
+  rowLimitMode: "soft" | "strict";
   /** ngspice execution mode: "wasm" (in-browser) or "server" (backend API). */
   ngspiceMode: "wasm" | "server";
   /** Path to ngspice binary (only used in server mode). */
@@ -643,6 +653,11 @@ interface PreferencesActions {
   setNetlistShowHierarchy: (v: boolean) => void;
   setNetlistShowLegacyStatic: (v: boolean) => void;
   setNetlistDragMode: (v: "surgical" | "full") => void;
+  setUseOperatingPoint: (v: boolean) => void;
+  setVoltageInfluence: (v: "low" | "balanced" | "high") => void;
+  setShowNodeVoltages: (v: boolean) => void;
+  setMaxDeviceRows: (v: number | null) => void;
+  setRowLimitMode: (v: "soft" | "strict") => void;
   setNgspiceMode: (v: "wasm" | "server") => void;
   setNgspicePath: (v: string) => void;
   setBrowserWheelZoomEnabled: (v: boolean) => void;
@@ -814,6 +829,11 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
         netlistShowHierarchy: true,
         netlistShowLegacyStatic: false,
         netlistDragMode: "surgical",
+        useOperatingPoint: false,
+        voltageInfluence: "balanced",
+        showNodeVoltages: false,
+        maxDeviceRows: null,
+        rowLimitMode: "soft",
         ngspiceMode: "wasm",
         // ngspice_con.exe is the console build: ngspice.exe is a GUI-subsystem
         // binary whose stdout never reaches the backend, so the agent would
@@ -1229,6 +1249,20 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
         setNetlistShowHierarchy: (v) => set({ netlistShowHierarchy: v }),
         setNetlistShowLegacyStatic: (v) => set({ netlistShowLegacyStatic: v }),
         setNetlistDragMode: (v) => set({ netlistDragMode: v }),
+        setUseOperatingPoint: (v) => set({ useOperatingPoint: v }),
+        setVoltageInfluence: (v) =>
+          set({
+            voltageInfluence:
+              v === "low" || v === "balanced" || v === "high" ? v : "balanced"
+          }),
+        setShowNodeVoltages: (v) => set({ showNodeVoltages: v }),
+        setMaxDeviceRows: (v) =>
+          set({
+            maxDeviceRows:
+              typeof v === "number" && Number.isInteger(v) && v >= 1 ? v : null
+          }),
+        setRowLimitMode: (v) =>
+          set({ rowLimitMode: v === "strict" ? "strict" : "soft" }),
         setNgspiceMode: (v) => set({ ngspiceMode: v }),
         setNgspicePath: (v) => set({ ngspicePath: v }),
         setBrowserWheelZoomEnabled: (v) => set({ browserWheelZoomEnabled: v }),
@@ -1241,16 +1275,63 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
       }),
       {
         name: "mmo-chip-preferences",
-        version: 2,
+        version: 3,
         // v1 stored the label size as a preset index (0=S, 1=M, 2=L); it is
-        // a factor now.
+        // a factor now. v3 adds the optional operating-point layout keys and
+        // sanitizes persisted enum/row-limit values.
         migrate: (persisted: unknown, version: number) => {
-          if (version < 2 && persisted && typeof persisted === "object") {
+          if (persisted && typeof persisted === "object") {
             const p = persisted as Record<string, unknown>;
-            const scale = migrateLabelScale(p.reAnalogLabelScale);
-            if (scale != null) p.reAnalogLabelScale = scale;
+            if (version < 2) {
+              const scale = migrateLabelScale(p.reAnalogLabelScale);
+              if (scale != null) p.reAnalogLabelScale = scale;
+            }
+            if (version < 3) {
+              if (p.useOperatingPoint !== true) p.useOperatingPoint = false;
+              p.voltageInfluence =
+                p.voltageInfluence === "low" ||
+                p.voltageInfluence === "balanced" ||
+                p.voltageInfluence === "high"
+                  ? p.voltageInfluence
+                  : "balanced";
+              if (p.showNodeVoltages !== true) p.showNodeVoltages = false;
+              p.maxDeviceRows =
+                typeof p.maxDeviceRows === "number" &&
+                Number.isInteger(p.maxDeviceRows) &&
+                p.maxDeviceRows >= 1
+                  ? p.maxDeviceRows
+                  : null;
+              p.rowLimitMode = p.rowLimitMode === "strict" ? "strict" : "soft";
+            }
           }
           return persisted;
+        },
+        // Sanitize the operating-point layout keys on every hydration, not
+        // only when the stored schema version is old. Electrical data itself
+        // never lives in preferences (snapshots/configs are per die/scope).
+        merge: (persisted, current) => {
+          const merged = {
+            ...current,
+            ...(persisted && typeof persisted === "object"
+              ? (persisted as Partial<typeof current>)
+              : {}),
+          };
+          merged.useOperatingPoint = merged.useOperatingPoint === true;
+          merged.voltageInfluence =
+            merged.voltageInfluence === "low" ||
+            merged.voltageInfluence === "balanced" ||
+            merged.voltageInfluence === "high"
+              ? merged.voltageInfluence
+              : "balanced";
+          merged.showNodeVoltages = merged.showNodeVoltages === true;
+          merged.maxDeviceRows =
+            typeof merged.maxDeviceRows === "number" &&
+            Number.isInteger(merged.maxDeviceRows) &&
+            merged.maxDeviceRows >= 1
+              ? merged.maxDeviceRows
+              : null;
+          merged.rowLimitMode = merged.rowLimitMode === "strict" ? "strict" : "soft";
+          return merged;
         },
         // Strip out any unknown kinds that may have been persisted before a
         // schema change, so the UI never references a removed kind.
@@ -1378,6 +1459,11 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
           netlistShowHierarchy: state.netlistShowHierarchy,
           netlistShowLegacyStatic: state.netlistShowLegacyStatic,
           netlistDragMode: state.netlistDragMode,
+          useOperatingPoint: state.useOperatingPoint,
+          voltageInfluence: state.voltageInfluence,
+          showNodeVoltages: state.showNodeVoltages,
+          maxDeviceRows: state.maxDeviceRows,
+          rowLimitMode: state.rowLimitMode,
           ngspiceMode: state.ngspiceMode,
           ngspicePath: state.ngspicePath,
           browserWheelZoomEnabled: state.browserWheelZoomEnabled,

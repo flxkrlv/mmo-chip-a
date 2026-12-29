@@ -24,9 +24,12 @@ import {
   type CompactionLevel,
   type HierarchyBlock,
   type HierarchyCellInput,
+  type ElectricalLayoutHints,
+  type LayoutDiagnostics,
   type LayoutDirection,
   type LayoutStrategy,
   type SchematicScene,
+  type VerticalPlacementOptions,
 } from "netlistdraw";
 import { usePreferences } from "../../state/preferences";
 import { useWorkspaceTheme } from "../../lib/workspaceTheme";
@@ -82,6 +85,16 @@ interface Props {
   /** Show the B pin when it is tied to an unambiguous standard rail. */
   showMosBulk?: boolean;
   onShowMosBulkChange?: (show: boolean) => void;
+  /** Precomputed DC operating-point hints for placement (optional). */
+  electricalHints?: ElectricalLayoutHints;
+  /** Precomputed hints for the independent DC voltage overlay. */
+  overlayHints?: ElectricalLayoutHints;
+  /** Show the DC voltage overlay when hints are available. */
+  showNodeVoltages?: boolean;
+  /** Placement-stage vertical row budget (independent of operating point). */
+  verticalPlacement?: VerticalPlacementOptions;
+  /** Receives the real layout diagnostics from the canvas. */
+  onDiagnostics?: (diagnostics: LayoutDiagnostics | null) => void;
 }
 
 /** Pad annotations identify external nets without declaring a direction. */
@@ -144,7 +157,16 @@ export function InteractiveAnalogSchematic({
   onRnlExport,
   showMosBulk = false,
   onShowMosBulkChange,
+  electricalHints,
+  overlayHints,
+  showNodeVoltages = false,
+  verticalPlacement,
+  onDiagnostics,
 }: Props) {
+  const reportDiagnostics = useCallback(
+    (diagnostics: LayoutDiagnostics | null) => onDiagnostics?.(diagnostics),
+    [onDiagnostics],
+  );
   const capDensity = usePreferences((s) => s.capDensity);
   const sheetR = usePreferences((s) => s.sheetR);
   const themeMode = useWorkspaceTheme().mode;
@@ -215,6 +237,8 @@ export function InteractiveAnalogSchematic({
         favorStraightEdges,
         vdd,
         gnd,
+        electricalHints,
+        verticalPlacement,
       });
       if (buildSeq.current !== seq) return;
       setScene(buildScene(circuit, layout, {
@@ -231,7 +255,7 @@ export function InteractiveAnalogSchematic({
     scopeKey, visibleDevices, namedNets, ports, blocks, vdd, gnd, sceneEngine, rails,
     layoutStrategy, layoutDirection, compactionLevel, nodeNode, betweenLayers,
     edgeEdge, edgeNode, favorStraightEdges, capDensity, sheetR,
-    showMosBulk,
+    showMosBulk, electricalHints, verticalPlacement,
   ]);
 
   /**
@@ -356,6 +380,11 @@ export function InteractiveAnalogSchematic({
       onRnlExport={onRnlExport}
       showMosBulk={showMosBulk}
       onShowMosBulkChange={onShowMosBulkChange}
+      electricalHints={electricalHints}
+      overlayHints={overlayHints}
+      showNodeVoltages={showNodeVoltages}
+      verticalPlacement={verticalPlacement}
+      onDiagnostics={reportDiagnostics}
       store={useInteractiveSchematic}
       capDensity={capDensity}
       sheetR={sheetR}

@@ -15,7 +15,7 @@ import { SchematicViewPanel } from "../components/netlist/SchematicViewPanel";
 import { SubcircuitPicker, parseSubcircuits, filterTopLevel, type SubcircuitEntry } from "../components/simulation/SubcircuitPicker";
 import { DirectiveEditor, DEFAULT_DIRECTIVES } from "../components/simulation/DirectiveEditor";
 import { DcSetupWorkspace } from "../components/simulation/DcSetupWorkspace";
-import { scopeForDut } from "../lib/simulation/operatingPoint";
+import { scopeForDut, type OperatingPointLayoutContext } from "../lib/simulation/operatingPoint";
 import { useI18n } from "../i18n/useI18n";
 import { CollapsibleSection } from "../components/simulation/CollapsibleSection";
 import { SpiceChatPanel } from "../components/simulation/SpiceChatPanel";
@@ -411,6 +411,25 @@ function SpiceSimulator({
   );
   const opScopeKey = `${opScope.kind}:${opScope.name}:${opScope.instancePath ?? ""}`;
   const customTestbenchNetlist = effectiveNetlist;
+  const [dcSetupFocusTick, setDcSetupFocusTick] = useState(0);
+  const operatingPointContext = useMemo<OperatingPointLayoutContext>(() => ({
+    dieId,
+    scope: opScope,
+    dutLabel: selectedSubckt ? `DUT: ${selectedSubckt.name}` : "Full Netlist",
+    dutName: selectedSubckt?.name ?? "chip",
+    dutNetlist,
+    customTestbenchNetlist,
+    selection: modelSelection,
+    customModels,
+    namedNets,
+    selectedDeviceNames,
+    backend: ngspiceMode,
+    binPath: ngspicePath,
+  }), [
+    dieId, opScope, selectedSubckt, dutNetlist, customTestbenchNetlist,
+    modelSelection, customModels, namedNets, selectedDeviceNames,
+    ngspiceMode, ngspicePath,
+  ]);
 
   return (
     <AppShell breadcrumb="SPICE Simulation" meta={die?.name}>
@@ -527,7 +546,7 @@ function SpiceSimulator({
               binPath={ngspicePath}
               onEditModels={() => setModelPopupOpen(true)}
               customEditor={<DirectiveEditor value={directives} onChange={setDirectives} />}
-              focusMode={focusDcSetup ? "dcSetup" : undefined}
+              focusMode={focusDcSetup || dcSetupFocusTick > 0 ? "dcSetup" : undefined}
               returnAction={returnTo ? (
                 <button
                   className="btn ghost"
@@ -661,7 +680,12 @@ function SpiceSimulator({
               {annotations ? (
                 <SchematicViewPanel annotations={annotations} moduleName={moduleName} hierarchical={true} spiceConfig={mergedConfig}
                   floorplanRegions={annotations.floorplanRegions} selectedRegion={selectedSubcircuit} onSelectRegion={setSelectedSubcircuit}
-                  selectedDeviceNames={selectedDeviceNames} />
+                  selectedDeviceNames={selectedDeviceNames}
+                  operatingPointContext={operatingPointContext}
+                  onConfigureOperatingPoint={() => {
+                    if (leftCollapsed) toggleLeft();
+                    setDcSetupFocusTick((n) => n + 1);
+                  }} />
               ) : (
                 <Centered>Loading schematic data...</Centered>
               )}

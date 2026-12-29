@@ -185,7 +185,12 @@ const GROUP_NETLIST = new Set<string>([
   "netlistShowSemanticOverlay",
   "netlistShowHierarchy",
   "netlistShowLegacyStatic",
-  "netlistDragMode"
+  "netlistDragMode",
+  "useOperatingPoint",
+  "voltageInfluence",
+  "showNodeVoltages",
+  "maxDeviceRows",
+  "rowLimitMode"
 ]);
 
 const GROUP_WORKSPACE = new Set<string>([
@@ -209,6 +214,8 @@ const ENUM_VALUES: Record<string, readonly string[]> = {
   ngspiceMode: ["wasm", "server"],
   viaPlaceMode: ["cursor", "wire-end"],
   netlistDragMode: ["surgical", "full"],
+  voltageInfluence: ["low", "balanced", "high"],
+  rowLimitMode: ["soft", "strict"],
   assistantClarificationMode: ["off", "auto", "always"]
 };
 
@@ -246,8 +253,12 @@ const NULLABLE_NUMBER_KEYS = new Set<string>([
   "netlistNodeNode",
   "netlistBetweenLayers",
   "netlistEdgeEdge",
-  "netlistEdgeNode"
+  "netlistEdgeNode",
+  "maxDeviceRows"
 ]);
+
+/** Nullable numeric keys whose stored value must be a positive integer. */
+const POSITIVE_INTEGER_OR_NULL_KEYS = new Set<string>(["maxDeviceRows"]);
 
 function pickGroup(key: string, tier: SettingsTier): SettingGroup {
   if (tier === "global") {
@@ -409,6 +420,11 @@ export function validateSettingValue(key: string, value: unknown): ValidationRes
     if (value === null) return { ok: true };
     if (typeof value !== "number" || !Number.isFinite(value)) {
       return { ok: false, reason: "expected number or null" };
+    }
+    if (POSITIVE_INTEGER_OR_NULL_KEYS.has(key)) {
+      if (!Number.isInteger(value) || value < 1) {
+        return { ok: false, reason: "expected a positive integer or null" };
+      }
     }
     return { ok: true };
   }

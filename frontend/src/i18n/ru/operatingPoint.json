@@ -111,6 +111,13 @@
     "reasonInsufficientMapping": "Недостаточное сопоставление узлов.",
     "reasonOtherBlock": "Рабочая точка относится к другому блоку.",
     "reasonNotConfigured": "DC Setup для этого DUT не настроен.",
-    "rerun": "Повторить .op"
+    "rerun": "Повторить .op",
+    "confidence": "Достоверность подсказок",
+    "strictFailure": "Строгий лимит строк {{rows}} не выполнен (фактически {{actual}} строк).",
+    "compactRows": "строк: {{rows}}",
+    "compactLimitMet": "лимит {{rows}} соблюдён",
+    "compactLimitExceeded": "лимит {{rows}} превышен",
+    "compactOp": "OP {{mapped}}/{{total}} цепей",
+    "compactNoData": "Диагностика раскладки недоступна"
   }
 }

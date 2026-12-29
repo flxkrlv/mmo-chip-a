@@ -15,12 +15,20 @@
  */
 
 import { useEffect, useMemo, useState, useRef, useCallback } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import type { DieAnnotations, FloorplanRegion, SpiceConfig } from "shared";
 import { generateSpiceTSViews } from "../../lib/schematic/spiceTSFormat";
 import { Netlist2SvgView, type Netlist2SvgHandle } from "./Netlist2SvgView";
 import { LAYOUT_STRATEGIES, LAYOUT_DIRECTIONS, COMPACTION_LEVELS, type LayoutStrategy, type LayoutDirection, type CompactionLevel } from "../../lib/schematic/netlist2svgSkin";
 import { formatDevicesAsNetlist2Svg } from "../../lib/schematic/netlist2svgFormat";
-import { loadCircuit } from "netlistdraw";
+import { loadCircuit, type LayoutDiagnostics } from "netlistdraw";
+import { useI18n } from "../../i18n/useI18n";
+import { operatingPointStore } from "../../lib/simulation/operatingPoint/store";
+import { useOperatingPointLayout } from "../../lib/simulation/operatingPoint/useOperatingPointLayout";
+import {
+  verticalPlacementFromPreferences,
+  type OperatingPointLayoutContext,
+} from "../../lib/simulation/operatingPoint/layoutState";
 import { generateBlockDiagram } from "../../lib/schematic/blockDiagramFormat";
 import { NetlistSettingsPanel } from "./NetlistSettingsPanel";
 import { collectDieWideAnalogDevices, getRenameVersion } from "../../api/dieWideAnalog";
@@ -66,6 +74,10 @@ interface Props {
   manualSource?: string | null;
   /** Hand the built analog-canvas project to the RNL tab. */
   onRnlExport?: (project: unknown, projectName: string) => void | Promise<void>;
+  /** Current DUT/config needed to resolve DC operating-point layout hints. */
+  operatingPointContext?: OperatingPointLayoutContext | null;
+  /** Optional handler for "Configure in Spice Sim" (defaults to navigation). */
+  onConfigureOperatingPoint?: () => void;
 }
 
 // ── Component ───────────────────────────────────────────────────
@@ -88,7 +100,12 @@ export function SchematicViewPanel({
   onCollapseEquivalentsChange,
   manualSource = null,
   onRnlExport,
+  operatingPointContext = null,
+  onConfigureOperatingPoint,
 }: Props) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { t } = useI18n();
   const [renderMode, setRenderMode] = useState<"analog" | "functional">("analog");
   /** Schematic engine: static netlist2svg SVG or interactive draggable canvas.
    *  Interactive is the default (legacy static is opt-in). */
@@ -116,6 +133,51 @@ export function SchematicViewPanel({
   const showHierarchy = usePreferences((s) => s.netlistShowHierarchy);
   const showLegacyStatic = usePreferences((s) => s.netlistShowLegacyStatic);
   const dragMode = usePreferences((s) => s.netlistDragMode);
+  const useOperatingPoint = usePreferences((s) => s.useOperatingPoint);
+  const setUseOperatingPoint = usePreferences((s) => s.setUseOperatingPoint);
+  const voltageInfluence = usePreferences((s) => s.voltageInfluence);
+  const setVoltageInfluence = usePreferences((s) => s.setVoltageInfluence);
+  const showNodeVoltages = usePreferences((s) => s.showNodeVoltages);
+  const setShowNodeVoltages = usePreferences((s) => s.setShowNodeVoltages);
+  const maxDeviceRows = usePreferences((s) => s.maxDeviceRows);
+  const setMaxDeviceRows = usePreferences((s) => s.setMaxDeviceRows);
+  const rowLimitMode = usePreferences((s) => s.rowLimitMode);
+  const setRowLimitMode = usePreferences((s) => s.setRowLimitMode);
+  const [layoutDiagnostics, setLayoutDiagnostics] = useState<LayoutDiagnostics | null>(null);
+  const operatingPoint = useOperatingPointLayout({
+    enabled: useOperatingPoint,
+    context: operatingPointContext,
+    voltageInfluence,
+    store: operatingPointStore,
+  });
+  const verticalPlacement = useMemo(() => {
+    const budget = verticalPlacementFromPreferences({ maxDeviceRows, rowLimitMode });
+    return budget.maxRows != null
+      ? { maxRows: budget.maxRows, mode: budget.mode }
+      : undefined;
+  }, [maxDeviceRows, rowLimitMode]);
+  const placementHints = useOperatingPoint && operatingPoint.resolution.canApplyHints
+    ? operatingPoint.resolution.hints
+    : undefined;
+  const overlayHints = operatingPoint.resolution.overlayHints;
+  const handleConfigureOperatingPoint = useCallback(() => {
+    if (onConfigureOperatingPoint) {
+      onConfigureOperatingPoint();
+      return;
+    }
+    const query = new URLSearchParams();
+    if (dieId) query.set("die", dieId);
+    const dut = operatingPointContext?.scope.kind === "subcircuit"
+      ? operatingPointContext.scope.name
+      : operatingPointContext?.dutName ?? moduleName;
+    if (dut) query.set("dut", dut);
+    query.set("dcsetup", "1");
+    query.set("returnTo", `${location.pathname}${location.search}`);
+    navigate(`/spice-sim?${query.toString()}`);
+  }, [onConfigureOperatingPoint, dieId, operatingPointContext, moduleName, location.pathname, location.search, navigate]);
+  const operatingPointScopeLabel = operatingPointContext
+    ? `${operatingPointContext.dutLabel ?? operatingPointContext.scope.name}${operatingPointContext.scope.instancePath ? ` · ${operatingPointContext.scope.instancePath}` : ""}`
+    : "";
   const {
     setNetlistLayoutStrategy: setLayoutStrategy,
     setNetlistLayoutDirection: setLayoutDirection,
@@ -917,12 +979,68 @@ export function SchematicViewPanel({
               regionPins={regionPins}
               showMosBulk={showMosBulk}
               onShowMosBulkChange={setShowMosBulk}
+              electricalHints={placementHints}
+              overlayHints={overlayHints}
+              showNodeVoltages={showNodeVoltages}
+              verticalPlacement={verticalPlacement}
+              onDiagnostics={setLayoutDiagnostics}
             />
           ) : currentN2sJson ? (
             <Netlist2SvgView ref={n2sRef} netlistJson={currentN2sJson} layoutStrategy={layoutStrategy} layoutDirection={layoutDirection} compactionLevel={compactionLevel} />
           ) : (
             <EmptyView hasRegions={regionIds.length > 0} />
           )
+        )}
+        {(layoutDiagnostics || (useOperatingPoint && operatingPoint.resolution.running)) && (
+          <div
+            data-testid="layout-diagnostics-strip"
+            role="status"
+            style={{
+              position: "absolute", left: 8, bottom: 8, zIndex: 2,
+              maxWidth: "calc(100% - 16px)", padding: "4px 8px", borderRadius: 4,
+              border: `1px solid ${layoutDiagnostics?.strictFailure ? "var(--bad)" : "var(--l2)"}`,
+              background: "var(--card)", color: layoutDiagnostics?.strictFailure ? "var(--bad)" : "var(--ink3)",
+              fontSize: 9, lineHeight: 1.4, pointerEvents: "none",
+              overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+            }}
+            title={layoutDiagnostics?.warnings.join("\n") || undefined}
+          >
+            {layoutDiagnostics?.strictFailure && layoutDiagnostics.requestedRows != null ? (
+              <span style={{ fontWeight: 600 }}>
+                {t("operatingPoint:layout.strictFailure", {
+                  rows: layoutDiagnostics.requestedRows,
+                  actual: layoutDiagnostics.actualRows,
+                })}
+              </span>
+            ) : layoutDiagnostics ? (
+              <>
+                <span>{t("operatingPoint:layout.compactRows", { rows: layoutDiagnostics.actualRows })}</span>
+                {layoutDiagnostics.requestedRows != null && (
+                  <>
+                    {" · "}
+                    <span style={{ color: layoutDiagnostics.rowLimitSatisfied ? "var(--ok)" : "var(--warn, #d19a3a)" }}>
+                      {layoutDiagnostics.rowLimitSatisfied
+                        ? t("operatingPoint:layout.compactLimitMet", { rows: layoutDiagnostics.requestedRows })
+                        : t("operatingPoint:layout.compactLimitExceeded", { rows: layoutDiagnostics.requestedRows })}
+                    </span>
+                  </>
+                )}
+                {layoutDiagnostics.operatingPoint !== "off" && (
+                  <>
+                    {" · "}
+                    <span>
+                      {t("operatingPoint:layout.compactOp", {
+                        mapped: layoutDiagnostics.mappedNets,
+                        total: layoutDiagnostics.totalNets,
+                      })}
+                    </span>
+                  </>
+                )}
+              </>
+            ) : (
+              <span>{t("operatingPoint:layout.compactNoData")}</span>
+            )}
+          </div>
         )}
       </div>
 
@@ -931,6 +1049,24 @@ export function SchematicViewPanel({
         open={settingsOpen}
         compact={compact}
         onClose={() => setSettingsOpen(false)}
+        maxDeviceRows={maxDeviceRows}
+        setMaxDeviceRows={setMaxDeviceRows}
+        rowLimitMode={rowLimitMode}
+        setRowLimitMode={setRowLimitMode}
+        operatingPoint={{
+          enabled: useOperatingPoint,
+          setEnabled: setUseOperatingPoint,
+          voltageInfluence,
+          setVoltageInfluence,
+          showNodeVoltages,
+          setShowNodeVoltages,
+          resolution: operatingPoint.resolution,
+          scopeLabel: operatingPointScopeLabel,
+          runError: operatingPoint.runError,
+          onRunOp: () => { void operatingPoint.runOp(); },
+          onCancelRun: operatingPoint.cancelRun,
+          onConfigure: handleConfigureOperatingPoint,
+        }}
         layoutStrategy={layoutStrategy}
         setLayoutStrategy={setLayoutStrategy}
         layoutDirection={layoutDirection}

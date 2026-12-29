@@ -7,7 +7,7 @@
  * switching between "DC Setup" and "Custom testbench" keeps both intact.
  */
 
-import { useCallback, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { SpiceModelSelection } from "shared/spiceModels";
 import { useI18n } from "../../i18n/useI18n";
 import {
@@ -293,6 +293,14 @@ export function DcSetupWorkspace({
     },
     [store, storeKey],
   );
+  const appliedFocusMode = useRef<DcSetupMode | undefined>(undefined);
+  useEffect(() => {
+    if (!focusMode || appliedFocusMode.current === focusMode) return;
+    appliedFocusMode.current = focusMode;
+    if (config.mode !== focusMode) {
+      commitConfig(switchDcSetupMode(config, focusMode));
+    }
+  }, [focusMode, config, commitConfig]);
 
   const subscribe = useCallback((listener: () => void) => store.subscribe(listener), [store]);
   const getVersion = useCallback(() => store.getVersion(), [store]);
