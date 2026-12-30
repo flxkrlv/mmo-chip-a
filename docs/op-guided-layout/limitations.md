@@ -43,21 +43,30 @@ current implementation so they are not mistaken for defects or guarantees.
 ## Layout guidance (NetlistDraw)
 
 - **Placement scope.** OP hints adjust graphical orientation of non-transistor
-  principal-terminal pairs and semantic band ordering. Transistors are never
-  rotated by OP; there is no analog matching, symmetry enforcement, wire-length
-  optimization or layout compaction driven by OP.
+  principal-terminal pairs, semantic band ordering, and (at `balanced`/`high`
+  influence) vertical row assignment from DC potential. Transistors are never
+  rotated by OP; vertical remapping works on structural equality units (paired
+  devices move together) and preserves stack order and X columns. There is no
+  analog matching, symmetry enforcement, wire-length optimization or layout
+  compaction driven by OP. `low` influence remains orientation-only.
 - **No quality guarantee.** Real-ngspice mode D reduced voltage-order
-  inversions to 0 but increased mean wire length (+9%) and bbox size; passive
-  networks (divider, bridge, floating nodes) can grow substantially because
-  polarity-driven orientation differs from legacy rail flipping. Balanced is
-  the default recommendation; high influence is experimental.
+  inversions to 0 but increased mean wire length by +13% (+283.94 px), mean
+  rows by +0.29 and bbox size, with slightly more crossings (+0.06 mean);
+  passive networks (divider, bridge, floating nodes) can grow substantially
+  because polarity-driven orientation differs from legacy rail flipping.
+  Balanced is the default recommendation; high influence is experimental.
 - **Low-confidence and partial hints.** Warnings/factors lower confidence and
   can make diagnostics `partial`; placement still applies hints above the
   influence threshold. Unknown, ambiguous, conflicting or invalid nets are
   never treated as 0 V and produce no orientation or label.
 - **Rails.** Normalization uses `referenceVoltage`/`supplyVoltage` when present
   and falls back to observed min/max mapped voltages; circuits with a single
-  mapped voltage or zero span get no relative-potential ordering.
+  mapped voltage or zero span get no relative-potential ordering. Supply-like
+  suffix names such as `VCC_1`/`GND_1` are recognized only under active
+  `balanced`/`high` OP guidance and only when their hint passes the confidence
+  threshold and lies within 1e-3 of a normalized rail; `low` influence and
+  inactive hints keep legacy rail naming. Unknown or intermediate nets are
+  never classified as rails or shown as 0 V.
 - **Row budget.** `soft` is best-effort by design. `strict` reports
   `strictFailure` and still returns a valid best-effort drawing rather than
   refusing to lay out. For ELK/grid reflow, locked devices (`excludeKeys`) are
@@ -98,10 +107,10 @@ current implementation so they are not mistaken for defects or guarantees.
   benchmark shows sub-millisecond semantic placement and ~29 ms ELK placement
   on the synthetic set, but very large real schematics may need debouncing or
   worker offload; no such offload is implemented.
-- **No publishing.** Changes are committed only on local
-  `feature/op-guided-layout` branches. NetlistDraw packages are linked locally
-  by copying `dist` (`scripts/link-netlistdraw-local.mjs`); no npm publish,
-  lockfile change, merge or deployment was done.
+- **No publishing.** Changes stay on `feature/op-guided-layout` branches.
+  NetlistDraw packages are linked locally by copying `dist`
+  (`scripts/link-netlistdraw-local.mjs`); no npm publish, lockfile change,
+  merge to `main` or deployment is performed.
 - **Generated benchmark log.** `benchmarks/op-guided-layout/last-run.log` is a
   generated artifact and excluded from commits; `results.json` and
   `gallery/index.html` are committed deliverables.

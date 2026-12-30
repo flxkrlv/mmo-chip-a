@@ -66,6 +66,7 @@ Use node voltages for placement: off**, **Show DC voltages: off**.
 | 17 | Deep link and Configure/Return scope | Open `/analog-netlist?die=<id>&dut=bandgap`, `/analog-netlist?die=<id>&dut=<module>`, `/analog-netlist?die=<id>&dut=unknown` and choose the **Flat schematic** scope; click **Configure in Spice Sim** → **Return to schematic** | `bandgap` selects the matching region/subcircuit; the full module name (even if a region has the same name) and unknown names stay on the full/flat scope; Configure sets `dut` to the current scope (module name for full, subcircuit name for `bandgap`) and Return restores the same page/search/scope |
 | 18 | Row budget geometry progression | With DC OP off in Layout settings choose rows 2, 3, 4, …, 12, Custom 13, Custom 14 and Auto in both soft and strict; also switch between **Flat schematic** and block scopes | Each budget redraws/changes the schematic geometry and diagnostics; budgets below the baseline row count never plateau (no two different budgets with identical geometry); Auto restores the exact baseline; changing scope redraws and updates diagnostics |
 | 19 | Light/Dark theme | Open Settings (Ctrl+,) → Appearance → Interface theme; toggle Light and Dark | Schematic, symbols, voltage overlay colors and labels remain legible in both themes |
+| 20 | Vertical OP placement and suffix rails | Run `.op` on a circuit with a 20 V supply, ground, a ~0.7 V bias node and extracted suffix rails such as `VCC_1`/`GND_1`; enable **Use node voltages for placement** with Balanced, then switch to Low | Balanced/High place the 20 V source and supply-referenced mirrors at the top, 0 V ground devices at the bottom and ~0.7 V bias devices near the bottom; rows follow descending DC potential; `VCC_1`/`GND_1` render as VCC/ground symbols (not inverted or open); Low is orientation-only with baseline rows and no OP-promoted rails; no overlaps/open nets; any row budget is still met |
 
 ## 3. DC Setup and operating point acquisition
 
@@ -118,7 +119,22 @@ Use node voltages for placement: off**, **Show DC voltages: off**.
    ignored hints, OP orientations/ordering and preserved semantic groups.
 4. Switch **Low / Balanced / High** and Arrange. Observe orientation/ordering
    changes and diagnostics `influence`. Low should only apply high-confidence
-   hints; High may reorder more bands. Compare with OP off baseline.
+   hints and must keep baseline device rows (orientation-only); High may
+   reorder more bands. Compare with OP off baseline.
+   - **Vertical potential check (Balanced/High):** with a real `.op` (e.g. the
+     bandgap or a 20 V supply/bias circuit), confirm the 20 V source and
+     supply-referenced mirrors sit in the top row(s), 0 V ground-referenced
+     devices in the bottom row, and ~0.7 V bias devices near the bottom.
+     Mirrors/pairs stay aligned, stacks keep top-to-bottom order, X columns
+     are unchanged, and the drawing has no overlaps, open nets or foreign
+     contacts. Re-running Arrange twice gives identical positions.
+   - **Suffix rail symbols:** when extracted nets are named `VCC_1`/`GND_1`
+     and the mapped OP places `VCC_1` at the supply rail and `GND_1` at 0 V,
+     both appear as power symbols with the correct VCC/ground symbol kind
+     under Balanced/High. With Low influence or OP off, legacy behavior is
+     preserved (no OP-promoted suffix rail symbols). Any row budget (e.g.
+     rows 3, strict) is measured after the vertical remap and remains met with
+     connectivity and semantic groups intact.
 5. Toggle **Show DC voltages on schematic** independently of the placement
    toggle. Confirm voltage labels appear on wired nets with formatted units
    (e.g. `5.000 V`, `712.4 mV`, `-1.230 V`); unknown/unmapped nets show no

@@ -6,7 +6,7 @@
 
 MMO-CHIP-A helps you reconstruct a circuit from microscope images of an IC die. Mark up device regions and trace interconnects across metal layers. The software uses those annotations to extract a transistor-level netlist and draw a schematic you can inspect block by block.
 
-This fork of [MMO-CHIP](https://github.com/giulioz/mmo-chip) extends the original digital CMOS workflow to analog circuits in CMOS, bipolar and BiCMOS technologies.
+MMO-CHIP-A preserves the original [MMO-Chip](https://github.com/giulioz/mmo-chip) digital extraction workflow and extends it with a dedicated analog device extraction pipeline. Both workflows operate on a shared DIE annotation model and can reference the same manually reconstructed electrical connections. Supported technologies include CMOS, bipolar and BiCMOS.
 
 If you are looking for an open-source option for parts of the workflow from die image annotation to analog schematic reconstruction, alongside projects such as [MITRE Pix2Net](https://www.mitre.org/our-impact/intellectual-property/mitre-pix2net) and [ChipJuice](https://texplained.com/chipjuice/), MMO-CHIP-A is one project to evaluate.
 

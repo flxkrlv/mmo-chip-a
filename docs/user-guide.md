@@ -43,6 +43,19 @@ This guide collects the day-to-day instructions: Die Viewer tools and hotkeys, d
 
 `Ctrl+/` opens the **Keyboard Shortcuts** panel in the Die Viewer, Merge Cells and other pages. `Ctrl+Z` / `Ctrl+Shift+Z` undo and redo (the Image Workspace also accepts `Ctrl+Y` for redo). `Ctrl+,` opens project settings.
 
+### Working with digital and analog cells on one DIE
+
+1. Align the images to the same DIE. Measure a known distance on any aligned image to set the common scale. Check another known feature after switching layers.
+2. Double-click an instance to open **RE Cell**. Draw device geometry and local interconnects there. A type with a single instance is valid. Before changing a shared type, check which instances should inherit the edit. Use **Show Die Surroundings** for context.
+3. In **Die Viewer**, use the same wire and via tools for digital and analog connections. For example, trace the inverter output Y to the NMOS gate contact on a net named SIG.
+4. Check both endpoints. Inspect Y in the digital result and the gate connection in the analog result. The two extraction pipelines produce separate results. A shared wire does not generate a unified mixed-signal netlist.
+
+A digital extractor may also recognize transistors in an analog cell. Review digital warnings in the context of the cell’s purpose. A warning about digital logic alone does not establish an analog wiring error. Check the terminal connections independently.
+
+For a complex poly resistor, inspect the detected geometry and both contacts. A poly interconnect between two contacts may also be reported as a resistor. Review such candidates before using the analog netlist.
+
+See [architecture and compatibility](architecture/ARCHITECTURE_PRINCIPLES.md).
+
 ## Die Viewer tools and hotkeys
 
 | Key | Action |

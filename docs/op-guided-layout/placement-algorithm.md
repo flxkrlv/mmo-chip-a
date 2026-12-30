@@ -69,6 +69,29 @@ resistor/capacitor/inductor ordering hints. `deviceHintApplies()` requires
 missing it falls back to the observed min/max resolved node voltages. Returns
 `undefined` when the span is ≤ deadband.
 
+### OP-derived rail recognition
+
+`potentialRailKind(netId, resolved)` classifies a net from its operating point:
+a normalized potential ≤ 1e-3 is `gnd`, ≥ 1 − 1e-3 is `vcc`, and intermediate
+potentials are `undefined`. Only hints whose confidence passes the active
+influence threshold count, and `resolved.active` must be true.
+
+`hintedRailKind(name, netId, opts, resolved)` first tries the legacy
+`railKind(name, opts)` name rules. If that fails, while OP guidance is active
+with `balanced` or `high` influence and the net has a supply-like name matching
+`/^(vdd|vcc|gnd|vss|vee)(?:[_:.\-].*)?$/i` (for example `VCC_1` or `GND_1`), it
+returns `potentialRailKind(netId, resolved)`. `low` influence never promotes
+suffix-named nets, and non-rail voltages are left unclassified.
+
+Semantic placement uses this helper both when inserting supply symbols
+(`powerDevices(..., electrical)`) and when orienting each power symbol. Each
+placed power node's resolved kind is stored in `InteractiveLayoutResult.powerKinds`
+keyed by its node key. `buildScene` and the React canvas prefer
+`layout.powerKinds` over the legacy `railKind` fallback, so an extracted
+`GND_1` at 0 V is drawn as a ground symbol rather than a default `vcc` symbol.
+When hints are absent or inactive, legacy rail recognition and symbol kinds are
+unchanged.
+
 ## Semantic placement (`semanticLayout` + `placeBranches`)
 
 `topology.ts` recognizes structures without replacing electrical devices:
@@ -120,16 +143,50 @@ high influence but never outranks supply placement (P1) or matched input
 pairs/symmetric structures (P2). At `low` influence only orientation changes;
 there is no global voltage term. Higher-potential bands are pushed right.
 
-7. **Rows/columns emission** — if no row budget or height fits, semantic
+7. **Vertical potential remap (`balanced`/`high` only)** — after structural
+   columns and horizontal order are fixed, `remapVerticalByPotential()` may
+   reassign device rows from DC potential:
+   - Structural equality units come from the placement union-find (`rows.find`):
+     devices linked as a mirror, pair, active load or shared bias resolve to the
+     same root and integer rank and move as one unit.
+   - A device's potential is the maximum normalized potential among its
+     principal current-carrying terminals (same pairs as orientation extraction)
+     whose hint passes the active confidence threshold. A unit's potential is
+     the average over its guided devices.
+   - When mapping is partial, unguided units inherit a deterministic potential
+     interpolated from the nearest guided units by baseline Y (clamped at the
+     ends). At least two guided units and a potential span greater than
+     `POTENTIAL_TIER_TOLERANCE = 1e-4` are required; otherwise the remap is a
+     no-op.
+   - Units are sorted by descending potential into tiers; values within
+     `POTENTIAL_TIER_TOLERANCE` share a row. Ties break by baseline Y and key.
+     Higher-potential units receive row 0 (top), so 20 V supplies and
+     supply-referenced mirrors move above 0 V ground devices and ~0.7 V bias
+     devices.
+   - Hard constraints preserve structural stack edges from the constraint pass
+     (a device produced above another stays above it) and force units sharing
+     the same X column to distinct rows; later rows bump downward
+     deterministically until stable. Single-column differential tails remain
+     adjacent to their pair row (one row above or below, matching baseline
+     side).
+   - Row indices are normalized so the minimum is 0 and multiplied by the row
+     height. X coordinates, columns and horizontal order are unchanged. The
+     row budget runs afterwards on the remapped row count.
+   `low` influence stays orientation-only; OP off, unavailable, single-tier or
+   zero-span hints leave the baseline rows unchanged.
+
+8. **Rows/columns emission** — if no row budget or height fits, semantic
    columns are emitted left-to-right, with a skyline packer for large
    schematics (`columns > 14`). Otherwise the row-budget folding in
-   `row-budget.md` runs. Horizontal reflection is applied to mirrors/pairs for
-   correct symbol faces without moving pin anchors.
-8. **Symbols, rails, I/O, routing** — symbols are placed on conduction axes;
+   `row-budget.md` runs on the rows produced by any vertical OP remap.
+   Horizontal reflection is applied to mirrors/pairs for correct symbol faces
+   without moving pin anchors.
+9. **Symbols, rails, I/O, routing** — symbols are placed on conduction axes;
    blocks are placed on a separate shelf; power symbols are inserted near their
-   nets (continuous or distributed depending on density/option); I/O flags are
-   placed next to their terminal; non-overlap boxes are reserved; `TreeRouter`
-   routes all nets with deterministic step/rail fallbacks.
+   nets (continuous or distributed depending on density/option, with kinds from
+   `hintedRailKind`/`powerKinds`); I/O flags are placed next to their terminal;
+   non-overlap boxes are reserved; `TreeRouter` routes all nets with
+   deterministic step/rail fallbacks.
 
 Pitch and row height defaults: `pitch = max(180, ceil((145 + nodeNode)/20)*20)`,
 `height = max(120, ceil((110 + betweenLayers)/10)*10)` with default gaps 35 and

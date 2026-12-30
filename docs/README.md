@@ -8,6 +8,7 @@ Start with the user guide and the build guide for your target.
 | --- | --- |
 | [User guide](user-guide.md) | Tools, hotkeys, photo stitch/align, projects, simulation, diagnostics |
 | [Руководство пользователя](user-guide.ru.md) | Russian translation of the user guide |
+| [Architecture principles](architecture/ARCHITECTURE_PRINCIPLES.md) | RE Cell vs Die Viewer ownership, extraction boundaries, calibration and compatibility direction |
 | [Advanced image registration: Workspace → Align](guides/advanced-image-registration.md) | What the advanced registration workbench does and how to work with it: modes, landmarks, models, diagnostics, export |
 | [MCP server](mcp.md) | HTTP MCP endpoint, tools, approval and write gates |
 | [Tauri 2 build (main)](TAURI_BUILD.md) | Windows/Linux desktop builds, bundled runtime, GUI ML sidecar installer |

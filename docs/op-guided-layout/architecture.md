@@ -93,9 +93,12 @@ last-entry fallback when instantiation evidence is ambiguous.
   stages, inverters, shared bias and cross-coupled pairs. `layout/placement.ts`
   `placeBranches()` builds union-find rank constraints per branch, merges
   disjoint columns into bands, orders bands with bounded insertion sweeps,
-  packs large schematics with a skyline, and returns centers, orientations,
-  pitch and height. `layout/semantic.ts` places symbols on conduction axes,
-  adds power/io nodes, reserves obstacles and routes all nets with `TreeRouter`.
+  remaps rows by descending DC potential for `balanced`/`high` OP influence
+  while preserving structural equality units, stack edges and X columns, packs
+  large schematics with a skyline, and returns centers, orientations, pitch
+  and height. `layout/semantic.ts` places symbols on conduction axes, adds
+  power/io nodes, resolves power-symbol kinds from OP rails where available,
+  reserves obstacles and routes all nets with `TreeRouter`.
 - **Scene and labels:** `scene.ts` `buildScene()` assembles render nodes and
   runs `render/labels.ts` `placeSceneLabels()` which places collision-aware
   labels. The React canvas renders labels with `nodeLabels()`.
@@ -186,13 +189,20 @@ last-entry fallback when instantiation evidence is ambiguous.
   `ElectricalNodeHint`, `VerticalPlacementOptions`, canonical net keys,
   validation (`TypeError`/`RangeError`), resolution, deadbands/confidence
   thresholds, principal-terminal extraction, voltage order and relative
-  potential normalization, orientation hints and `operatingPointStatus`.
+  potential normalization, orientation hints, `operatingPointStatus`, and
+  OP-derived rail classification (`potentialRailKind`, `hintedRailKind` for
+  supply-like suffix names such as `VCC_1`/`GND_1` under `balanced`/`high`).
 - `packages/core/src/layout/placement.ts` + `semantic.ts` + `engine.ts`:
   OP-guided graphical orientations and semantic band ordering with bounded
-  insertion sweeps (P1 supply > P2 pairs > P3 voltage), placement-stage soft/
-  strict row budget for both semantic folding and ELK/grid reflow with
-  local re-routing, semantic group preservation diagnostics, and unchanged
-  baseline paths when both inputs are absent.
+  insertion sweeps (P1 supply > P2 pairs > P3 voltage); for `balanced`/`high`
+  influence, a post-baseline vertical remap reassigns rows by descending DC
+  potential (structural equality units, stack edges, same-column collisions
+  and differential-tail adjacency preserved; `low` and inactive hints keep
+  baseline rows). Placement-stage soft/strict row budget runs after the remap
+  for both semantic folding and ELK/grid reflow with local re-routing,
+  semantic group preservation diagnostics, and unchanged baseline paths when
+  both inputs are absent. Semantic placement records resolved supply kinds in
+  `InteractiveLayoutResult.powerKinds`.
 - `packages/core/src/render/voltageOverlay.ts` + `render/svg.ts`: independent
   DC voltage overlay labels (auto nV/mV/V/kV units, collision-aware, unknown
   omitted, excluded from UI SVG/PNG exports by default, opt-in via
@@ -200,7 +210,9 @@ last-entry fallback when instantiation evidence is ambiguous.
 - `packages/react/src/InteractiveSchematic.tsx` + `voltageOverlay.tsx`: canvas
   props `electricalHints`, `overlayHints`, `showNodeVoltages`,
   `verticalPlacement`, `onDiagnostics`; overlay independent of placement;
-  theme-aware colors.
+  theme-aware colors. `scene.ts` and the React canvas prefer
+  `layout.powerKinds` over the legacy rail-name fallback when rendering power
+  symbols, so extracted suffix rails such as `GND_1` use the correct symbol.
 - `packages/core/src/generate.ts` forwards `options.layout` (including
   `hideStandardMosBulk`, hints and row budget) to main and child cells.
 - Core/React remain free of ngspice, WASM, MMO-CHIP-A, server, model or
