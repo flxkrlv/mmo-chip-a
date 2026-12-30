@@ -121,6 +121,12 @@ describe("settings registry", () => {
     expect(validateSettingValue("maxDeviceRows", 0).ok).toBe(false);
     expect(validateSettingValue("maxDeviceRows", 2.5).ok).toBe(false);
     expect(validateSettingValue("maxDeviceRows", "4").ok).toBe(false);
+    expect(validateSettingValue("layoutShape", "analog").ok).toBe(true);
+    expect(validateSettingValue("layoutShape", "legacy").ok).toBe(true);
+    expect(validateSettingValue("layoutShape", "unknown").ok).toBe(false);
+    expect(validateSettingValue("lastCustomMaxDeviceRows", null).ok).toBe(true);
+    expect(validateSettingValue("lastCustomMaxDeviceRows", 7).ok).toBe(true);
+    expect(validateSettingValue("lastCustomMaxDeviceRows", 0).ok).toBe(false);
     expect(validateSettingValue("notAKey", 1).ok).toBe(false);
   });
 });

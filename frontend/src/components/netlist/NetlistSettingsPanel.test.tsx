@@ -45,6 +45,7 @@ function makeOperatingPoint(
 }
 
 function renderPanel(overrides: {
+  layoutShape?: "legacy" | "analog" | "compact" | "wide" | "custom";
   maxDeviceRows?: number | null;
   rowLimitMode?: "soft" | "strict";
   operatingPoint?: Partial<OperatingPointPanelProps>;
@@ -61,6 +62,8 @@ function renderPanel(overrides: {
         setCompactionLevel={() => {}}
         layoutEngine="auto"
         setLayoutEngine={() => {}}
+        layoutShape={overrides.layoutShape ?? "legacy"}
+        setLayoutShape={() => {}}
         rails="auto"
         setRails={() => {}}
         maxDeviceRows={overrides.maxDeviceRows ?? null}
@@ -284,6 +287,21 @@ describe("NetlistSettingsPanel — operating-point and vertical placement groups
     expect(custom).toContain('data-testid="max-device-rows-custom"');
     expect(custom).toContain('value="15"');
     expect(custom).toContain("Soft mode allows exceeding the limit");
+  });
+
+  test("offers Layout shape choices and shows row controls only in Custom or Advanced", () => {
+    const legacy = renderPanel({ layoutShape: "legacy" });
+    for (const value of ["legacy", "analog", "compact", "wide", "custom"]) {
+      expect(legacy).toContain(`<option value="${value}"`);
+    }
+    expect(legacy).toContain("Analog (Auto)");
+    expect(legacy).toContain("Power rails");
+    const beforeAdvanced = legacy.split('<summary')[0];
+    expect(beforeAdvanced).not.toContain('data-testid="vertical-placement-section"');
+
+    const custom = renderPanel({ layoutShape: "custom", maxDeviceRows: 8 });
+    expect(custom.split('<summary')[0]).toContain('data-testid="vertical-placement-section"');
+    expect(custom.split('<details')[0]).toContain('data-testid="vertical-placement-section"');
   });
 
   test("shows diagnostics with heuristic labels and confidence range", () => {

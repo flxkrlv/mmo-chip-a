@@ -67,6 +67,109 @@ describe("LayoutDiagnosticsPanel", () => {
     expect(markup).toContain("Exceeded");
   });
 
+  test("renders v2 search diagnostics: shape, rails, request flags, cost and debug JSON", () => {
+    const v2: LayoutDiagnostics = {
+      ...diagnostics,
+      strategy: "Semantic v2 (analog)",
+      backend: "semantic",
+      layoutShape: "analog",
+      placementVersion: "v2",
+      search: {
+        shape: "legacy",
+        requestedShape: "analog",
+        backendRequested: "auto",
+        backendSelected: "semantic",
+        backendFallbackReason: "v2 declined; legacy semantic path used",
+        naturalHeight: 7,
+        baselineRows: 12,
+        selectedHeight: 6,
+        logicalRows: 5,
+        candidateCount: 3,
+        routedFinalists: 2,
+        selectedCandidate: "cand-6",
+        dominanceFiltered: 1,
+        cost: {
+          structuralPenalty: 1.5,
+          voltagePenalty: 0.25,
+          crossings: 3,
+          wireLength: 123.4,
+          bends: 8,
+          signalDirection: 0.5,
+          heightPreference: 2,
+          excessWhitespace: 4.5,
+          softRowExcess: 0,
+          total: 42.5,
+        },
+        request: {
+          requestedRows: 6,
+          mode: "strict",
+          binding: true,
+          searchAttempted: true,
+          geometryChanged: true,
+          satisfied: true,
+        },
+        candidates: [
+          {
+            id: "cand-6",
+            targetRows: 6,
+            actualRows: 6,
+            width: 640,
+            height: 480,
+            accepted: true,
+            routed: true,
+          },
+          {
+            id: "cand-5",
+            targetRows: 5,
+            actualRows: 7,
+            width: 520,
+            height: 560,
+            accepted: false,
+            reason: "strict limit exceeded",
+            routed: false,
+          },
+        ],
+        supplyRails: [
+          { netId: 1, name: "AVDD", role: "top", provenance: [{ kind: "name", confidence: 0.9 }], connections: 4 },
+          { netId: 2, name: "AVSS", role: "bottom", provenance: [{ kind: "name", confidence: 0.9 }], connections: 4 },
+        ],
+        supplyDomains: [{
+          id: "analog",
+          topRails: [1],
+          bottomRails: [2],
+          referenceRails: [],
+          devices: ["M1", "M2"],
+          provenance: {},
+        }],
+        supplyConflicts: [],
+        railMode: "auto",
+        railModeEffective: { AVDD: "continuous", AVSS: "continuous" },
+        opRelations: { accepted: 5, rejected: 2, violations: 0 },
+        lockedRowsVerified: true,
+        timings: { analysisMs: 1.1, candidatesMs: 4.4, routingMs: 6.6, totalMs: 12.1 },
+      },
+    };
+    const markup = renderToStaticMarkup(
+      <LayoutDiagnosticsPanel diagnostics={v2} simulationMs={9.5} />,
+    );
+    expect(markup).toContain("shape legacy");
+    expect(markup).toContain("analog → legacy");
+    expect(markup).toContain("natural 7 / actual 6 rows");
+    expect(markup).toContain("request 6 strict met");
+    expect(markup).toContain("AVDD");
+    expect(markup).toContain("AVSS");
+    expect(markup).toContain("v2 declined; legacy semantic path used");
+    expect(markup).toContain("cand-6");
+    expect(markup).toContain("strict limit exceeded");
+    expect(markup).toContain("Request binding");
+    expect(markup).toContain("Geometry changed");
+    expect(markup).toContain("Debug JSON");
+    expect(markup).toContain('data-testid="layout-diagnostics-debug-json"');
+    expect(markup).toContain("&quot;candidateCount&quot;: 3");
+    expect(markup).toContain("&quot;total&quot;: 42.5");
+    expect(markup).toContain("&quot;width&quot;: 640");
+  });
+
   test("shows a placeholder while running and nothing when idle without data", () => {
     expect(renderToStaticMarkup(<LayoutDiagnosticsPanel diagnostics={null} running />))
       .toContain("Layout diagnostics unavailable");

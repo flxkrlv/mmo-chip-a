@@ -30,7 +30,9 @@ test("operating-point layout preferences default off and persist validated value
   expect(initial.voltageInfluence).toBe("balanced");
   expect(initial.showNodeVoltages).toBe(false);
   expect(initial.maxDeviceRows).toBeNull();
+  expect(initial.lastCustomMaxDeviceRows).toBeNull();
   expect(initial.rowLimitMode).toBe("soft");
+  expect(initial.layoutShape).toBe("legacy");
 
   usePreferences.getState().setUseOperatingPoint(true);
   usePreferences.getState().setVoltageInfluence("high");
@@ -47,12 +49,14 @@ test("operating-point layout preferences default off and persist validated value
   });
 
   const written = JSON.parse(saved.get(KEY)!) as { version: number; state: Record<string, unknown> };
-  expect(written.version).toBe(3);
+  expect(written.version).toBe(4);
   expect(written.state).toMatchObject({
     useOperatingPoint: true,
     voltageInfluence: "high",
     showNodeVoltages: true,
     maxDeviceRows: 6,
+    lastCustomMaxDeviceRows: 6,
+    layoutShape: "custom",
     rowLimitMode: "strict",
   });
   // Electrical data is never stored in global preferences.
@@ -107,6 +111,8 @@ test("legacy preferences without OP keys migrate to safe defaults", async () => 
     voltageInfluence: "balanced",
     showNodeVoltages: false,
     maxDeviceRows: null,
+    lastCustomMaxDeviceRows: null,
+    layoutShape: "legacy",
     rowLimitMode: "soft",
   });
 });
@@ -132,6 +138,8 @@ test("v2 migration preserves valid OP values and sanitizes invalid ones", async 
     voltageInfluence: "low",
     showNodeVoltages: true,
     maxDeviceRows: 5,
+    lastCustomMaxDeviceRows: 5,
+    layoutShape: "custom",
     rowLimitMode: "strict",
   });
 
@@ -154,6 +162,8 @@ test("v2 migration preserves valid OP values and sanitizes invalid ones", async 
     voltageInfluence: "balanced",
     showNodeVoltages: false,
     maxDeviceRows: null,
+    lastCustomMaxDeviceRows: null,
+    layoutShape: "legacy",
     rowLimitMode: "soft",
   });
 });
@@ -179,6 +189,8 @@ test("current-schema hydration also sanitizes malformed OP preference values", a
     voltageInfluence: "balanced",
     showNodeVoltages: false,
     maxDeviceRows: null,
+    lastCustomMaxDeviceRows: null,
+    layoutShape: "legacy",
     rowLimitMode: "soft",
   });
 
@@ -201,6 +213,8 @@ test("current-schema hydration also sanitizes malformed OP preference values", a
     voltageInfluence: "high",
     showNodeVoltages: true,
     maxDeviceRows: 12,
+    lastCustomMaxDeviceRows: 12,
+    layoutShape: "custom",
     rowLimitMode: "strict",
   });
 });

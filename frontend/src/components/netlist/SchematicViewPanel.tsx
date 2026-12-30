@@ -25,10 +25,8 @@ import { loadCircuit, type LayoutDiagnostics } from "netlistdraw";
 import { useI18n } from "../../i18n/useI18n";
 import { operatingPointStore } from "../../lib/simulation/operatingPoint/store";
 import { useOperatingPointLayout } from "../../lib/simulation/operatingPoint/useOperatingPointLayout";
-import {
-  verticalPlacementFromPreferences,
-  type OperatingPointLayoutContext,
-} from "../../lib/simulation/operatingPoint/layoutState";
+import type { OperatingPointLayoutContext } from "../../lib/simulation/operatingPoint/layoutState";
+import { layoutRequestFromPreferences } from "../../lib/schematic/layoutShape";
 import { buildConfigureOperatingPointUrl } from "../../lib/simulation/operatingPoint/dutContext";
 import { generateBlockDiagram } from "../../lib/schematic/blockDiagramFormat";
 import { NetlistSettingsPanel } from "./NetlistSettingsPanel";
@@ -143,6 +141,9 @@ export function SchematicViewPanel({
   const setShowNodeVoltages = usePreferences((s) => s.setShowNodeVoltages);
   const maxDeviceRows = usePreferences((s) => s.maxDeviceRows);
   const setMaxDeviceRows = usePreferences((s) => s.setMaxDeviceRows);
+  const layoutShape = usePreferences((s) => s.layoutShape);
+  const setLayoutShape = usePreferences((s) => s.setLayoutShape);
+  const lastCustomMaxDeviceRows = usePreferences((s) => s.lastCustomMaxDeviceRows);
   const rowLimitMode = usePreferences((s) => s.rowLimitMode);
   const setRowLimitMode = usePreferences((s) => s.setRowLimitMode);
   const [layoutDiagnostics, setLayoutDiagnostics] = useState<LayoutDiagnostics | null>(null);
@@ -152,12 +153,15 @@ export function SchematicViewPanel({
     voltageInfluence,
     store: operatingPointStore,
   });
-  const verticalPlacement = useMemo(() => {
-    const budget = verticalPlacementFromPreferences({ maxDeviceRows, rowLimitMode });
-    return budget.maxRows != null
-      ? { maxRows: budget.maxRows, mode: budget.mode }
-      : undefined;
-  }, [maxDeviceRows, rowLimitMode]);
+  const layoutRequest = useMemo(
+    () => layoutRequestFromPreferences({
+      layoutShape,
+      maxDeviceRows,
+      lastCustomMaxDeviceRows,
+      rowLimitMode,
+    }),
+    [layoutShape, maxDeviceRows, lastCustomMaxDeviceRows, rowLimitMode],
+  );
   const placementHints = useOperatingPoint && operatingPoint.resolution.canApplyHints
     ? operatingPoint.resolution.hints
     : undefined;
@@ -983,7 +987,8 @@ export function SchematicViewPanel({
               electricalHints={placementHints}
               overlayHints={overlayHints}
               showNodeVoltages={showNodeVoltages}
-              verticalPlacement={verticalPlacement}
+              verticalPlacement={layoutRequest.verticalPlacement}
+              layoutShape={layoutRequest.layoutShape}
               onDiagnostics={setLayoutDiagnostics}
             />
           ) : currentN2sJson ? (
@@ -1004,6 +1009,8 @@ export function SchematicViewPanel({
         open={settingsOpen}
         compact={compact}
         onClose={() => setSettingsOpen(false)}
+        layoutShape={layoutShape}
+        setLayoutShape={setLayoutShape}
         maxDeviceRows={maxDeviceRows}
         setMaxDeviceRows={setMaxDeviceRows}
         rowLimitMode={rowLimitMode}

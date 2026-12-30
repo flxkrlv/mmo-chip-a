@@ -27,6 +27,7 @@ import {
   type ElectricalLayoutHints,
   type LayoutDiagnostics,
   type LayoutDirection,
+  type LayoutShape,
   type LayoutStrategy,
   type SchematicScene,
   type VerticalPlacementOptions,
@@ -93,6 +94,8 @@ interface Props {
   showNodeVoltages?: boolean;
   /** Placement-stage vertical row budget (independent of operating point). */
   verticalPlacement?: VerticalPlacementOptions;
+  /** Supply-oriented placement shape (v2). Omitted keeps legacy placement. */
+  layoutShape?: LayoutShape;
   /** Receives the real layout diagnostics from the canvas. */
   onDiagnostics?: (diagnostics: LayoutDiagnostics | null) => void;
 }
@@ -161,6 +164,7 @@ export function InteractiveAnalogSchematic({
   overlayHints,
   showNodeVoltages = false,
   verticalPlacement,
+  layoutShape,
   onDiagnostics,
 }: Props) {
   const reportDiagnostics = useCallback(
@@ -223,6 +227,24 @@ export function InteractiveAnalogSchematic({
       gnd,
     });
     void (async () => {
+      // Locked devices keep their explicit scene coordinates so v2 can honor
+      // them and verify Strict row counts against actual locked rows.
+      let lockedPositions: Record<string, { x: number; y: number }> | undefined;
+      if (layoutShape) {
+        const scopeState = useInteractiveSchematic.getState().layouts[layoutScope];
+        if (scopeState) {
+          const visibleKeys = new Set(visibleDevices.map(deviceKey));
+          const entries = Object.entries(scopeState.locked)
+            .filter(([key, locked]) => locked && visibleKeys.has(key))
+            .map(([key]) => [key, scopeState.positions[key]] as const)
+            .filter(([, pos]) => pos && Number.isFinite(pos.x) && Number.isFinite(pos.y));
+          if (entries.length > 0) {
+            lockedPositions = Object.fromEntries(
+              entries.map(([key, pos]) => [key, { x: pos.x, y: pos.y }]),
+            );
+          }
+        }
+      }
       const layout = await layoutCircuit(circuit, {
         engine: sceneEngine,
         rails,
@@ -239,6 +261,8 @@ export function InteractiveAnalogSchematic({
         gnd,
         electricalHints,
         verticalPlacement,
+        layoutShape,
+        ...(lockedPositions ? { lockedPositions } : {}),
       });
       if (buildSeq.current !== seq) return;
       setScene(buildScene(circuit, layout, {
@@ -255,7 +279,7 @@ export function InteractiveAnalogSchematic({
     scopeKey, visibleDevices, namedNets, ports, blocks, vdd, gnd, sceneEngine, rails,
     layoutStrategy, layoutDirection, compactionLevel, nodeNode, betweenLayers,
     edgeEdge, edgeNode, favorStraightEdges, capDensity, sheetR,
-    showMosBulk, electricalHints, verticalPlacement,
+    showMosBulk, electricalHints, verticalPlacement, layoutShape,
   ]);
 
   /**
@@ -289,6 +313,7 @@ export function InteractiveAnalogSchematic({
         hideStandardMosBulk: !showMosBulk,
         electricalHints,
         verticalPlacement,
+        layoutShape,
       });
       const saved = layouts[collapseEquivalents ? `${cell.layoutScopeKey}:equivalent` : cell.layoutScopeKey];
       cells.push({
@@ -310,7 +335,7 @@ export function InteractiveAnalogSchematic({
     return cells;
   }, [blockCells, namedNets, vdd, gnd, capDensity, sheetR, collapseEquivalents, engine, rails, layoutStrategy,
     layoutDirection, compactionLevel, nodeNode, betweenLayers, edgeEdge, edgeNode, favorStraightEdges,
-    showMosBulk, electricalHints, verticalPlacement]);
+    showMosBulk, electricalHints, verticalPlacement, layoutShape]);
 
   if (layoutError) {
     return (
@@ -386,6 +411,7 @@ export function InteractiveAnalogSchematic({
       overlayHints={overlayHints}
       showNodeVoltages={showNodeVoltages}
       verticalPlacement={verticalPlacement}
+      layoutShape={layoutShape}
       onDiagnostics={reportDiagnostics}
       store={useInteractiveSchematic}
       capDensity={capDensity}

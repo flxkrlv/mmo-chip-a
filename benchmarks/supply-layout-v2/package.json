@@ -1,0 +1,11 @@
+{
+  "name": "supply-layout-v2-benchmark",
+  "private": true,
+  "type": "module",
+  "description": "Local Gate 6 benchmark runner and Gate 7 A/B gallery for supply-oriented semantic placement and OP-guided layout v2.",
+  "scripts": {
+    "fixtures": "node generate-fixtures.mjs",
+    "run": "tsx run.ts",
+    "gallery": "node serve.mjs"
+  }
+}

@@ -14,6 +14,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import type { ElectricalInfluence } from "netlistdraw";
+import type { LayoutShapePreference } from "../../lib/schematic/layoutShape";
 import {
   LAYOUT_STRATEGIES,
   LAYOUT_DIRECTIONS,
@@ -42,8 +43,8 @@ const LAYOUT_ENGINES: Array<{ value: LayoutEngineOption; label: string; desc: st
 ];
 
 const ANALOG_RAILS: Array<{ value: RailsOption; label: string; desc: string }> = [
-  { value: "auto", label: "Auto", desc: "Shared trunks on small circuits, repeated supply symbols on large ones" },
-  { value: "continuous", label: "Continuous", desc: "One connected tree per supply" },
+  { value: "auto", label: "Auto", desc: "Auto (Analog): prefer one continuous rail per recognized domain, even on large circuits" },
+  { value: "continuous", label: "Continuous (Global)", desc: "One reserved trunk channel per supply rail above/below the device shell" },
   { value: "distributed", label: "Distributed", desc: "Local supply symbols grouped near the devices they feed" },
 ];
 
@@ -77,6 +78,8 @@ type Props = {
   setCompactionLevel: (v: CompactionLevel) => void;
   layoutEngine: LayoutEngineOption;
   setLayoutEngine: (v: LayoutEngineOption) => void;
+  layoutShape: LayoutShapePreference;
+  setLayoutShape: (v: LayoutShapePreference) => void;
   rails: RailsOption;
   setRails: (v: RailsOption) => void;
   // Vertical placement row budget (independent of OP)
@@ -403,6 +406,42 @@ function OperatingPointSection({
         onChange={setEnabled}
       />
 
+      <div style={{ marginBottom: 8 }}>
+        <div style={labelStyle}>{t("operatingPoint:layout.voltageInfluence")}</div>
+        <div style={{ display: "flex", gap: 4 }} role="radiogroup" aria-label={t("operatingPoint:layout.voltageInfluence")}>
+          {(["low", "balanced", "high"] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={voltageInfluence === value}
+              data-testid={`voltage-influence-${value}`}
+              onClick={() => setVoltageInfluence(value)}
+              style={{ ...btnBase, ...(voltageInfluence === value ? btnActive : {}) }}
+            >
+              {value === "low"
+                ? t("operatingPoint:layout.influenceLow")
+                : value === "balanced"
+                  ? t("operatingPoint:layout.influenceBalanced")
+                  : t("operatingPoint:layout.influenceHigh")}
+            </button>
+          ))}
+        </div>
+        <div style={{ fontSize: 9, color: "var(--ink3)", lineHeight: 1.45, marginTop: 3 }}>
+          {voltageInfluence === "low"
+            ? t("operatingPoint:layout.influenceLowHint")
+            : voltageInfluence === "high"
+              ? t("operatingPoint:layout.influenceHighHint")
+              : t("operatingPoint:layout.influenceBalancedHint")}
+        </div>
+      </div>
+
+      <Toggle
+        label={t("operatingPoint:layout.showNodeVoltages")}
+        checked={showNodeVoltages}
+        onChange={setShowNodeVoltages}
+      />
+
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1.4fr)", gap: "4px 10px", margin: "6px 0 8px" }}>
         <span style={infoLabel}>{t("operatingPoint:layout.simulationScope")}</span>
         <span style={infoValue} title={scopeLabel}>{scopeLabel || "—"}</span>
@@ -496,42 +535,6 @@ function OperatingPointSection({
         </div>
       )}
 
-      <div style={{ marginBottom: 8 }}>
-        <div style={labelStyle}>{t("operatingPoint:layout.voltageInfluence")}</div>
-        <div style={{ display: "flex", gap: 4 }} role="radiogroup" aria-label={t("operatingPoint:layout.voltageInfluence")}>
-          {(["low", "balanced", "high"] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              role="radio"
-              aria-checked={voltageInfluence === value}
-              data-testid={`voltage-influence-${value}`}
-              onClick={() => setVoltageInfluence(value)}
-              style={{ ...btnBase, ...(voltageInfluence === value ? btnActive : {}) }}
-            >
-              {value === "low"
-                ? t("operatingPoint:layout.influenceLow")
-                : value === "balanced"
-                  ? t("operatingPoint:layout.influenceBalanced")
-                  : t("operatingPoint:layout.influenceHigh")}
-            </button>
-          ))}
-        </div>
-        <div style={{ fontSize: 9, color: "var(--ink3)", lineHeight: 1.45, marginTop: 3 }}>
-          {voltageInfluence === "low"
-            ? t("operatingPoint:layout.influenceLowHint")
-            : voltageInfluence === "high"
-              ? t("operatingPoint:layout.influenceHighHint")
-              : t("operatingPoint:layout.influenceBalancedHint")}
-        </div>
-      </div>
-
-      <Toggle
-        label={t("operatingPoint:layout.showNodeVoltages")}
-        checked={showNodeVoltages}
-        onChange={setShowNodeVoltages}
-      />
-
       {(resolution.diagnostics.length > 0 || staleLines.length > 0 || resolution.nodeMapping) && (
         <details style={{ marginTop: 6 }}>
           <summary style={{ cursor: "pointer", fontSize: 10, color: "var(--ink2)" }}>
@@ -572,6 +575,7 @@ export function NetlistSettingsPanel({
   layoutDirection, setLayoutDirection, compact,
   compactionLevel, setCompactionLevel,
   layoutEngine, setLayoutEngine,
+  layoutShape, setLayoutShape,
   rails, setRails,
   maxDeviceRows, setMaxDeviceRows,
   rowLimitMode, setRowLimitMode,
@@ -587,6 +591,7 @@ export function NetlistSettingsPanel({
   showLegacyStatic, setShowLegacyStatic,
   dragMode, setDragMode,
 }: Props) {
+  const { t } = useI18n();
   const backdropRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -647,7 +652,27 @@ export function NetlistSettingsPanel({
             Layout
           </div>
           <SelectField label="Layout engine" value={layoutEngine} options={LAYOUT_ENGINES} onChange={setLayoutEngine} />
-          <SelectField label="Analog rails" value={rails} options={ANALOG_RAILS} onChange={setRails} />
+          <SelectField
+            label={t("operatingPoint:layout.layoutShape")}
+            value={layoutShape}
+            options={[
+              { value: "legacy", label: t("operatingPoint:layout.shapeLegacy"), desc: t("operatingPoint:layout.shapeLegacyDesc") },
+              { value: "analog", label: t("operatingPoint:layout.shapeAnalog"), desc: t("operatingPoint:layout.shapeAnalogDesc") },
+              { value: "compact", label: t("operatingPoint:layout.shapeCompact"), desc: t("operatingPoint:layout.shapeCompactDesc") },
+              { value: "wide", label: t("operatingPoint:layout.shapeWide"), desc: t("operatingPoint:layout.shapeWideDesc") },
+              { value: "custom", label: t("operatingPoint:layout.shapeCustom"), desc: t("operatingPoint:layout.shapeCustomDesc") },
+            ]}
+            onChange={(v) => setLayoutShape(v as LayoutShapePreference)}
+          />
+          <SelectField label={t("operatingPoint:layout.powerRails")} value={rails} options={ANALOG_RAILS} onChange={setRails} />
+          {layoutShape === "custom" && (
+            <VerticalPlacementSection
+              maxDeviceRows={maxDeviceRows}
+              setMaxDeviceRows={setMaxDeviceRows}
+              rowLimitMode={rowLimitMode}
+              setRowLimitMode={setRowLimitMode}
+            />
+          )}
           <Toggle label="Show die I/O pins" checked={showIoPins} onChange={setShowIoPins} />
           <Toggle
             label="Show matching MOS bulk pins"
@@ -656,18 +681,19 @@ export function NetlistSettingsPanel({
           />
         </div>
 
-        <VerticalPlacementSection
-          maxDeviceRows={maxDeviceRows}
-          setMaxDeviceRows={setMaxDeviceRows}
-          rowLimitMode={rowLimitMode}
-          setRowLimitMode={setRowLimitMode}
-        />
-
         <OperatingPointSection {...operatingPoint} />
 
         <details open={!compact || undefined}>
           <summary style={{ cursor: "pointer", marginBottom: 10 }}>Advanced layout</summary>
           <div style={{ display: "grid", gap: 10, marginBottom: 12 }}>
+            {layoutShape !== "custom" && (
+              <VerticalPlacementSection
+                maxDeviceRows={maxDeviceRows}
+                setMaxDeviceRows={setMaxDeviceRows}
+                rowLimitMode={rowLimitMode}
+                setRowLimitMode={setRowLimitMode}
+              />
+            )}
             <SelectField label="Placement strategy" value={layoutStrategy} options={LAYOUT_STRATEGIES} onChange={setLayoutStrategy} />
             {(!compact || layoutEngine === "elk") && <SelectField label="ELK flow direction" value={layoutDirection} options={LAYOUT_DIRECTIONS} onChange={setLayoutDirection} />}
             <SelectField label="Post-compaction" value={compactionLevel} options={COMPACTION_LEVELS} onChange={setCompactionLevel} />

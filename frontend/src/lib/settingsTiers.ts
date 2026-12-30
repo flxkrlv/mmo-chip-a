@@ -189,7 +189,9 @@ const GROUP_NETLIST = new Set<string>([
   "useOperatingPoint",
   "voltageInfluence",
   "showNodeVoltages",
+  "layoutShape",
   "maxDeviceRows",
+  "lastCustomMaxDeviceRows",
   "rowLimitMode"
 ]);
 
@@ -216,6 +218,7 @@ const ENUM_VALUES: Record<string, readonly string[]> = {
   netlistDragMode: ["surgical", "full"],
   voltageInfluence: ["low", "balanced", "high"],
   rowLimitMode: ["soft", "strict"],
+  layoutShape: ["legacy", "analog", "compact", "wide", "custom"],
   assistantClarificationMode: ["off", "auto", "always"]
 };
 
@@ -254,11 +257,15 @@ const NULLABLE_NUMBER_KEYS = new Set<string>([
   "netlistBetweenLayers",
   "netlistEdgeEdge",
   "netlistEdgeNode",
-  "maxDeviceRows"
+  "maxDeviceRows",
+  "lastCustomMaxDeviceRows"
 ]);
 
 /** Nullable numeric keys whose stored value must be a positive integer. */
-const POSITIVE_INTEGER_OR_NULL_KEYS = new Set<string>(["maxDeviceRows"]);
+const POSITIVE_INTEGER_OR_NULL_KEYS = new Set<string>([
+  "maxDeviceRows",
+  "lastCustomMaxDeviceRows"
+]);
 
 function pickGroup(key: string, tier: SettingsTier): SettingGroup {
   if (tier === "global") {

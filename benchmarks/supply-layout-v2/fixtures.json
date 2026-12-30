@@ -1,0 +1,912 @@
+{
+  "suite": "supply-layout-v2-fixtures",
+  "description": "Open synthetic fixtures generated deterministically; covers Gate 6 matrix including parallel growth, structural analog cases, supplies and large circuits.",
+  "holdout": [
+    "p15-folded-cascode-ota",
+    "p23-large-ota-bias-mirror-60"
+  ],
+  "circuits": [
+    {
+      "id": "p01-par-1-d2",
+      "title": "Parallel branches: 1 x depth 2",
+      "category": "parallel-matrix",
+      "description": "single branch baseline",
+      "expected": {
+        "domains": [
+          "main"
+        ],
+        "rails": {
+          "top": [
+            "VDD"
+          ],
+          "bottom": [
+            "0"
+          ]
+        },
+        "noSecondShelfInWide": true
+      },
+      "file": "fixtures/p01-par-1-d2.sp",
+      "source": "open synthetic generator (generate-fixtures.mjs)"
+    },
+    {
+      "id": "p02-par-2-d2",
+      "title": "Parallel branches: 2 x depth 2",
+      "category": "parallel-matrix",
+      "description": "parallel growth",
+      "expected": {
+        "domains": [
+          "main"
+        ],
+        "rails": {
+          "top": [
+            "VDD"
+          ],
+          "bottom": [
+            "0"
+          ]
+        },
+        "noSecondShelfInWide": true
+      },
+      "file": "fixtures/p02-par-2-d2.sp",
+      "source": "open synthetic generator (generate-fixtures.mjs)"
+    },
+    {
+      "id": "p03-par-4-d2",
+      "title": "Parallel branches: 4 x depth 2",
+      "category": "parallel-matrix",
+      "description": "parallel growth",
+      "expected": {
+        "domains": [
+          "main"
+        ],
+        "rails": {
+          "top": [
+            "VDD"
+          ],
+          "bottom": [
+            "0"
+          ]
+        },
+        "noSecondShelfInWide": true
+      },
+      "file": "fixtures/p03-par-4-d2.sp",
+      "source": "open synthetic generator (generate-fixtures.mjs)"
+    },
+    {
+      "id": "p04-par-8-d2",
+      "title": "Parallel branches: 8 x depth 2",
+      "category": "parallel-matrix",
+      "description": "near 11/12/13 devices",
+      "expected": {
+        "domains": [
+          "main"
+        ],
+        "rails": {
+          "top": [
+            "VDD"
+          ],
+          "bottom": [
+            "0"
+          ]
+        },
+        "noSecondShelfInWide": true
+      },
+      "file": "fixtures/p04-par-8-d2.sp",
+      "source": "open synthetic generator (generate-fixtures.mjs)"
+    },
+    {
+      "id": "p05-par-16-d2",
+      "title": "Parallel branches: 16 x depth 2",
+      "category": "parallel-matrix",
+      "description": "near 13/14/15 columns",
+      "expected": {
+        "domains": [
+          "main"
+        ],
+        "rails": {
+          "top": [
+            "VDD"
+          ],
+          "bottom": [
+            "0"
+          ]
+        },
+        "noSecondShelfInWide": true
+      },
+      "file": "fixtures/p05-par-16-d2.sp",
+      "source": "open synthetic generator (generate-fixtures.mjs)"
+    },
+    {
+      "id": "p06-par-32-d2",
+      "title": "Parallel branches: 32 x depth 2",
+      "category": "parallel-matrix",
+      "description": "wide parallel branches must not create second shelf",
+      "expected": {
+        "domains": [
+          "main"
+        ],
+        "rails": {
+          "top": [
+            "VDD"
+          ],
+          "bottom": [
+            "0"
+          ]
+        },
+        "noSecondShelfInWide": true
+      },
+      "file": "fixtures/p06-par-32-d2.sp",
+      "source": "open synthetic generator (generate-fixtures.mjs)"
+    },
+    {
+      "id": "p07-par-4-d3",
+      "title": "Parallel branches: 4 x depth 3",
+      "category": "parallel-matrix",
+      "description": "12 devices boundary",
+      "expected": {
+        "domains": [
+          "main"
+        ],
+        "rails": {
+          "top": [
+            "VDD"
+          ],
+          "bottom": [
+            "0"
+          ]
+        },
+        "noSecondShelfInWide": true
+      },
+      "file": "fixtures/p07-par-4-d3.sp",
+      "source": "open synthetic generator (generate-fixtures.mjs)"
+    },
+    {
+      "id": "p08-par-4-d3-plus1",
+      "title": "Parallel branches: 4 x depth 3 plus one",
+      "category": "parallel-matrix",
+      "description": "13 devices boundary",
+      "expected": {
+        "domains": [
+          "main"
+        ],
+        "rails": {
+          "top": [
+            "VDD"
+          ],
+          "bottom": [
+            "0"
+          ]
+        },
+        "noSecondShelfInWide": true
+      },
+      "file": "fixtures/p08-par-4-d3-plus1.sp",
+      "source": "open synthetic generator (generate-fixtures.mjs)"
+    },
+    {
+      "id": "p09-par-13-d2",
+      "title": "Parallel branches: 13 x depth 2",
+      "category": "parallel-matrix",
+      "description": "13 columns boundary",
+      "expected": {
+        "domains": [
+          "main"
+        ],
+        "rails": {
+          "top": [
+            "VDD"
+          ],
+          "bottom": [
+            "0"
+          ]
+        },
+        "noSecondShelfInWide": true
+      },
+      "file": "fixtures/p09-par-13-d2.sp",
+      "source": "open synthetic generator (generate-fixtures.mjs)"
+    },
+    {
+      "id": "p10-par-14-d2",
+      "title": "Parallel branches: 14 x depth 2",
+      "category": "parallel-matrix",
+      "description": "14 columns boundary",
+      "expected": {
+        "domains": [
+          "main"
+        ],
+        "rails": {
+          "top": [
+            "VDD"
+          ],
+          "bottom": [
+            "0"
+          ]
+        },
+        "noSecondShelfInWide": true
+      },
+      "file": "fixtures/p10-par-14-d2.sp",
+      "source": "open synthetic generator (generate-fixtures.mjs)"
+    },
+    {
+      "id": "p11-par-15-d2",
+      "title": "Parallel branches: 15 x depth 2",
+      "category": "parallel-matrix",
+      "description": "15 columns boundary",
+      "expected": {
+        "domains": [
+          "main"
+        ],
+        "rails": {
+          "top": [
+            "VDD"
+          ],
+          "bottom": [
+            "0"
+          ]
+        },
+        "noSecondShelfInWide": true
+      },
+      "file": "fixtures/p11-par-15-d2.sp",
+      "source": "open synthetic generator (generate-fixtures.mjs)"
+    },
+    {
+      "id": "p12-par-14-d8",
+      "title": "Matrix 14 x 8",
+      "category": "parallel-matrix",
+      "description": "112-device matrix row-height stress",
+      "expected": {
+        "domains": [
+          "main"
+        ],
+        "rails": {
+          "top": [
+            "VDD"
+          ],
+          "bottom": [
+            "0"
+          ]
+        },
+        "noSecondShelfInWide": true
+      },
+      "file": "fixtures/p12-par-14-d8.sp",
+      "source": "open synthetic generator (generate-fixtures.mjs)"
+    },
+    {
+      "id": "p13-pmos-diffpair-active-load",
+      "title": "PMOS differential pair with NMOS active load",
+      "category": "differential-pair",
+      "description": "PMOS input pair, NMOS mirror load, PMOS tail from VDD, bias divider.",
+      "expected": {
+        "domains": [
+          "main"
+        ],
+        "rails": {
+          "top": [
+            "VDD"
+          ],
+          "bottom": [
+            "0"
+          ]
+        },
+        "structures": [
+          {
+            "kind": "differential-pair",
+            "members": [
+              "M1",
+              "M2",
+              "M3"
+            ],
+            "pairAxis": [
+              "M1",
+              "M2"
+            ],
+            "tailSide": "top"
+          },
+          {
+            "kind": "current-mirror",
+            "members": [
+              "M4",
+              "M5"
+            ]
+          }
+        ]
+      },
+      "file": "fixtures/p13-pmos-diffpair-active-load.sp",
+      "source": "open synthetic generator (generate-fixtures.mjs)"
+    },
+    {
+      "id": "p14-cascode-mirror-multi-output",
+      "title": "Cascode current mirror with four outputs",
+      "category": "current-mirror",
+      "description": "Cascode NMOS mirror with four mirrored output branches and bias divider.",
+      "expected": {
+        "domains": [
+          "main"
+        ],
+        "rails": {
+          "top": [
+            "VDD"
+          ],
+          "bottom": [
+            "0"
+          ]
+        },
+        "structures": [
+          {
+            "kind": "current-mirror",
+            "members": [
+              "M1",
+              "M5",
+              "M10",
+              "M11",
+              "M12",
+              "M13"
+            ]
+          },
+          {
+            "kind": "cascode",
+            "members": [
+              "M2",
+              "M5"
+            ]
+          },
+          {
+            "kind": "cascode",
+            "members": [
+              "M6",
+              "M10"
+            ]
+          },
+          {
+            "kind": "cascode",
+            "members": [
+              "M7",
+              "M11"
+            ]
+          },
+          {
+            "kind": "cascode",
+            "members": [
+              "M8",
+              "M12"
+            ]
+          },
+          {
+            "kind": "cascode",
+            "members": [
+              "M9",
+              "M13"
+            ]
+          }
+        ]
+      },
+      "file": "fixtures/p14-cascode-mirror-multi-output.sp",
+      "source": "open synthetic generator (generate-fixtures.mjs)"
+    },
+    {
+      "id": "p15-folded-cascode-ota",
+      "title": "Folded cascode OTA",
+      "category": "amplifier",
+      "description": "NMOS input pair with folded PMOS cascode branches and cascode current-mirror load.",
+      "expected": {
+        "domains": [
+          "main"
+        ],
+        "rails": {
+          "top": [
+            "VDD"
+          ],
+          "bottom": [
+            "0"
+          ]
+        },
+        "structures": [
+          {
+            "kind": "differential-pair",
+            "members": [
+              "M1",
+              "M2",
+              "M0"
+            ],
+            "pairAxis": [
+              "M1",
+              "M2"
+            ],
+            "tailSide": "bottom"
+          },
+          {
+            "kind": "current-mirror",
+            "members": [
+              "M9",
+              "M10"
+            ]
+          },
+          {
+            "kind": "shared-bias",
+            "members": [
+              "M3",
+              "M4"
+            ]
+          }
+        ]
+      },
+      "file": "fixtures/p15-folded-cascode-ota.sp",
+      "source": "open synthetic generator (generate-fixtures.mjs)"
+    },
+    {
+      "id": "p16-bandgap-startup",
+      "title": "Bandgap core with startup",
+      "category": "reference",
+      "description": "BJT delta-Vbe core with PMOS mirror, startup device and bias resistors; Vref is not a supply rail.",
+      "expected": {
+        "domains": [
+          "main"
+        ],
+        "rails": {
+          "top": [
+            "VDD"
+          ],
+          "bottom": [
+            "0"
+          ]
+        },
+        "notRails": [
+          "Vref",
+          "boot"
+        ],
+        "structures": [
+          {
+            "kind": "current-mirror",
+            "members": [
+              "M1",
+              "M2",
+              "M3"
+            ]
+          }
+        ]
+      },
+      "file": "fixtures/p16-bandgap-startup.sp",
+      "source": "open synthetic generator (generate-fixtures.mjs)"
+    },
+    {
+      "id": "p17-fully-diff-ota-cmfb",
+      "title": "Fully differential OTA with CMFB",
+      "category": "amplifier",
+      "description": "Differential output OTA with resistive common-mode sense, CMFB error amplifier and compensation.",
+      "expected": {
+        "domains": [
+          "main"
+        ],
+        "rails": {
+          "top": [
+            "VDD"
+          ],
+          "bottom": [
+            "0"
+          ]
+        },
+        "structures": [
+          {
+            "kind": "differential-pair",
+            "members": [
+              "M1",
+              "M2",
+              "M0"
+            ],
+            "pairAxis": [
+              "M1",
+              "M2"
+            ],
+            "tailSide": "bottom"
+          },
+          {
+            "kind": "current-mirror",
+            "members": [
+              "M3",
+              "M4"
+            ]
+          }
+        ]
+      },
+      "file": "fixtures/p17-fully-diff-ota-cmfb.sp",
+      "source": "open synthetic generator (generate-fixtures.mjs)"
+    },
+    {
+      "id": "p18-ladder-30-taps",
+      "title": "Resistive ladder of 30 sections with taps",
+      "category": "passive",
+      "description": "30 series segments and eight tap loads; checks long stack and preserved taps.",
+      "expected": {
+        "domains": [
+          "main"
+        ],
+        "rails": {
+          "top": [
+            "VDD"
+          ],
+          "bottom": [
+            "0"
+          ]
+        },
+        "notRails": [
+          "t3",
+          "t6",
+          "t9",
+          "t12",
+          "t15",
+          "t18",
+          "t21",
+          "t24"
+        ]
+      },
+      "file": "fixtures/p18-ladder-30-taps.sp",
+      "source": "open synthetic generator (generate-fixtures.mjs)"
+    },
+    {
+      "id": "p19-dual-domain-ota-pair",
+      "title": "Dual-domain OTA pair",
+      "category": "supply-domains",
+      "description": "Two separate amplifier domains with AVDD/AGND and DVDD/DGND, built around 48 active/passive devices.",
+      "expected": {
+        "domains": [
+          "analog",
+          "digital"
+        ],
+        "rails": {
+          "analog": {
+            "top": [
+              "AVDD"
+            ],
+            "bottom": [
+              "AGND"
+            ]
+          },
+          "digital": {
+            "top": [
+              "DVDD"
+            ],
+            "bottom": [
+              "DGND"
+            ]
+          }
+        },
+        "distinctNets": [
+          "AVDD",
+          "AGND",
+          "DVDD",
+          "DGND"
+        ]
+      },
+      "file": "fixtures/p19-dual-domain-ota-pair.sp",
+      "source": "open synthetic generator (generate-fixtures.mjs)"
+    },
+    {
+      "id": "p20-zero-minus5",
+      "title": "0 / -5 V supply stage",
+      "category": "supply",
+      "description": "NMOS stage between SPICE reference 0 (top) and negative rail VEE=-5; checks negative rail orientation.",
+      "expected": {
+        "domains": [
+          "main"
+        ],
+        "rails": {
+          "top": [
+            "0"
+          ],
+          "bottom": [
+            "VEE"
+          ]
+        }
+      },
+      "file": "fixtures/p20-zero-minus5.sp",
+      "source": "open synthetic generator (generate-fixtures.mjs)"
+    },
+    {
+      "id": "p21-plusminus-reference",
+      "title": "Plus/minus supply with separate GND reference",
+      "category": "supply",
+      "description": "Split +/-2.5 V amplifier with GND as separate reference rail, not coalesced with VSS.",
+      "expected": {
+        "domains": [
+          "main"
+        ],
+        "rails": {
+          "top": [
+            "VDD"
+          ],
+          "bottom": [
+            "VSS"
+          ],
+          "reference": [
+            "0",
+            "GND"
+          ]
+        },
+        "distinctNets": [
+          "VDD",
+          "VSS",
+          "GND"
+        ]
+      },
+      "file": "fixtures/p21-plusminus-reference.sp",
+      "source": "open synthetic generator (generate-fixtures.mjs)"
+    },
+    {
+      "id": "p22-boosted-node",
+      "title": "Boosted gate node and Vref",
+      "category": "supply",
+      "description": "8 V bootstrap/boost node and 1.2 V reference sit beyond/inside the rails and must not be classified as supplies.",
+      "expected": {
+        "domains": [
+          "main"
+        ],
+        "rails": {
+          "top": [
+            "VDD"
+          ],
+          "bottom": [
+            "0"
+          ]
+        },
+        "notRails": [
+          "boot",
+          "Vref"
+        ]
+      },
+      "file": "fixtures/p22-boosted-node.sp",
+      "source": "open synthetic generator (generate-fixtures.mjs)"
+    },
+    {
+      "id": "p23-large-ota-bias-mirror-60",
+      "title": "Large three-stage OTA with 18-output bias mirror bank",
+      "category": "amplifier",
+      "description": "Three-stage OTA, bias distribution, 18 PMOS mirror outputs with loads: about 63 devices; stresses structural units and timing.",
+      "expected": {
+        "domains": [
+          "main"
+        ],
+        "rails": {
+          "top": [
+            "VDD"
+          ],
+          "bottom": [
+            "0"
+          ]
+        },
+        "minDevices": 50,
+        "structures": [
+          {
+            "kind": "differential-pair",
+            "members": [
+              "M1",
+              "M2",
+              "M0"
+            ],
+            "pairAxis": [
+              "M1",
+              "M2"
+            ],
+            "tailSide": "bottom"
+          },
+          {
+            "kind": "current-mirror",
+            "members": [
+              "M3",
+              "M4"
+            ]
+          }
+        ]
+      },
+      "file": "fixtures/p23-large-ota-bias-mirror-60.sp",
+      "source": "open synthetic generator (generate-fixtures.mjs)"
+    },
+    {
+      "id": "p24-chain-12-taps",
+      "title": "12-device resistive chain with taps",
+      "category": "passive",
+      "description": "12 series resistors and two tap loads; checks N=12 boundary and preserves taps.",
+      "expected": {
+        "domains": [
+          "main"
+        ],
+        "rails": {
+          "top": [
+            "VDD"
+          ],
+          "bottom": [
+            "0"
+          ]
+        },
+        "notRails": [
+          "tap3",
+          "tap9"
+        ]
+      },
+      "file": "fixtures/p24-chain-12-taps.sp",
+      "source": "open synthetic generator (generate-fixtures.mjs)"
+    },
+    {
+      "id": "p25-miller-ota-bias-bank",
+      "title": "Two-stage Miller OTA with 8-output bias mirror bank",
+      "category": "amplifier",
+      "description": "Miller-compensated two-stage OTA with a diode-referenced NMOS tail mirror and eight PMOS bias outputs.",
+      "expected": {
+        "domains": [
+          "main"
+        ],
+        "rails": {
+          "top": [
+            "VDD"
+          ],
+          "bottom": [
+            "0"
+          ]
+        },
+        "structures": [
+          {
+            "kind": "differential-pair",
+            "members": [
+              "M1",
+              "M2",
+              "M0"
+            ],
+            "pairAxis": [
+              "M1",
+              "M2"
+            ],
+            "tailSide": "bottom"
+          },
+          {
+            "kind": "current-mirror",
+            "members": [
+              "M3",
+              "M4"
+            ]
+          }
+        ]
+      },
+      "file": "fixtures/p25-miller-ota-bias-bank.sp",
+      "source": "open synthetic generator (generate-fixtures.mjs)"
+    },
+    {
+      "id": "p26-bandgap-buffer",
+      "title": "Bandgap core with startup and output buffer",
+      "category": "reference",
+      "description": "BJT bandgap-like core with PMOS mirror, startup branch, error amplifier and output buffer; Vref stays a signal.",
+      "expected": {
+        "domains": [
+          "main"
+        ],
+        "rails": {
+          "top": [
+            "VDD"
+          ],
+          "bottom": [
+            "0"
+          ]
+        },
+        "notRails": [
+          "vref",
+          "start"
+        ],
+        "structures": [
+          {
+            "kind": "current-mirror",
+            "members": [
+              "M1",
+              "M2",
+              "M3"
+            ]
+          }
+        ]
+      },
+      "file": "fixtures/p26-bandgap-buffer.sp",
+      "source": "open synthetic generator (generate-fixtures.mjs)"
+    },
+    {
+      "id": "p27-four-channel-diff-bank",
+      "title": "Four-channel matched differential input bank",
+      "category": "amplifier",
+      "description": "Four parallel NMOS differential pairs with PMOS active loads, shared input/rails and a diode bias reference.",
+      "expected": {
+        "domains": [
+          "main"
+        ],
+        "rails": {
+          "top": [
+            "VDD"
+          ],
+          "bottom": [
+            "0"
+          ]
+        },
+        "structures": [
+          {
+            "kind": "differential-pair",
+            "members": [
+              "M1_1",
+              "M1_2",
+              "M1_0"
+            ],
+            "pairAxis": [
+              "M1_1",
+              "M1_2"
+            ],
+            "tailSide": "bottom"
+          },
+          {
+            "kind": "differential-pair",
+            "members": [
+              "M2_1",
+              "M2_2",
+              "M2_0"
+            ],
+            "pairAxis": [
+              "M2_1",
+              "M2_2"
+            ],
+            "tailSide": "bottom"
+          },
+          {
+            "kind": "current-mirror",
+            "members": [
+              "M1_3",
+              "M1_4"
+            ]
+          },
+          {
+            "kind": "current-mirror",
+            "members": [
+              "M2_3",
+              "M2_4"
+            ]
+          }
+        ]
+      },
+      "file": "fixtures/p27-four-channel-diff-bank.sp",
+      "source": "open synthetic generator (generate-fixtures.mjs)"
+    },
+    {
+      "id": "p28-cascode-mirror-bank6",
+      "title": "PMOS input pair with six-output cascode mirror bank",
+      "category": "current-mirror",
+      "description": "PMOS differential input stage with NMOS active load and six cascode NMOS current-mirror output branches.",
+      "expected": {
+        "domains": [
+          "main"
+        ],
+        "rails": {
+          "top": [
+            "VDD"
+          ],
+          "bottom": [
+            "0"
+          ]
+        },
+        "structures": [
+          {
+            "kind": "differential-pair",
+            "members": [
+              "M1",
+              "M2",
+              "M0"
+            ],
+            "pairAxis": [
+              "M1",
+              "M2"
+            ],
+            "tailSide": "top"
+          },
+          {
+            "kind": "current-mirror",
+            "members": [
+              "M3",
+              "M4"
+            ]
+          }
+        ]
+      },
+      "file": "fixtures/p28-cascode-mirror-bank6.sp",
+      "source": "open synthetic generator (generate-fixtures.mjs)"
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+* 14 parallel identical 2-high resistive branches
+.model nch nmos level=1 vto=0.7 kp=120u lambda=0.02
+.model pch pmos level=1 vto=-0.7 kp=40u lambda=0.02
+.model npn npn level=1 bf=100 is=1e-14
+.model pnp pnp level=1 bf=80 is=1e-14
+.model dmod d is=1e-14 n=1
+V1 VDD 0 5
+R0_0 VDD n0_0 1k
+R0_1 n0_0 0 1k
+R1_0 VDD n1_0 1k
+R1_1 n1_0 0 1k
+R2_0 VDD n2_0 1k
+R2_1 n2_0 0 1k
+R3_0 VDD n3_0 1k
+R3_1 n3_0 0 1k
+R4_0 VDD n4_0 1k
+R4_1 n4_0 0 1k
+R5_0 VDD n5_0 1k
+R5_1 n5_0 0 1k
+R6_0 VDD n6_0 1k
+R6_1 n6_0 0 1k
+R7_0 VDD n7_0 1k
+R7_1 n7_0 0 1k
+R8_0 VDD n8_0 1k
+R8_1 n8_0 0 1k
+R9_0 VDD n9_0 1k
+R9_1 n9_0 0 1k
+R10_0 VDD n10_0 1k
+R10_1 n10_0 0 1k
+R11_0 VDD n11_0 1k
+R11_1 n11_0 0 1k
+R12_0 VDD n12_0 1k
+R12_1 n12_0 0 1k
+R13_0 VDD n13_0 1k
+R13_1 n13_0 0 1k
+.op
+.end

@@ -1,0 +1,3877 @@
+{
+  "generatedAt": "2026-12-30T15:01:47.000Z",
+  "counts": {
+    "circuits": 46,
+    "historical": 18,
+    "fixtures": 28,
+    "holdout": [
+      "p15-folded-cascode-ota",
+      "p23-large-ota-bias-mirror-60"
+    ],
+    "activeAnalog20to100": [
+      {
+        "id": "p01-par-1-d2",
+        "devices": 3,
+        "nonSourceDevices": 2
+      },
+      {
+        "id": "p02-par-2-d2",
+        "devices": 5,
+        "nonSourceDevices": 4
+      },
+      {
+        "id": "p03-par-4-d2",
+        "devices": 9,
+        "nonSourceDevices": 8
+      },
+      {
+        "id": "p04-par-8-d2",
+        "devices": 17,
+        "nonSourceDevices": 16
+      },
+      {
+        "id": "p05-par-16-d2",
+        "devices": 33,
+        "nonSourceDevices": 32
+      },
+      {
+        "id": "p06-par-32-d2",
+        "devices": 65,
+        "nonSourceDevices": 64
+      },
+      {
+        "id": "p07-par-4-d3",
+        "devices": 13,
+        "nonSourceDevices": 12
+      },
+      {
+        "id": "p08-par-4-d3-plus1",
+        "devices": 14,
+        "nonSourceDevices": 13
+      },
+      {
+        "id": "p09-par-13-d2",
+        "devices": 27,
+        "nonSourceDevices": 26
+      },
+      {
+        "id": "p10-par-14-d2",
+        "devices": 29,
+        "nonSourceDevices": 28
+      },
+      {
+        "id": "p11-par-15-d2",
+        "devices": 31,
+        "nonSourceDevices": 30
+      },
+      {
+        "id": "p13-pmos-diffpair-active-load",
+        "devices": 11,
+        "nonSourceDevices": 6
+      },
+      {
+        "id": "p14-cascode-mirror-multi-output",
+        "devices": 19,
+        "nonSourceDevices": 16
+      },
+      {
+        "id": "p15-folded-cascode-ota",
+        "devices": 20,
+        "nonSourceDevices": 13
+      },
+      {
+        "id": "p16-bandgap-startup",
+        "devices": 13,
+        "nonSourceDevices": 12
+      },
+      {
+        "id": "p17-fully-diff-ota-cmfb",
+        "devices": 22,
+        "nonSourceDevices": 16
+      },
+      {
+        "id": "p19-dual-domain-ota-pair",
+        "devices": 60,
+        "nonSourceDevices": 50
+      },
+      {
+        "id": "p20-zero-minus5",
+        "devices": 7,
+        "nonSourceDevices": 4
+      },
+      {
+        "id": "p21-plusminus-reference",
+        "devices": 11,
+        "nonSourceDevices": 6
+      },
+      {
+        "id": "p22-boosted-node",
+        "devices": 8,
+        "nonSourceDevices": 5
+      },
+      {
+        "id": "p23-large-ota-bias-mirror-60",
+        "devices": 72,
+        "nonSourceDevices": 65
+      },
+      {
+        "id": "p25-miller-ota-bias-bank",
+        "devices": 33,
+        "nonSourceDevices": 29
+      },
+      {
+        "id": "p26-bandgap-buffer",
+        "devices": 23,
+        "nonSourceDevices": 20
+      },
+      {
+        "id": "p27-four-channel-diff-bank",
+        "devices": 30,
+        "nonSourceDevices": 26
+      },
+      {
+        "id": "p28-cascode-mirror-bank6",
+        "devices": 32,
+        "nonSourceDevices": 26
+      }
+    ],
+    "activeAnalog50plus": [
+      {
+        "id": "p06-par-32-d2",
+        "devices": 65,
+        "nonSourceDevices": 64
+      },
+      {
+        "id": "p19-dual-domain-ota-pair",
+        "devices": 60,
+        "nonSourceDevices": 50
+      },
+      {
+        "id": "p23-large-ota-bias-mirror-60",
+        "devices": 72,
+        "nonSourceDevices": 65
+      }
+    ]
+  },
+  "p0": {
+    "newElectricalErrors": {
+      "pass": true,
+      "count": 0,
+      "examples": [],
+      "oldDefects": []
+    },
+    "controlPointPreservation": {
+      "pass": true,
+      "total": 184,
+      "passed": 184,
+      "failing": []
+    },
+    "strictNoFalseSuccess": {
+      "pass": true,
+      "mainFalse": 0,
+      "sweepFalse": 0
+    },
+    "p12Transition": {
+      "pass": true,
+      "baselineRows": 8,
+      "soft16": {
+        "rows": 8,
+        "graphPass": true,
+        "fingerprint": "92d5250a42015d28a6413acc7f51f5cf3c7d835b75b71a4c28a94db10de83b87"
+      },
+      "soft15": {
+        "rows": 8,
+        "graphPass": true,
+        "fingerprint": "92d5250a42015d28a6413acc7f51f5cf3c7d835b75b71a4c28a94db10de83b87"
+      },
+      "soft16to15Break": false,
+      "limit15Unchanged": true
+    },
+    "railsGlobalOutside": {
+      "pass": true,
+      "failing": []
+    },
+    "unusableOpIdentity": {
+      "pass": true,
+      "allEqual": true,
+      "failingCircuits": []
+    },
+    "structuralBaseline": {
+      "pass": true,
+      "failing": []
+    },
+    "opImprovementExamples": {
+      "pass": true,
+      "applicableCircuits": 44,
+      "totalDenominator": 1603,
+      "offViolations": 82,
+      "balancedViolations": 51,
+      "improvedCircuits": [
+        "09-common-source-amplifier",
+        "10-two-stage-ota",
+        "12-negative-supply",
+        "13-dual-supply-domains",
+        "p14-cascode-mirror-multi-output",
+        "p16-bandgap-startup",
+        "p18-ladder-30-taps",
+        "p22-boosted-node",
+        "p23-large-ota-bias-mirror-60",
+        "p24-chain-12-taps",
+        "p25-miller-ota-bias-bank",
+        "p26-bandgap-buffer"
+      ],
+      "worsenedCircuits": [
+        "p28-cascode-mirror-bank6"
+      ],
+      "geometryChangedCircuits": [
+        "01-resistive-divider",
+        "02-long-resistive-chain",
+        "03-resistive-bridge",
+        "04-nmos-current-mirror",
+        "05-pmos-current-mirror",
+        "06-cascode-current-mirror",
+        "07-bjt-current-mirror",
+        "08-diff-pair-active-load",
+        "09-common-source-amplifier",
+        "10-two-stage-ota",
+        "11-bandgap-like",
+        "12-negative-supply",
+        "13-dual-supply-domains",
+        "14-floating-nodes",
+        "15-hierarchical-subcircuits",
+        "16-multiple-instances",
+        "18-long-stack-insufficient-rows",
+        "p01-par-1-d2",
+        "p02-par-2-d2",
+        "p03-par-4-d2",
+        "p04-par-8-d2",
+        "p05-par-16-d2",
+        "p06-par-32-d2",
+        "p07-par-4-d3",
+        "p08-par-4-d3-plus1",
+        "p09-par-13-d2",
+        "p10-par-14-d2",
+        "p11-par-15-d2",
+        "p12-par-14-d8",
+        "p13-pmos-diffpair-active-load",
+        "p14-cascode-mirror-multi-output",
+        "p15-folded-cascode-ota",
+        "p16-bandgap-startup",
+        "p17-fully-diff-ota-cmfb",
+        "p18-ladder-30-taps",
+        "p19-dual-domain-ota-pair",
+        "p20-zero-minus5",
+        "p22-boosted-node",
+        "p23-large-ota-bias-mirror-60",
+        "p24-chain-12-taps",
+        "p25-miller-ota-bias-bank",
+        "p26-bandgap-buffer",
+        "p27-four-channel-diff-bank",
+        "p28-cascode-mirror-bank6"
+      ],
+      "structuralRegressions": []
+    }
+  },
+  "p1": {
+    "largeAnalogLength": {
+      "pass": true,
+      "largeSet": [
+        "08-diff-pair-active-load",
+        "10-two-stage-ota",
+        "13-dual-supply-domains",
+        "18-long-stack-insufficient-rows",
+        "p05-par-16-d2",
+        "p06-par-32-d2",
+        "p09-par-13-d2",
+        "p10-par-14-d2",
+        "p11-par-15-d2",
+        "p12-par-14-d8",
+        "p18-ladder-30-taps",
+        "p19-dual-domain-ota-pair",
+        "p23-large-ota-bias-mirror-60",
+        "p25-miller-ota-bias-bank",
+        "p26-bandgap-buffer",
+        "p27-four-channel-diff-bank",
+        "p28-cascode-mirror-bank6"
+      ],
+      "count": 17,
+      "medianLengthRatio": 1.084,
+      "totalLengthRatio": 1.272,
+      "worstRatio": 1.923,
+      "growthOver20Pct": [
+        {
+          "id": "13-dual-supply-domains",
+          "lengthDeltaPct": 0.24,
+          "old": 3202,
+          "new": 3972
+        },
+        {
+          "id": "p19-dual-domain-ota-pair",
+          "lengthDeltaPct": 0.923,
+          "old": 32280,
+          "new": 62070
+        },
+        {
+          "id": "p23-large-ota-bias-mirror-60",
+          "lengthDeltaPct": 0.359,
+          "old": 32504,
+          "new": 44174
+        },
+        {
+          "id": "p25-miller-ota-bias-bank",
+          "lengthDeltaPct": 0.431,
+          "old": 16700,
+          "new": 23900
+        },
+        {
+          "id": "p26-bandgap-buffer",
+          "lengthDeltaPct": 0.219,
+          "old": 15634,
+          "new": 19064
+        },
+        {
+          "id": "p28-cascode-mirror-bank6",
+          "lengthDeltaPct": 0.421,
+          "old": 15280,
+          "new": 21710
+        }
+      ]
+    },
+    "crossings": {
+      "pass": true,
+      "oldTotal": 266,
+      "newTotal": 244,
+      "growth": -0.083,
+      "zeroBaselineNewCrossings": [],
+      "perCircuitGrowth3": [
+        {
+          "id": "p19-dual-domain-ota-pair",
+          "oldCrossings": 70,
+          "newCrossings": 92,
+          "delta": 22
+        },
+        {
+          "id": "p28-cascode-mirror-bank6",
+          "oldCrossings": 21,
+          "newCrossings": 24,
+          "delta": 3
+        }
+      ],
+      "widthOver50Pct": [
+        {
+          "id": "p05-par-16-d2",
+          "widthDeltaPct": 1.65,
+          "oldWidth": 1200,
+          "newWidth": 3180
+        },
+        {
+          "id": "p06-par-32-d2",
+          "widthDeltaPct": 2.483,
+          "oldWidth": 1740,
+          "newWidth": 6060
+        },
+        {
+          "id": "p10-par-14-d2",
+          "widthDeltaPct": 1.35,
+          "oldWidth": 1200,
+          "newWidth": 2820
+        },
+        {
+          "id": "p11-par-15-d2",
+          "widthDeltaPct": 1.5,
+          "oldWidth": 1200,
+          "newWidth": 3000
+        },
+        {
+          "id": "p19-dual-domain-ota-pair",
+          "widthDeltaPct": 2.143,
+          "oldWidth": 2100,
+          "newWidth": 6600
+        },
+        {
+          "id": "p23-large-ota-bias-mirror-60",
+          "widthDeltaPct": 1.163,
+          "oldWidth": 3550,
+          "newWidth": 7680
+        },
+        {
+          "id": "p25-miller-ota-bias-bank",
+          "widthDeltaPct": 0.938,
+          "oldWidth": 1920,
+          "newWidth": 3720
+        },
+        {
+          "id": "p26-bandgap-buffer",
+          "widthDeltaPct": 2.278,
+          "oldWidth": 1080,
+          "newWidth": 3540
+        },
+        {
+          "id": "p27-four-channel-diff-bank",
+          "widthDeltaPct": 1.8,
+          "oldWidth": 1200,
+          "newWidth": 3360
+        },
+        {
+          "id": "p28-cascode-mirror-bank6",
+          "widthDeltaPct": 0.621,
+          "oldWidth": 1740,
+          "newWidth": 2820
+        }
+      ],
+      "analysis": [
+        {
+          "id": "13-dual-supply-domains",
+          "rows": {
+            "old": 2,
+            "new": 2
+          },
+          "length": {
+            "old": 3202,
+            "new": 3972,
+            "deltaPct": 0.24
+          },
+          "width": {
+            "old": 1200,
+            "new": 1200,
+            "deltaPct": 0
+          },
+          "crossings": {
+            "old": 1,
+            "new": 2,
+            "delta": 1
+          },
+          "note": "Wide v2 analog layout uses independent columns/long rails rather than legacy dense folding; see SVG and per-circuit table."
+        },
+        {
+          "id": "p05-par-16-d2",
+          "rows": {
+            "old": 6,
+            "new": 2
+          },
+          "length": {
+            "old": 8208,
+            "new": 7668,
+            "deltaPct": -0.066
+          },
+          "width": {
+            "old": 1200,
+            "new": 3180,
+            "deltaPct": 1.65
+          },
+          "crossings": {
+            "old": 3,
+            "new": 0,
+            "delta": -3
+          },
+          "note": "Wide v2 analog layout uses independent columns/long rails rather than legacy dense folding; see SVG and per-circuit table."
+        },
+        {
+          "id": "p06-par-32-d2",
+          "rows": {
+            "old": 8,
+            "new": 2
+          },
+          "length": {
+            "old": 15398,
+            "new": 15028,
+            "deltaPct": -0.024
+          },
+          "width": {
+            "old": 1740,
+            "new": 6060,
+            "deltaPct": 2.483
+          },
+          "crossings": {
+            "old": 5,
+            "new": 0,
+            "delta": -5
+          },
+          "note": "Wide v2 analog layout uses independent columns/long rails rather than legacy dense folding; see SVG and per-circuit table."
+        },
+        {
+          "id": "p10-par-14-d2",
+          "rows": {
+            "old": 6,
+            "new": 2
+          },
+          "length": {
+            "old": 7398,
+            "new": 6748,
+            "deltaPct": -0.088
+          },
+          "width": {
+            "old": 1200,
+            "new": 2820,
+            "deltaPct": 1.35
+          },
+          "crossings": {
+            "old": 3,
+            "new": 0,
+            "delta": -3
+          },
+          "note": "Wide v2 analog layout uses independent columns/long rails rather than legacy dense folding; see SVG and per-circuit table."
+        },
+        {
+          "id": "p11-par-15-d2",
+          "rows": {
+            "old": 6,
+            "new": 2
+          },
+          "length": {
+            "old": 7758,
+            "new": 7148,
+            "deltaPct": -0.079
+          },
+          "width": {
+            "old": 1200,
+            "new": 3000,
+            "deltaPct": 1.5
+          },
+          "crossings": {
+            "old": 3,
+            "new": 0,
+            "delta": -3
+          },
+          "note": "Wide v2 analog layout uses independent columns/long rails rather than legacy dense folding; see SVG and per-circuit table."
+        },
+        {
+          "id": "p19-dual-domain-ota-pair",
+          "rows": {
+            "old": 13,
+            "new": 3
+          },
+          "length": {
+            "old": 32280,
+            "new": 62070,
+            "deltaPct": 0.923
+          },
+          "width": {
+            "old": 2100,
+            "new": 6600,
+            "deltaPct": 2.143
+          },
+          "crossings": {
+            "old": 70,
+            "new": 92,
+            "delta": 22
+          },
+          "note": "Wide v2 analog layout uses independent columns/long rails rather than legacy dense folding; see SVG and per-circuit table."
+        },
+        {
+          "id": "p23-large-ota-bias-mirror-60",
+          "rows": {
+            "old": 7,
+            "new": 3
+          },
+          "length": {
+            "old": 32504,
+            "new": 44174,
+            "deltaPct": 0.359
+          },
+          "width": {
+            "old": 3550,
+            "new": 7680,
+            "deltaPct": 1.163
+          },
+          "crossings": {
+            "old": 43,
+            "new": 31,
+            "delta": -12
+          },
+          "note": "Wide v2 analog layout uses independent columns/long rails rather than legacy dense folding; see SVG and per-circuit table."
+        },
+        {
+          "id": "p25-miller-ota-bias-bank",
+          "rows": {
+            "old": 8,
+            "new": 3
+          },
+          "length": {
+            "old": 16700,
+            "new": 23900,
+            "deltaPct": 0.431
+          },
+          "width": {
+            "old": 1920,
+            "new": 3720,
+            "deltaPct": 0.938
+          },
+          "crossings": {
+            "old": 31,
+            "new": 23,
+            "delta": -8
+          },
+          "note": "Wide v2 analog layout uses independent columns/long rails rather than legacy dense folding; see SVG and per-circuit table."
+        },
+        {
+          "id": "p26-bandgap-buffer",
+          "rows": {
+            "old": 8,
+            "new": 3
+          },
+          "length": {
+            "old": 15634,
+            "new": 19064,
+            "deltaPct": 0.219
+          },
+          "width": {
+            "old": 1080,
+            "new": 3540,
+            "deltaPct": 2.278
+          },
+          "crossings": {
+            "old": 23,
+            "new": 11,
+            "delta": -12
+          },
+          "note": "Wide v2 analog layout uses independent columns/long rails rather than legacy dense folding; see SVG and per-circuit table."
+        },
+        {
+          "id": "p27-four-channel-diff-bank",
+          "rows": {
+            "old": 9,
+            "new": 3
+          },
+          "length": {
+            "old": 19880,
+            "new": 23760,
+            "deltaPct": 0.195
+          },
+          "width": {
+            "old": 1200,
+            "new": 3360,
+            "deltaPct": 1.8
+          },
+          "crossings": {
+            "old": 40,
+            "new": 41,
+            "delta": 1
+          },
+          "note": "Wide v2 analog layout uses independent columns/long rails rather than legacy dense folding; see SVG and per-circuit table."
+        },
+        {
+          "id": "p28-cascode-mirror-bank6",
+          "rows": {
+            "old": 7,
+            "new": 3
+          },
+          "length": {
+            "old": 15280,
+            "new": 21710,
+            "deltaPct": 0.421
+          },
+          "width": {
+            "old": 1740,
+            "new": 2820,
+            "deltaPct": 0.621
+          },
+          "crossings": {
+            "old": 21,
+            "new": 24,
+            "delta": 3
+          },
+          "note": "Wide v2 analog layout uses independent columns/long rails rather than legacy dense folding; see SVG and per-circuit table."
+        }
+      ]
+    },
+    "wideParallelDepth": {
+      "pass": true,
+      "details": [
+        {
+          "id": "p01-par-1-d2",
+          "devices": 3,
+          "wideRows": 1,
+          "analogRows": 2
+        },
+        {
+          "id": "p02-par-2-d2",
+          "devices": 5,
+          "wideRows": 1,
+          "analogRows": 2
+        },
+        {
+          "id": "p03-par-4-d2",
+          "devices": 9,
+          "wideRows": 1,
+          "analogRows": 2
+        },
+        {
+          "id": "p04-par-8-d2",
+          "devices": 17,
+          "wideRows": 1,
+          "analogRows": 2
+        },
+        {
+          "id": "p05-par-16-d2",
+          "devices": 33,
+          "wideRows": 2,
+          "analogRows": 2
+        },
+        {
+          "id": "p06-par-32-d2",
+          "devices": 65,
+          "wideRows": 2,
+          "analogRows": 2
+        },
+        {
+          "id": "p09-par-13-d2",
+          "devices": 27,
+          "wideRows": 2,
+          "analogRows": 2
+        },
+        {
+          "id": "p10-par-14-d2",
+          "devices": 29,
+          "wideRows": 2,
+          "analogRows": 2
+        },
+        {
+          "id": "p11-par-15-d2",
+          "devices": 31,
+          "wideRows": 2,
+          "analogRows": 2
+        }
+      ],
+      "all": [
+        {
+          "id": "p01-par-1-d2",
+          "devices": 3,
+          "wideRows": 1,
+          "wideWidth": 660,
+          "analogRows": 2,
+          "analogWidth": 480,
+          "noSecondShelf": true,
+          "wideGraphPass": true
+        },
+        {
+          "id": "p02-par-2-d2",
+          "devices": 5,
+          "wideRows": 1,
+          "wideWidth": 1020,
+          "analogRows": 2,
+          "analogWidth": 660,
+          "noSecondShelf": true,
+          "wideGraphPass": true
+        },
+        {
+          "id": "p03-par-4-d2",
+          "devices": 9,
+          "wideRows": 1,
+          "wideWidth": 1740,
+          "analogRows": 2,
+          "analogWidth": 1020,
+          "noSecondShelf": true,
+          "wideGraphPass": true
+        },
+        {
+          "id": "p04-par-8-d2",
+          "devices": 17,
+          "wideRows": 1,
+          "wideWidth": 3180,
+          "analogRows": 2,
+          "analogWidth": 1740,
+          "noSecondShelf": true,
+          "wideGraphPass": true
+        },
+        {
+          "id": "p05-par-16-d2",
+          "devices": 33,
+          "wideRows": 2,
+          "wideWidth": 3180,
+          "analogRows": 2,
+          "analogWidth": 3180,
+          "noSecondShelf": true,
+          "wideGraphPass": true
+        },
+        {
+          "id": "p06-par-32-d2",
+          "devices": 65,
+          "wideRows": 2,
+          "wideWidth": 6060,
+          "analogRows": 2,
+          "analogWidth": 6060,
+          "noSecondShelf": true,
+          "wideGraphPass": true
+        },
+        {
+          "id": "p07-par-4-d3",
+          "devices": 13,
+          "wideRows": 2,
+          "wideWidth": 1740,
+          "analogRows": 3,
+          "analogWidth": 1020,
+          "noSecondShelf": true,
+          "wideGraphPass": true
+        },
+        {
+          "id": "p08-par-4-d3-plus1",
+          "devices": 14,
+          "wideRows": 2,
+          "wideWidth": 1920,
+          "analogRows": 3,
+          "analogWidth": 1200,
+          "noSecondShelf": true,
+          "wideGraphPass": true
+        },
+        {
+          "id": "p09-par-13-d2",
+          "devices": 27,
+          "wideRows": 2,
+          "wideWidth": 2640,
+          "analogRows": 2,
+          "analogWidth": 2640,
+          "noSecondShelf": true,
+          "wideGraphPass": true
+        },
+        {
+          "id": "p10-par-14-d2",
+          "devices": 29,
+          "wideRows": 2,
+          "wideWidth": 2820,
+          "analogRows": 2,
+          "analogWidth": 2820,
+          "noSecondShelf": true,
+          "wideGraphPass": true
+        },
+        {
+          "id": "p11-par-15-d2",
+          "devices": 31,
+          "wideRows": 2,
+          "wideWidth": 3000,
+          "analogRows": 2,
+          "analogWidth": 3000,
+          "noSecondShelf": true,
+          "wideGraphPass": true
+        },
+        {
+          "id": "p12-par-14-d8",
+          "devices": 113,
+          "wideRows": 4,
+          "wideWidth": 5340,
+          "analogRows": 8,
+          "analogWidth": 2820,
+          "noSecondShelf": true,
+          "wideGraphPass": true
+        }
+      ]
+    },
+    "opBenefit": {
+      "pass": true,
+      "applicableCircuits": 44,
+      "totalDenominator": 1603,
+      "offViolations": 82,
+      "balancedViolations": 51,
+      "improvedCircuits": [
+        "09-common-source-amplifier",
+        "10-two-stage-ota",
+        "12-negative-supply",
+        "13-dual-supply-domains",
+        "p14-cascode-mirror-multi-output",
+        "p16-bandgap-startup",
+        "p18-ladder-30-taps",
+        "p22-boosted-node",
+        "p23-large-ota-bias-mirror-60",
+        "p24-chain-12-taps",
+        "p25-miller-ota-bias-bank",
+        "p26-bandgap-buffer"
+      ],
+      "worsenedCircuits": [
+        "p28-cascode-mirror-bank6"
+      ],
+      "geometryChangedCircuits": [
+        "01-resistive-divider",
+        "02-long-resistive-chain",
+        "03-resistive-bridge",
+        "04-nmos-current-mirror",
+        "05-pmos-current-mirror",
+        "06-cascode-current-mirror",
+        "07-bjt-current-mirror",
+        "08-diff-pair-active-load",
+        "09-common-source-amplifier",
+        "10-two-stage-ota",
+        "11-bandgap-like",
+        "12-negative-supply",
+        "13-dual-supply-domains",
+        "14-floating-nodes",
+        "15-hierarchical-subcircuits",
+        "16-multiple-instances",
+        "18-long-stack-insufficient-rows",
+        "p01-par-1-d2",
+        "p02-par-2-d2",
+        "p03-par-4-d2",
+        "p04-par-8-d2",
+        "p05-par-16-d2",
+        "p06-par-32-d2",
+        "p07-par-4-d3",
+        "p08-par-4-d3-plus1",
+        "p09-par-13-d2",
+        "p10-par-14-d2",
+        "p11-par-15-d2",
+        "p12-par-14-d8",
+        "p13-pmos-diffpair-active-load",
+        "p14-cascode-mirror-multi-output",
+        "p15-folded-cascode-ota",
+        "p16-bandgap-startup",
+        "p17-fully-diff-ota-cmfb",
+        "p18-ladder-30-taps",
+        "p19-dual-domain-ota-pair",
+        "p20-zero-minus5",
+        "p22-boosted-node",
+        "p23-large-ota-bias-mirror-60",
+        "p24-chain-12-taps",
+        "p25-miller-ota-bias-bank",
+        "p26-bandgap-buffer",
+        "p27-four-channel-diff-bank",
+        "p28-cascode-mirror-bank6"
+      ],
+      "structuralRegressions": [],
+      "note": "Balanced compared with Off on the same fixed independent relation set.",
+      "opEffectProven": true
+    },
+    "timing": {
+      "pass": true,
+      "metric": "median over large analog set of (new placementMs + routingMs) / (old placementMs + routingMs), after 1 warm-up + 5 repeats",
+      "count": 17,
+      "medianRatio": 1.19,
+      "worstRatio": 3.226,
+      "perCircuit": [
+        {
+          "id": "08-diff-pair-active-load",
+          "oldMedian": 2.31,
+          "newMedian": 2.75,
+          "ratio": 1.19,
+          "oldPlacement": 0.29,
+          "newPlacement": 0.33,
+          "oldRouting": 2.02,
+          "newRouting": 2.42
+        },
+        {
+          "id": "10-two-stage-ota",
+          "oldMedian": 4.83,
+          "newMedian": 5.38,
+          "ratio": 1.114,
+          "oldPlacement": 0.48,
+          "newPlacement": 0.43,
+          "oldRouting": 4.35,
+          "newRouting": 4.95
+        },
+        {
+          "id": "13-dual-supply-domains",
+          "oldMedian": 1.05,
+          "newMedian": 1.27,
+          "ratio": 1.21,
+          "oldPlacement": 0.27,
+          "newPlacement": 0.3,
+          "oldRouting": 0.78,
+          "newRouting": 0.97
+        },
+        {
+          "id": "18-long-stack-insufficient-rows",
+          "oldMedian": 0.8799999999999999,
+          "newMedian": 1.42,
+          "ratio": 1.614,
+          "oldPlacement": 0.3,
+          "newPlacement": 0.18,
+          "oldRouting": 0.58,
+          "newRouting": 1.24
+        },
+        {
+          "id": "p05-par-16-d2",
+          "oldMedian": 5.02,
+          "newMedian": 2.5,
+          "ratio": 0.498,
+          "oldPlacement": 1.37,
+          "newPlacement": 0.78,
+          "oldRouting": 3.65,
+          "newRouting": 1.72
+        },
+        {
+          "id": "p06-par-32-d2",
+          "oldMedian": 11.870000000000001,
+          "newMedian": 8.11,
+          "ratio": 0.683,
+          "oldPlacement": 4.54,
+          "newPlacement": 2.13,
+          "oldRouting": 7.33,
+          "newRouting": 5.98
+        },
+        {
+          "id": "p09-par-13-d2",
+          "oldMedian": 3.92,
+          "newMedian": 1.58,
+          "ratio": 0.403,
+          "oldPlacement": 0.81,
+          "newPlacement": 0.51,
+          "oldRouting": 3.11,
+          "newRouting": 1.07
+        },
+        {
+          "id": "p10-par-14-d2",
+          "oldMedian": 4.27,
+          "newMedian": 1.9300000000000002,
+          "ratio": 0.452,
+          "oldPlacement": 0.93,
+          "newPlacement": 0.56,
+          "oldRouting": 3.34,
+          "newRouting": 1.37
+        },
+        {
+          "id": "p11-par-15-d2",
+          "oldMedian": 4.8100000000000005,
+          "newMedian": 2.04,
+          "ratio": 0.424,
+          "oldPlacement": 1.23,
+          "newPlacement": 0.67,
+          "oldRouting": 3.58,
+          "newRouting": 1.37
+        },
+        {
+          "id": "p12-par-14-d8",
+          "oldMedian": 7.02,
+          "newMedian": 5.76,
+          "ratio": 0.821,
+          "oldPlacement": 2.71,
+          "newPlacement": 2.01,
+          "oldRouting": 4.31,
+          "newRouting": 3.75
+        },
+        {
+          "id": "p18-ladder-30-taps",
+          "oldMedian": 23.86,
+          "newMedian": 28.84,
+          "ratio": 1.209,
+          "oldPlacement": 1.67,
+          "newPlacement": 0.75,
+          "oldRouting": 22.19,
+          "newRouting": 28.09
+        },
+        {
+          "id": "p19-dual-domain-ota-pair",
+          "oldMedian": 22.64,
+          "newMedian": 73.04,
+          "ratio": 3.226,
+          "oldPlacement": 3.02,
+          "newPlacement": 6.29,
+          "oldRouting": 19.62,
+          "newRouting": 66.75
+        },
+        {
+          "id": "p23-large-ota-bias-mirror-60",
+          "oldMedian": 23.88,
+          "newMedian": 33.59,
+          "ratio": 1.407,
+          "oldPlacement": 2.39,
+          "newPlacement": 4.48,
+          "oldRouting": 21.49,
+          "newRouting": 29.11
+        },
+        {
+          "id": "p25-miller-ota-bias-bank",
+          "oldMedian": 10.65,
+          "newMedian": 14.97,
+          "ratio": 1.406,
+          "oldPlacement": 0.98,
+          "newPlacement": 1.55,
+          "oldRouting": 9.67,
+          "newRouting": 13.42
+        },
+        {
+          "id": "p26-bandgap-buffer",
+          "oldMedian": 28.619999999999997,
+          "newMedian": 14.26,
+          "ratio": 0.498,
+          "oldPlacement": 0.99,
+          "newPlacement": 1.24,
+          "oldRouting": 27.63,
+          "newRouting": 13.02
+        },
+        {
+          "id": "p27-four-channel-diff-bank",
+          "oldMedian": 15.15,
+          "newMedian": 18.85,
+          "ratio": 1.244,
+          "oldPlacement": 1.06,
+          "newPlacement": 1.37,
+          "oldRouting": 14.09,
+          "newRouting": 17.48
+        },
+        {
+          "id": "p28-cascode-mirror-bank6",
+          "oldMedian": 7.67,
+          "newMedian": 11.51,
+          "ratio": 1.501,
+          "oldPlacement": 0.84,
+          "newPlacement": 1.18,
+          "oldRouting": 6.83,
+          "newRouting": 10.33
+        }
+      ]
+    }
+  },
+  "determinism": {
+    "checks": 184,
+    "failures": 0,
+    "pass": true
+  },
+  "controlPoint": {
+    "total": 184,
+    "passed": 184,
+    "failing": []
+  },
+  "p12Transitions": {
+    "baselineRows": 8,
+    "soft16": {
+      "status": "ok",
+      "id": "v2:analog:continuous:off:limit16:soft",
+      "label": "v2 Analog / Continuous rails / OP Off / max 16 rows (soft)",
+      "kind": "limit",
+      "family": "v2",
+      "options": {
+        "engine": "semantic",
+        "layoutShape": "analog",
+        "rails": "continuous",
+        "maxRows": 16,
+        "rowMode": "soft"
+      },
+      "diagnostics": {
+        "strategy": "Semantic v2 (analog)",
+        "operatingPoint": "off",
+        "backend": "semantic",
+        "mappedNets": 0,
+        "totalNets": 100,
+        "usableHints": 0,
+        "ignoredHints": 0,
+        "requestedRows": 16,
+        "actualRows": 8,
+        "rowLimitMode": "soft",
+        "rowLimitSatisfied": true,
+        "rowLimitApplied": false,
+        "rowViolations": 0,
+        "opOrientations": 0,
+        "opOrderingRelations": 0,
+        "semanticGroups": 0,
+        "semanticGroupsPreserved": 0,
+        "placementMs": 1.9316000000017084,
+        "routingMs": 4.377200000000812,
+        "warnings": [],
+        "confidenceWarnings": [],
+        "layoutShape": "analog",
+        "placementVersion": "v2",
+        "search": {
+          "shape": "analog",
+          "requestedShape": "analog",
+          "backendRequested": "semantic",
+          "backendSelected": "semantic",
+          "naturalHeight": 8,
+          "baselineRows": 8,
+          "selectedHeight": 8,
+          "logicalRows": 1,
+          "candidateCount": 3,
+          "routedFinalists": 1,
+          "selectedCandidate": "t8:2",
+          "dominanceFiltered": 0,
+          "cost": {
+            "structuralPenalty": 0,
+            "voltagePenalty": 0,
+            "crossings": 0,
+            "wireLength": 1.1812389380530974,
+            "bends": 0.8,
+            "signalDirection": 0,
+            "heightPreference": 0,
+            "excessWhitespace": 3.8976785864796404,
+            "softRowExcess": 0,
+            "total": 5.878917524532738
+          },
+          "request": {
+            "requestedRows": 16,
+            "mode": "soft",
+            "binding": false,
+            "searchAttempted": false,
+            "geometryChanged": false,
+            "satisfied": true
+          },
+          "candidates": [
+            {
+              "id": "t8:2",
+              "targetRows": 8,
+              "actualRows": 8,
+              "width": 2820,
+              "height": 1230,
+              "accepted": true,
+              "cost": {
+                "structuralPenalty": 0,
+                "voltagePenalty": 0,
+                "crossings": 0,
+                "wireLength": 1.1812389380530974,
+                "bends": 0.8,
+                "signalDirection": 0,
+                "heightPreference": 0,
+                "excessWhitespace": 3.8976785864796404,
+                "softRowExcess": 0,
+                "total": 5.878917524532738
+              },
+              "routed": true
+            }
+          ],
+          "supplyRails": [
+            {
+              "netId": 1,
+              "name": "VDD",
+              "role": "top",
+              "provenance": [
+                {
+                  "kind": "explicit",
+                  "confidence": 1,
+                  "detail": "vdd layout option"
+                },
+                {
+                  "kind": "name",
+                  "confidence": 0.95,
+                  "detail": "pos"
+                }
+              ],
+              "connections": 15
+            },
+            {
+              "netId": 2,
+              "name": "0",
+              "role": "bottom",
+              "provenance": [
+                {
+                  "kind": "name",
+                  "confidence": 0.95,
+                  "detail": "gnd"
+                }
+              ],
+              "connections": 15
+            }
+          ],
+          "supplyDomains": [
+            {
+              "id": "main",
+              "topRails": [
+                1
+              ],
+              "bottomRails": [
+                2
+              ],
+              "referenceRails": [],
+              "devices": [
+                "R0_0",
+                "R0_1",
+                "R0_2",
+                "R0_3",
+                "R0_4",
+                "R0_5",
+                "R0_6",
+                "R0_7",
+                "R1_0",
+                "R1_1",
+                "R1_2",
+                "R1_3",
+                "R1_4",
+                "R1_5",
+                "R1_6",
+                "R1_7",
+                "R2_0",
+                "R2_1",
+                "R2_2",
+                "R2_3",
+                "R2_4",
+                "R2_5",
+                "R2_6",
+                "R2_7",
+                "R3_0",
+                "R3_1",
+                "R3_2",
+                "R3_3",
+                "R3_4",
+                "R3_5",
+                "R3_6",
+                "R3_7",
+                "R4_0",
+                "R4_1",
+                "R4_2",
+                "R4_3",
+                "R4_4",
+                "R4_5",
+                "R4_6",
+                "R4_7",
+                "R5_0",
+                "R5_1",
+                "R5_2",
+                "R5_3",
+                "R5_4",
+                "R5_5",
+                "R5_6",
+                "R5_7",
+                "R6_0",
+                "R6_1",
+                "R6_2",
+                "R6_3",
+                "R6_4",
+                "R6_5",
+                "R6_6",
+                "R6_7",
+                "R7_0",
+                "R7_1",
+                "R7_2",
+                "R7_3",
+                "R7_4",
+                "R7_5",
+                "R7_6",
+                "R7_7",
+                "R8_0",
+                "R8_1",
+                "R8_2",
+                "R8_3",
+                "R8_4",
+                "R8_5",
+                "R8_6",
+                "R8_7",
+                "R9_0",
+                "R9_1",
+                "R9_2",
+                "R9_3",
+                "R9_4",
+                "R9_5",
+                "R9_6",
+                "R9_7",
+                "R10_0",
+                "R10_1",
+                "R10_2",
+                "R10_3",
+                "R10_4",
+                "R10_5",
+                "R10_6",
+                "R10_7",
+                "R11_0",
+                "R11_1",
+                "R11_2",
+                "R11_3",
+                "R11_4",
+                "R11_5",
+                "R11_6",
+                "R11_7",
+                "R12_0",
+                "R12_1",
+                "R12_2",
+                "R12_3",
+                "R12_4",
+                "R12_5",
+                "R12_6",
+                "R12_7",
+                "R13_0",
+                "R13_1",
+                "R13_2",
+                "R13_3",
+                "R13_4",
+                "R13_5",
+                "R13_6",
+                "R13_7",
+                "V1"
+              ],
+              "provenance": {
+                "0": {
+                  "kind": "name",
+                  "confidence": 0.95,
+                  "detail": "gnd"
+                },
+                "VDD": {
+                  "kind": "name",
+                  "confidence": 0.95,
+                  "detail": "pos"
+                }
+              }
+            }
+          ],
+          "supplyConflicts": [],
+          "railMode": "continuous",
+          "railModeEffective": {
+            "VDD:1": "continuous",
+            "0:2": "continuous"
+          },
+          "opRelations": {
+            "accepted": 0,
+            "rejected": 0,
+            "violations": 0
+          },
+          "timings": {
+            "analysisMs": 1.3980000000010477,
+            "candidatesMs": 0.5336000000006607,
+            "routingMs": 4.377200000000812,
+            "totalMs": 6.678200000000288
+          }
+        }
+      },
+      "metrics": {
+        "wireCrossings": 0,
+        "wireBends": 4,
+        "totalWireLength": 13348,
+        "bboxWidth": 2820,
+        "bboxHeight": 1230,
+        "aspectRatio": 2.29,
+        "placementRows": 8,
+        "rowLimitViolations": 0,
+        "symbolOverlaps": 0,
+        "labelOverlaps": 0,
+        "semanticGroupPreservation": null,
+        "semanticGroups": 0,
+        "semanticGroupsPreserved": 0,
+        "symmetryDeviationPx": null,
+        "symmetryStructures": 0,
+        "voltageOrderEvaluated": 113,
+        "voltageOrderInversions": 0,
+        "connectivityViolations": 0,
+        "connectivityErrors": [],
+        "foreignContacts": 0,
+        "wireIntrusions": 0,
+        "placementMs": 1.93,
+        "routingMs": 4.38,
+        "sceneWidth": 2820,
+        "sceneHeight": 1230,
+        "sceneArea": 3468600,
+        "sceneAspect": 2.29,
+        "deviceShellWidth": 2530,
+        "deviceShellHeight": 891,
+        "deviceShellArea": 2254230,
+        "deviceShellAspect": 2.84,
+        "deviceRows": 8,
+        "minDeviceGapPx": 70,
+        "deviceCount": 113,
+        "wire": {
+          "railBusLength": 5180,
+          "railLeadLength": 1308,
+          "signalLength": 6860,
+          "railTotalLength": 6488,
+          "totalLength": 13348,
+          "railFragments": {
+            "0": 2,
+            "VDD": 2
+          }
+        },
+        "totalLength": 13348,
+        "railTotalLength": 6488,
+        "railBusLength": 5180,
+        "railLeadLength": 1308,
+        "signalLength": 6860,
+        "backend": "semantic",
+        "layoutShape": "analog",
+        "opRelations": {
+          "fixedDenominator": {
+            "local": 113,
+            "branch": 98,
+            "group": 0,
+            "total": 211
+          },
+          "numeratorViolations": {
+            "local": 0,
+            "branch": 0,
+            "group": 0,
+            "total": 0
+          },
+          "violationsByCategory": {
+            "local-orientation": 0,
+            "branch-order": 0,
+            "group-order": 0
+          },
+          "exclusions": {
+            "hints-unavailable": 0,
+            "unmapped-terminal": 0,
+            "same-net": 0,
+            "equal-potentials": 0,
+            "domain-mismatch": 0,
+            "structural-pair": 0,
+            "group-not-disjoint": 0,
+            "non-principal-device": 0
+          },
+          "railPosition": {
+            "evaluated": 0,
+            "violations": 0
+          }
+        },
+        "structuralPass": true,
+        "graphPass": true,
+        "targetRows": 16,
+        "strictFailure": false,
+        "satisfied": true,
+        "falseSuccess": false,
+        "geometryChanged": false,
+        "searchAttempted": false,
+        "binding": false,
+        "selectedCandidate": "t8:2",
+        "candidateCount": 3
+      },
+      "checks": {
+        "graph": {
+          "pass": true,
+          "violations": [],
+          "deviceNodeCount": 113,
+          "inputDeviceCount": 113,
+          "symbolOverlaps": 0,
+          "wireIntrusions": 0,
+          "foreignContacts": 0,
+          "connectivityViolations": 0
+        },
+        "structural": {
+          "expectedCount": 0,
+          "foundCount": 0,
+          "pass": true,
+          "violations": [],
+          "structures": []
+        }
+      },
+      "selectionReason": "analog t8:2: baseline already satisfies max 16 rows (soft)",
+      "fingerprint": "92d5250a42015d28a6413acc7f51f5cf3c7d835b75b71a4c28a94db10de83b87",
+      "totalMs": 21.66,
+      "wallMs": 21.66,
+      "placementMs": 1.93,
+      "routingMs": 4.38,
+      "svgPath": "svg/p12-par-14-d8/v2_analog_continuous_off_limit16_soft.svg",
+      "debugSearch": {
+        "shape": "analog",
+        "requestedShape": "analog",
+        "backendRequested": "semantic",
+        "backendSelected": "semantic",
+        "naturalHeight": 8,
+        "baselineRows": 8,
+        "selectedHeight": 8,
+        "logicalRows": 1,
+        "candidateCount": 3,
+        "routedFinalists": 1,
+        "selectedCandidate": "t8:2",
+        "dominanceFiltered": 0,
+        "cost": {
+          "structuralPenalty": 0,
+          "voltagePenalty": 0,
+          "crossings": 0,
+          "wireLength": 1.1812389380530974,
+          "bends": 0.8,
+          "signalDirection": 0,
+          "heightPreference": 0,
+          "excessWhitespace": 3.8976785864796404,
+          "softRowExcess": 0,
+          "total": 5.878917524532738
+        },
+        "request": {
+          "requestedRows": 16,
+          "mode": "soft",
+          "binding": false,
+          "searchAttempted": false,
+          "geometryChanged": false,
+          "satisfied": true
+        },
+        "candidates": [
+          {
+            "id": "t8:2",
+            "targetRows": 8,
+            "actualRows": 8,
+            "width": 2820,
+            "height": 1230,
+            "accepted": true,
+            "cost": {
+              "structuralPenalty": 0,
+              "voltagePenalty": 0,
+              "crossings": 0,
+              "wireLength": 1.1812389380530974,
+              "bends": 0.8,
+              "signalDirection": 0,
+              "heightPreference": 0,
+              "excessWhitespace": 3.8976785864796404,
+              "softRowExcess": 0,
+              "total": 5.878917524532738
+            },
+            "routed": true
+          }
+        ],
+        "supplyRails": [
+          {
+            "netId": 1,
+            "name": "VDD",
+            "role": "top",
+            "provenance": [
+              {
+                "kind": "explicit",
+                "confidence": 1,
+                "detail": "vdd layout option"
+              },
+              {
+                "kind": "name",
+                "confidence": 0.95,
+                "detail": "pos"
+              }
+            ],
+            "connections": 15
+          },
+          {
+            "netId": 2,
+            "name": "0",
+            "role": "bottom",
+            "provenance": [
+              {
+                "kind": "name",
+                "confidence": 0.95,
+                "detail": "gnd"
+              }
+            ],
+            "connections": 15
+          }
+        ],
+        "supplyDomains": [
+          {
+            "id": "main",
+            "topRails": [
+              1
+            ],
+            "bottomRails": [
+              2
+            ],
+            "referenceRails": [],
+            "devices": [
+              "R0_0",
+              "R0_1",
+              "R0_2",
+              "R0_3",
+              "R0_4",
+              "R0_5",
+              "R0_6",
+              "R0_7",
+              "R1_0",
+              "R1_1",
+              "R1_2",
+              "R1_3",
+              "R1_4",
+              "R1_5",
+              "R1_6",
+              "R1_7",
+              "R2_0",
+              "R2_1",
+              "R2_2",
+              "R2_3",
+              "R2_4",
+              "R2_5",
+              "R2_6",
+              "R2_7",
+              "R3_0",
+              "R3_1",
+              "R3_2",
+              "R3_3",
+              "R3_4",
+              "R3_5",
+              "R3_6",
+              "R3_7",
+              "R4_0",
+              "R4_1",
+              "R4_2",
+              "R4_3",
+              "R4_4",
+              "R4_5",
+              "R4_6",
+              "R4_7",
+              "R5_0",
+              "R5_1",
+              "R5_2",
+              "R5_3",
+              "R5_4",
+              "R5_5",
+              "R5_6",
+              "R5_7",
+              "R6_0",
+              "R6_1",
+              "R6_2",
+              "R6_3",
+              "R6_4",
+              "R6_5",
+              "R6_6",
+              "R6_7",
+              "R7_0",
+              "R7_1",
+              "R7_2",
+              "R7_3",
+              "R7_4",
+              "R7_5",
+              "R7_6",
+              "R7_7",
+              "R8_0",
+              "R8_1",
+              "R8_2",
+              "R8_3",
+              "R8_4",
+              "R8_5",
+              "R8_6",
+              "R8_7",
+              "R9_0",
+              "R9_1",
+              "R9_2",
+              "R9_3",
+              "R9_4",
+              "R9_5",
+              "R9_6",
+              "R9_7",
+              "R10_0",
+              "R10_1",
+              "R10_2",
+              "R10_3",
+              "R10_4",
+              "R10_5",
+              "R10_6",
+              "R10_7",
+              "R11_0",
+              "R11_1",
+              "R11_2",
+              "R11_3",
+              "R11_4",
+              "R11_5",
+              "R11_6",
+              "R11_7",
+              "R12_0",
+              "R12_1",
+              "R12_2",
+              "R12_3",
+              "R12_4",
+              "R12_5",
+              "R12_6",
+              "R12_7",
+              "R13_0",
+              "R13_1",
+              "R13_2",
+              "R13_3",
+              "R13_4",
+              "R13_5",
+              "R13_6",
+              "R13_7",
+              "V1"
+            ],
+            "provenance": {
+              "0": {
+                "kind": "name",
+                "confidence": 0.95,
+                "detail": "gnd"
+              },
+              "VDD": {
+                "kind": "name",
+                "confidence": 0.95,
+                "detail": "pos"
+              }
+            }
+          }
+        ],
+        "supplyConflicts": [],
+        "railMode": "continuous",
+        "railModeEffective": {
+          "VDD:1": "continuous",
+          "0:2": "continuous"
+        },
+        "opRelations": {
+          "accepted": 0,
+          "rejected": 0,
+          "violations": 0
+        },
+        "timings": {
+          "analysisMs": 1.3980000000010477,
+          "candidatesMs": 0.5336000000006607,
+          "routingMs": 4.377200000000812,
+          "totalMs": 6.678200000000288
+        }
+      }
+    },
+    "soft15": {
+      "status": "ok",
+      "id": "v2:analog:continuous:off:limit15:soft",
+      "label": "v2 Analog / Continuous rails / OP Off / max 15 rows (soft)",
+      "kind": "limit",
+      "family": "v2",
+      "options": {
+        "engine": "semantic",
+        "layoutShape": "analog",
+        "rails": "continuous",
+        "maxRows": 15,
+        "rowMode": "soft"
+      },
+      "diagnostics": {
+        "strategy": "Semantic v2 (analog)",
+        "operatingPoint": "off",
+        "backend": "semantic",
+        "mappedNets": 0,
+        "totalNets": 100,
+        "usableHints": 0,
+        "ignoredHints": 0,
+        "requestedRows": 15,
+        "actualRows": 8,
+        "rowLimitMode": "soft",
+        "rowLimitSatisfied": true,
+        "rowLimitApplied": false,
+        "rowViolations": 0,
+        "opOrientations": 0,
+        "opOrderingRelations": 0,
+        "semanticGroups": 0,
+        "semanticGroupsPreserved": 0,
+        "placementMs": 1.9164999999993597,
+        "routingMs": 3.851599999999962,
+        "warnings": [],
+        "confidenceWarnings": [],
+        "layoutShape": "analog",
+        "placementVersion": "v2",
+        "search": {
+          "shape": "analog",
+          "requestedShape": "analog",
+          "backendRequested": "semantic",
+          "backendSelected": "semantic",
+          "naturalHeight": 8,
+          "baselineRows": 8,
+          "selectedHeight": 8,
+          "logicalRows": 1,
+          "candidateCount": 3,
+          "routedFinalists": 1,
+          "selectedCandidate": "t8:2",
+          "dominanceFiltered": 0,
+          "cost": {
+            "structuralPenalty": 0,
+            "voltagePenalty": 0,
+            "crossings": 0,
+            "wireLength": 1.1812389380530974,
+            "bends": 0.8,
+            "signalDirection": 0,
+            "heightPreference": 0,
+            "excessWhitespace": 3.8976785864796404,
+            "softRowExcess": 0,
+            "total": 5.878917524532738
+          },
+          "request": {
+            "requestedRows": 15,
+            "mode": "soft",
+            "binding": false,
+            "searchAttempted": false,
+            "geometryChanged": false,
+            "satisfied": true
+          },
+          "candidates": [
+            {
+              "id": "t8:2",
+              "targetRows": 8,
+              "actualRows": 8,
+              "width": 2820,
+              "height": 1230,
+              "accepted": true,
+              "cost": {
+                "structuralPenalty": 0,
+                "voltagePenalty": 0,
+                "crossings": 0,
+                "wireLength": 1.1812389380530974,
+                "bends": 0.8,
+                "signalDirection": 0,
+                "heightPreference": 0,
+                "excessWhitespace": 3.8976785864796404,
+                "softRowExcess": 0,
+                "total": 5.878917524532738
+              },
+              "routed": true
+            }
+          ],
+          "supplyRails": [
+            {
+              "netId": 1,
+              "name": "VDD",
+              "role": "top",
+              "provenance": [
+                {
+                  "kind": "explicit",
+                  "confidence": 1,
+                  "detail": "vdd layout option"
+                },
+                {
+                  "kind": "name",
+                  "confidence": 0.95,
+                  "detail": "pos"
+                }
+              ],
+              "connections": 15
+            },
+            {
+              "netId": 2,
+              "name": "0",
+              "role": "bottom",
+              "provenance": [
+                {
+                  "kind": "name",
+                  "confidence": 0.95,
+                  "detail": "gnd"
+                }
+              ],
+              "connections": 15
+            }
+          ],
+          "supplyDomains": [
+            {
+              "id": "main",
+              "topRails": [
+                1
+              ],
+              "bottomRails": [
+                2
+              ],
+              "referenceRails": [],
+              "devices": [
+                "R0_0",
+                "R0_1",
+                "R0_2",
+                "R0_3",
+                "R0_4",
+                "R0_5",
+                "R0_6",
+                "R0_7",
+                "R1_0",
+                "R1_1",
+                "R1_2",
+                "R1_3",
+                "R1_4",
+                "R1_5",
+                "R1_6",
+                "R1_7",
+                "R2_0",
+                "R2_1",
+                "R2_2",
+                "R2_3",
+                "R2_4",
+                "R2_5",
+                "R2_6",
+                "R2_7",
+                "R3_0",
+                "R3_1",
+                "R3_2",
+                "R3_3",
+                "R3_4",
+                "R3_5",
+                "R3_6",
+                "R3_7",
+                "R4_0",
+                "R4_1",
+                "R4_2",
+                "R4_3",
+                "R4_4",
+                "R4_5",
+                "R4_6",
+                "R4_7",
+                "R5_0",
+                "R5_1",
+                "R5_2",
+                "R5_3",
+                "R5_4",
+                "R5_5",
+                "R5_6",
+                "R5_7",
+                "R6_0",
+                "R6_1",
+                "R6_2",
+                "R6_3",
+                "R6_4",
+                "R6_5",
+                "R6_6",
+                "R6_7",
+                "R7_0",
+                "R7_1",
+                "R7_2",
+                "R7_3",
+                "R7_4",
+                "R7_5",
+                "R7_6",
+                "R7_7",
+                "R8_0",
+                "R8_1",
+                "R8_2",
+                "R8_3",
+                "R8_4",
+                "R8_5",
+                "R8_6",
+                "R8_7",
+                "R9_0",
+                "R9_1",
+                "R9_2",
+                "R9_3",
+                "R9_4",
+                "R9_5",
+                "R9_6",
+                "R9_7",
+                "R10_0",
+                "R10_1",
+                "R10_2",
+                "R10_3",
+                "R10_4",
+                "R10_5",
+                "R10_6",
+                "R10_7",
+                "R11_0",
+                "R11_1",
+                "R11_2",
+                "R11_3",
+                "R11_4",
+                "R11_5",
+                "R11_6",
+                "R11_7",
+                "R12_0",
+                "R12_1",
+                "R12_2",
+                "R12_3",
+                "R12_4",
+                "R12_5",
+                "R12_6",
+                "R12_7",
+                "R13_0",
+                "R13_1",
+                "R13_2",
+                "R13_3",
+                "R13_4",
+                "R13_5",
+                "R13_6",
+                "R13_7",
+                "V1"
+              ],
+              "provenance": {
+                "0": {
+                  "kind": "name",
+                  "confidence": 0.95,
+                  "detail": "gnd"
+                },
+                "VDD": {
+                  "kind": "name",
+                  "confidence": 0.95,
+                  "detail": "pos"
+                }
+              }
+            }
+          ],
+          "supplyConflicts": [],
+          "railMode": "continuous",
+          "railModeEffective": {
+            "VDD:1": "continuous",
+            "0:2": "continuous"
+          },
+          "opRelations": {
+            "accepted": 0,
+            "rejected": 0,
+            "violations": 0
+          },
+          "timings": {
+            "analysisMs": 1.374099999999089,
+            "candidatesMs": 0.5424000000002707,
+            "routingMs": 3.851599999999962,
+            "totalMs": 6.117500000000291
+          }
+        }
+      },
+      "metrics": {
+        "wireCrossings": 0,
+        "wireBends": 4,
+        "totalWireLength": 13348,
+        "bboxWidth": 2820,
+        "bboxHeight": 1230,
+        "aspectRatio": 2.29,
+        "placementRows": 8,
+        "rowLimitViolations": 0,
+        "symbolOverlaps": 0,
+        "labelOverlaps": 0,
+        "semanticGroupPreservation": null,
+        "semanticGroups": 0,
+        "semanticGroupsPreserved": 0,
+        "symmetryDeviationPx": null,
+        "symmetryStructures": 0,
+        "voltageOrderEvaluated": 113,
+        "voltageOrderInversions": 0,
+        "connectivityViolations": 0,
+        "connectivityErrors": [],
+        "foreignContacts": 0,
+        "wireIntrusions": 0,
+        "placementMs": 1.92,
+        "routingMs": 3.85,
+        "sceneWidth": 2820,
+        "sceneHeight": 1230,
+        "sceneArea": 3468600,
+        "sceneAspect": 2.29,
+        "deviceShellWidth": 2530,
+        "deviceShellHeight": 891,
+        "deviceShellArea": 2254230,
+        "deviceShellAspect": 2.84,
+        "deviceRows": 8,
+        "minDeviceGapPx": 70,
+        "deviceCount": 113,
+        "wire": {
+          "railBusLength": 5180,
+          "railLeadLength": 1308,
+          "signalLength": 6860,
+          "railTotalLength": 6488,
+          "totalLength": 13348,
+          "railFragments": {
+            "0": 2,
+            "VDD": 2
+          }
+        },
+        "totalLength": 13348,
+        "railTotalLength": 6488,
+        "railBusLength": 5180,
+        "railLeadLength": 1308,
+        "signalLength": 6860,
+        "backend": "semantic",
+        "layoutShape": "analog",
+        "opRelations": {
+          "fixedDenominator": {
+            "local": 113,
+            "branch": 98,
+            "group": 0,
+            "total": 211
+          },
+          "numeratorViolations": {
+            "local": 0,
+            "branch": 0,
+            "group": 0,
+            "total": 0
+          },
+          "violationsByCategory": {
+            "local-orientation": 0,
+            "branch-order": 0,
+            "group-order": 0
+          },
+          "exclusions": {
+            "hints-unavailable": 0,
+            "unmapped-terminal": 0,
+            "same-net": 0,
+            "equal-potentials": 0,
+            "domain-mismatch": 0,
+            "structural-pair": 0,
+            "group-not-disjoint": 0,
+            "non-principal-device": 0
+          },
+          "railPosition": {
+            "evaluated": 0,
+            "violations": 0
+          }
+        },
+        "structuralPass": true,
+        "graphPass": true,
+        "targetRows": 15,
+        "strictFailure": false,
+        "satisfied": true,
+        "falseSuccess": false,
+        "geometryChanged": false,
+        "searchAttempted": false,
+        "binding": false,
+        "selectedCandidate": "t8:2",
+        "candidateCount": 3
+      },
+      "checks": {
+        "graph": {
+          "pass": true,
+          "violations": [],
+          "deviceNodeCount": 113,
+          "inputDeviceCount": 113,
+          "symbolOverlaps": 0,
+          "wireIntrusions": 0,
+          "foreignContacts": 0,
+          "connectivityViolations": 0
+        },
+        "structural": {
+          "expectedCount": 0,
+          "foundCount": 0,
+          "pass": true,
+          "violations": [],
+          "structures": []
+        }
+      },
+      "selectionReason": "analog t8:2: baseline already satisfies max 15 rows (soft)",
+      "fingerprint": "92d5250a42015d28a6413acc7f51f5cf3c7d835b75b71a4c28a94db10de83b87",
+      "totalMs": 20.34,
+      "wallMs": 20.34,
+      "placementMs": 1.92,
+      "routingMs": 3.85,
+      "svgPath": "svg/p12-par-14-d8/v2_analog_continuous_off_limit15_soft.svg",
+      "debugSearch": {
+        "shape": "analog",
+        "requestedShape": "analog",
+        "backendRequested": "semantic",
+        "backendSelected": "semantic",
+        "naturalHeight": 8,
+        "baselineRows": 8,
+        "selectedHeight": 8,
+        "logicalRows": 1,
+        "candidateCount": 3,
+        "routedFinalists": 1,
+        "selectedCandidate": "t8:2",
+        "dominanceFiltered": 0,
+        "cost": {
+          "structuralPenalty": 0,
+          "voltagePenalty": 0,
+          "crossings": 0,
+          "wireLength": 1.1812389380530974,
+          "bends": 0.8,
+          "signalDirection": 0,
+          "heightPreference": 0,
+          "excessWhitespace": 3.8976785864796404,
+          "softRowExcess": 0,
+          "total": 5.878917524532738
+        },
+        "request": {
+          "requestedRows": 15,
+          "mode": "soft",
+          "binding": false,
+          "searchAttempted": false,
+          "geometryChanged": false,
+          "satisfied": true
+        },
+        "candidates": [
+          {
+            "id": "t8:2",
+            "targetRows": 8,
+            "actualRows": 8,
+            "width": 2820,
+            "height": 1230,
+            "accepted": true,
+            "cost": {
+              "structuralPenalty": 0,
+              "voltagePenalty": 0,
+              "crossings": 0,
+              "wireLength": 1.1812389380530974,
+              "bends": 0.8,
+              "signalDirection": 0,
+              "heightPreference": 0,
+              "excessWhitespace": 3.8976785864796404,
+              "softRowExcess": 0,
+              "total": 5.878917524532738
+            },
+            "routed": true
+          }
+        ],
+        "supplyRails": [
+          {
+            "netId": 1,
+            "name": "VDD",
+            "role": "top",
+            "provenance": [
+              {
+                "kind": "explicit",
+                "confidence": 1,
+                "detail": "vdd layout option"
+              },
+              {
+                "kind": "name",
+                "confidence": 0.95,
+                "detail": "pos"
+              }
+            ],
+            "connections": 15
+          },
+          {
+            "netId": 2,
+            "name": "0",
+            "role": "bottom",
+            "provenance": [
+              {
+                "kind": "name",
+                "confidence": 0.95,
+                "detail": "gnd"
+              }
+            ],
+            "connections": 15
+          }
+        ],
+        "supplyDomains": [
+          {
+            "id": "main",
+            "topRails": [
+              1
+            ],
+            "bottomRails": [
+              2
+            ],
+            "referenceRails": [],
+            "devices": [
+              "R0_0",
+              "R0_1",
+              "R0_2",
+              "R0_3",
+              "R0_4",
+              "R0_5",
+              "R0_6",
+              "R0_7",
+              "R1_0",
+              "R1_1",
+              "R1_2",
+              "R1_3",
+              "R1_4",
+              "R1_5",
+              "R1_6",
+              "R1_7",
+              "R2_0",
+              "R2_1",
+              "R2_2",
+              "R2_3",
+              "R2_4",
+              "R2_5",
+              "R2_6",
+              "R2_7",
+              "R3_0",
+              "R3_1",
+              "R3_2",
+              "R3_3",
+              "R3_4",
+              "R3_5",
+              "R3_6",
+              "R3_7",
+              "R4_0",
+              "R4_1",
+              "R4_2",
+              "R4_3",
+              "R4_4",
+              "R4_5",
+              "R4_6",
+              "R4_7",
+              "R5_0",
+              "R5_1",
+              "R5_2",
+              "R5_3",
+              "R5_4",
+              "R5_5",
+              "R5_6",
+              "R5_7",
+              "R6_0",
+              "R6_1",
+              "R6_2",
+              "R6_3",
+              "R6_4",
+              "R6_5",
+              "R6_6",
+              "R6_7",
+              "R7_0",
+              "R7_1",
+              "R7_2",
+              "R7_3",
+              "R7_4",
+              "R7_5",
+              "R7_6",
+              "R7_7",
+              "R8_0",
+              "R8_1",
+              "R8_2",
+              "R8_3",
+              "R8_4",
+              "R8_5",
+              "R8_6",
+              "R8_7",
+              "R9_0",
+              "R9_1",
+              "R9_2",
+              "R9_3",
+              "R9_4",
+              "R9_5",
+              "R9_6",
+              "R9_7",
+              "R10_0",
+              "R10_1",
+              "R10_2",
+              "R10_3",
+              "R10_4",
+              "R10_5",
+              "R10_6",
+              "R10_7",
+              "R11_0",
+              "R11_1",
+              "R11_2",
+              "R11_3",
+              "R11_4",
+              "R11_5",
+              "R11_6",
+              "R11_7",
+              "R12_0",
+              "R12_1",
+              "R12_2",
+              "R12_3",
+              "R12_4",
+              "R12_5",
+              "R12_6",
+              "R12_7",
+              "R13_0",
+              "R13_1",
+              "R13_2",
+              "R13_3",
+              "R13_4",
+              "R13_5",
+              "R13_6",
+              "R13_7",
+              "V1"
+            ],
+            "provenance": {
+              "0": {
+                "kind": "name",
+                "confidence": 0.95,
+                "detail": "gnd"
+              },
+              "VDD": {
+                "kind": "name",
+                "confidence": 0.95,
+                "detail": "pos"
+              }
+            }
+          }
+        ],
+        "supplyConflicts": [],
+        "railMode": "continuous",
+        "railModeEffective": {
+          "VDD:1": "continuous",
+          "0:2": "continuous"
+        },
+        "opRelations": {
+          "accepted": 0,
+          "rejected": 0,
+          "violations": 0
+        },
+        "timings": {
+          "analysisMs": 1.374099999999089,
+          "candidatesMs": 0.5424000000002707,
+          "routingMs": 3.851599999999962,
+          "totalMs": 6.117500000000291
+        }
+      }
+    },
+    "softR": {
+      "status": "ok",
+      "id": "v2:analog:continuous:off:limit8:soft",
+      "label": "v2 Analog / Continuous rails / OP Off / max 8 rows (soft)",
+      "kind": "limit",
+      "family": "v2",
+      "options": {
+        "engine": "semantic",
+        "layoutShape": "analog",
+        "rails": "continuous",
+        "maxRows": 8,
+        "rowMode": "soft"
+      },
+      "diagnostics": {
+        "strategy": "Semantic v2 (analog)",
+        "operatingPoint": "off",
+        "backend": "semantic",
+        "mappedNets": 0,
+        "totalNets": 100,
+        "usableHints": 0,
+        "ignoredHints": 0,
+        "requestedRows": 8,
+        "actualRows": 8,
+        "rowLimitMode": "soft",
+        "rowLimitSatisfied": true,
+        "rowLimitApplied": false,
+        "rowViolations": 0,
+        "opOrientations": 0,
+        "opOrderingRelations": 0,
+        "semanticGroups": 0,
+        "semanticGroupsPreserved": 0,
+        "placementMs": 2.5075999999990017,
+        "routingMs": 4.609000000000378,
+        "warnings": [],
+        "confidenceWarnings": [],
+        "layoutShape": "analog",
+        "placementVersion": "v2",
+        "search": {
+          "shape": "analog",
+          "requestedShape": "analog",
+          "backendRequested": "semantic",
+          "backendSelected": "semantic",
+          "naturalHeight": 8,
+          "baselineRows": 8,
+          "selectedHeight": 8,
+          "logicalRows": 1,
+          "candidateCount": 3,
+          "routedFinalists": 1,
+          "selectedCandidate": "t8:2",
+          "dominanceFiltered": 0,
+          "cost": {
+            "structuralPenalty": 0,
+            "voltagePenalty": 0,
+            "crossings": 0,
+            "wireLength": 1.1812389380530974,
+            "bends": 0.8,
+            "signalDirection": 0,
+            "heightPreference": 0,
+            "excessWhitespace": 3.8976785864796404,
+            "softRowExcess": 0,
+            "total": 5.878917524532738
+          },
+          "request": {
+            "requestedRows": 8,
+            "mode": "soft",
+            "binding": false,
+            "searchAttempted": false,
+            "geometryChanged": false,
+            "satisfied": true
+          },
+          "candidates": [
+            {
+              "id": "t8:2",
+              "targetRows": 8,
+              "actualRows": 8,
+              "width": 2820,
+              "height": 1230,
+              "accepted": true,
+              "cost": {
+                "structuralPenalty": 0,
+                "voltagePenalty": 0,
+                "crossings": 0,
+                "wireLength": 1.1812389380530974,
+                "bends": 0.8,
+                "signalDirection": 0,
+                "heightPreference": 0,
+                "excessWhitespace": 3.8976785864796404,
+                "softRowExcess": 0,
+                "total": 5.878917524532738
+              },
+              "routed": true
+            }
+          ],
+          "supplyRails": [
+            {
+              "netId": 1,
+              "name": "VDD",
+              "role": "top",
+              "provenance": [
+                {
+                  "kind": "explicit",
+                  "confidence": 1,
+                  "detail": "vdd layout option"
+                },
+                {
+                  "kind": "name",
+                  "confidence": 0.95,
+                  "detail": "pos"
+                }
+              ],
+              "connections": 15
+            },
+            {
+              "netId": 2,
+              "name": "0",
+              "role": "bottom",
+              "provenance": [
+                {
+                  "kind": "name",
+                  "confidence": 0.95,
+                  "detail": "gnd"
+                }
+              ],
+              "connections": 15
+            }
+          ],
+          "supplyDomains": [
+            {
+              "id": "main",
+              "topRails": [
+                1
+              ],
+              "bottomRails": [
+                2
+              ],
+              "referenceRails": [],
+              "devices": [
+                "R0_0",
+                "R0_1",
+                "R0_2",
+                "R0_3",
+                "R0_4",
+                "R0_5",
+                "R0_6",
+                "R0_7",
+                "R1_0",
+                "R1_1",
+                "R1_2",
+                "R1_3",
+                "R1_4",
+                "R1_5",
+                "R1_6",
+                "R1_7",
+                "R2_0",
+                "R2_1",
+                "R2_2",
+                "R2_3",
+                "R2_4",
+                "R2_5",
+                "R2_6",
+                "R2_7",
+                "R3_0",
+                "R3_1",
+                "R3_2",
+                "R3_3",
+                "R3_4",
+                "R3_5",
+                "R3_6",
+                "R3_7",
+                "R4_0",
+                "R4_1",
+                "R4_2",
+                "R4_3",
+                "R4_4",
+                "R4_5",
+                "R4_6",
+                "R4_7",
+                "R5_0",
+                "R5_1",
+                "R5_2",
+                "R5_3",
+                "R5_4",
+                "R5_5",
+                "R5_6",
+                "R5_7",
+                "R6_0",
+                "R6_1",
+                "R6_2",
+                "R6_3",
+                "R6_4",
+                "R6_5",
+                "R6_6",
+                "R6_7",
+                "R7_0",
+                "R7_1",
+                "R7_2",
+                "R7_3",
+                "R7_4",
+                "R7_5",
+                "R7_6",
+                "R7_7",
+                "R8_0",
+                "R8_1",
+                "R8_2",
+                "R8_3",
+                "R8_4",
+                "R8_5",
+                "R8_6",
+                "R8_7",
+                "R9_0",
+                "R9_1",
+                "R9_2",
+                "R9_3",
+                "R9_4",
+                "R9_5",
+                "R9_6",
+                "R9_7",
+                "R10_0",
+                "R10_1",
+                "R10_2",
+                "R10_3",
+                "R10_4",
+                "R10_5",
+                "R10_6",
+                "R10_7",
+                "R11_0",
+                "R11_1",
+                "R11_2",
+                "R11_3",
+                "R11_4",
+                "R11_5",
+                "R11_6",
+                "R11_7",
+                "R12_0",
+                "R12_1",
+                "R12_2",
+                "R12_3",
+                "R12_4",
+                "R12_5",
+                "R12_6",
+                "R12_7",
+                "R13_0",
+                "R13_1",
+                "R13_2",
+                "R13_3",
+                "R13_4",
+                "R13_5",
+                "R13_6",
+                "R13_7",
+                "V1"
+              ],
+              "provenance": {
+                "0": {
+                  "kind": "name",
+                  "confidence": 0.95,
+                  "detail": "gnd"
+                },
+                "VDD": {
+                  "kind": "name",
+                  "confidence": 0.95,
+                  "detail": "pos"
+                }
+              }
+            }
+          ],
+          "supplyConflicts": [],
+          "railMode": "continuous",
+          "railModeEffective": {
+            "VDD:1": "continuous",
+            "0:2": "continuous"
+          },
+          "opRelations": {
+            "accepted": 0,
+            "rejected": 0,
+            "violations": 0
+          },
+          "timings": {
+            "analysisMs": 1.6831999999994878,
+            "candidatesMs": 0.824399999999514,
+            "routingMs": 4.609000000000378,
+            "totalMs": 7.499700000000303
+          }
+        }
+      },
+      "metrics": {
+        "wireCrossings": 0,
+        "wireBends": 4,
+        "totalWireLength": 13348,
+        "bboxWidth": 2820,
+        "bboxHeight": 1230,
+        "aspectRatio": 2.29,
+        "placementRows": 8,
+        "rowLimitViolations": 0,
+        "symbolOverlaps": 0,
+        "labelOverlaps": 0,
+        "semanticGroupPreservation": null,
+        "semanticGroups": 0,
+        "semanticGroupsPreserved": 0,
+        "symmetryDeviationPx": null,
+        "symmetryStructures": 0,
+        "voltageOrderEvaluated": 113,
+        "voltageOrderInversions": 0,
+        "connectivityViolations": 0,
+        "connectivityErrors": [],
+        "foreignContacts": 0,
+        "wireIntrusions": 0,
+        "placementMs": 2.51,
+        "routingMs": 4.61,
+        "sceneWidth": 2820,
+        "sceneHeight": 1230,
+        "sceneArea": 3468600,
+        "sceneAspect": 2.29,
+        "deviceShellWidth": 2530,
+        "deviceShellHeight": 891,
+        "deviceShellArea": 2254230,
+        "deviceShellAspect": 2.84,
+        "deviceRows": 8,
+        "minDeviceGapPx": 70,
+        "deviceCount": 113,
+        "wire": {
+          "railBusLength": 5180,
+          "railLeadLength": 1308,
+          "signalLength": 6860,
+          "railTotalLength": 6488,
+          "totalLength": 13348,
+          "railFragments": {
+            "0": 2,
+            "VDD": 2
+          }
+        },
+        "totalLength": 13348,
+        "railTotalLength": 6488,
+        "railBusLength": 5180,
+        "railLeadLength": 1308,
+        "signalLength": 6860,
+        "backend": "semantic",
+        "layoutShape": "analog",
+        "opRelations": {
+          "fixedDenominator": {
+            "local": 113,
+            "branch": 98,
+            "group": 0,
+            "total": 211
+          },
+          "numeratorViolations": {
+            "local": 0,
+            "branch": 0,
+            "group": 0,
+            "total": 0
+          },
+          "violationsByCategory": {
+            "local-orientation": 0,
+            "branch-order": 0,
+            "group-order": 0
+          },
+          "exclusions": {
+            "hints-unavailable": 0,
+            "unmapped-terminal": 0,
+            "same-net": 0,
+            "equal-potentials": 0,
+            "domain-mismatch": 0,
+            "structural-pair": 0,
+            "group-not-disjoint": 0,
+            "non-principal-device": 0
+          },
+          "railPosition": {
+            "evaluated": 0,
+            "violations": 0
+          }
+        },
+        "structuralPass": true,
+        "graphPass": true,
+        "targetRows": 8,
+        "strictFailure": false,
+        "satisfied": true,
+        "falseSuccess": false,
+        "geometryChanged": false,
+        "searchAttempted": false,
+        "binding": false,
+        "selectedCandidate": "t8:2",
+        "candidateCount": 3
+      },
+      "checks": {
+        "graph": {
+          "pass": true,
+          "violations": [],
+          "deviceNodeCount": 113,
+          "inputDeviceCount": 113,
+          "symbolOverlaps": 0,
+          "wireIntrusions": 0,
+          "foreignContacts": 0,
+          "connectivityViolations": 0
+        },
+        "structural": {
+          "expectedCount": 0,
+          "foundCount": 0,
+          "pass": true,
+          "violations": [],
+          "structures": []
+        }
+      },
+      "selectionReason": "analog t8:2: baseline already satisfies max 8 rows (soft)",
+      "fingerprint": "92d5250a42015d28a6413acc7f51f5cf3c7d835b75b71a4c28a94db10de83b87",
+      "totalMs": 21.98,
+      "wallMs": 21.98,
+      "placementMs": 2.51,
+      "routingMs": 4.61,
+      "svgPath": "svg/p12-par-14-d8/v2_analog_continuous_off_limit8_soft.svg",
+      "debugSearch": {
+        "shape": "analog",
+        "requestedShape": "analog",
+        "backendRequested": "semantic",
+        "backendSelected": "semantic",
+        "naturalHeight": 8,
+        "baselineRows": 8,
+        "selectedHeight": 8,
+        "logicalRows": 1,
+        "candidateCount": 3,
+        "routedFinalists": 1,
+        "selectedCandidate": "t8:2",
+        "dominanceFiltered": 0,
+        "cost": {
+          "structuralPenalty": 0,
+          "voltagePenalty": 0,
+          "crossings": 0,
+          "wireLength": 1.1812389380530974,
+          "bends": 0.8,
+          "signalDirection": 0,
+          "heightPreference": 0,
+          "excessWhitespace": 3.8976785864796404,
+          "softRowExcess": 0,
+          "total": 5.878917524532738
+        },
+        "request": {
+          "requestedRows": 8,
+          "mode": "soft",
+          "binding": false,
+          "searchAttempted": false,
+          "geometryChanged": false,
+          "satisfied": true
+        },
+        "candidates": [
+          {
+            "id": "t8:2",
+            "targetRows": 8,
+            "actualRows": 8,
+            "width": 2820,
+            "height": 1230,
+            "accepted": true,
+            "cost": {
+              "structuralPenalty": 0,
+              "voltagePenalty": 0,
+              "crossings": 0,
+              "wireLength": 1.1812389380530974,
+              "bends": 0.8,
+              "signalDirection": 0,
+              "heightPreference": 0,
+              "excessWhitespace": 3.8976785864796404,
+              "softRowExcess": 0,
+              "total": 5.878917524532738
+            },
+            "routed": true
+          }
+        ],
+        "supplyRails": [
+          {
+            "netId": 1,
+            "name": "VDD",
+            "role": "top",
+            "provenance": [
+              {
+                "kind": "explicit",
+                "confidence": 1,
+                "detail": "vdd layout option"
+              },
+              {
+                "kind": "name",
+                "confidence": 0.95,
+                "detail": "pos"
+              }
+            ],
+            "connections": 15
+          },
+          {
+            "netId": 2,
+            "name": "0",
+            "role": "bottom",
+            "provenance": [
+              {
+                "kind": "name",
+                "confidence": 0.95,
+                "detail": "gnd"
+              }
+            ],
+            "connections": 15
+          }
+        ],
+        "supplyDomains": [
+          {
+            "id": "main",
+            "topRails": [
+              1
+            ],
+            "bottomRails": [
+              2
+            ],
+            "referenceRails": [],
+            "devices": [
+              "R0_0",
+              "R0_1",
+              "R0_2",
+              "R0_3",
+              "R0_4",
+              "R0_5",
+              "R0_6",
+              "R0_7",
+              "R1_0",
+              "R1_1",
+              "R1_2",
+              "R1_3",
+              "R1_4",
+              "R1_5",
+              "R1_6",
+              "R1_7",
+              "R2_0",
+              "R2_1",
+              "R2_2",
+              "R2_3",
+              "R2_4",
+              "R2_5",
+              "R2_6",
+              "R2_7",
+              "R3_0",
+              "R3_1",
+              "R3_2",
+              "R3_3",
+              "R3_4",
+              "R3_5",
+              "R3_6",
+              "R3_7",
+              "R4_0",
+              "R4_1",
+              "R4_2",
+              "R4_3",
+              "R4_4",
+              "R4_5",
+              "R4_6",
+              "R4_7",
+              "R5_0",
+              "R5_1",
+              "R5_2",
+              "R5_3",
+              "R5_4",
+              "R5_5",
+              "R5_6",
+              "R5_7",
+              "R6_0",
+              "R6_1",
+              "R6_2",
+              "R6_3",
+              "R6_4",
+              "R6_5",
+              "R6_6",
+              "R6_7",
+              "R7_0",
+              "R7_1",
+              "R7_2",
+              "R7_3",
+              "R7_4",
+              "R7_5",
+              "R7_6",
+              "R7_7",
+              "R8_0",
+              "R8_1",
+              "R8_2",
+              "R8_3",
+              "R8_4",
+              "R8_5",
+              "R8_6",
+              "R8_7",
+              "R9_0",
+              "R9_1",
+              "R9_2",
+              "R9_3",
+              "R9_4",
+              "R9_5",
+              "R9_6",
+              "R9_7",
+              "R10_0",
+              "R10_1",
+              "R10_2",
+              "R10_3",
+              "R10_4",
+              "R10_5",
+              "R10_6",
+              "R10_7",
+              "R11_0",
+              "R11_1",
+              "R11_2",
+              "R11_3",
+              "R11_4",
+              "R11_5",
+              "R11_6",
+              "R11_7",
+              "R12_0",
+              "R12_1",
+              "R12_2",
+              "R12_3",
+              "R12_4",
+              "R12_5",
+              "R12_6",
+              "R12_7",
+              "R13_0",
+              "R13_1",
+              "R13_2",
+              "R13_3",
+              "R13_4",
+              "R13_5",
+              "R13_6",
+              "R13_7",
+              "V1"
+            ],
+            "provenance": {
+              "0": {
+                "kind": "name",
+                "confidence": 0.95,
+                "detail": "gnd"
+              },
+              "VDD": {
+                "kind": "name",
+                "confidence": 0.95,
+                "detail": "pos"
+              }
+            }
+          }
+        ],
+        "supplyConflicts": [],
+        "railMode": "continuous",
+        "railModeEffective": {
+          "VDD:1": "continuous",
+          "0:2": "continuous"
+        },
+        "opRelations": {
+          "accepted": 0,
+          "rejected": 0,
+          "violations": 0
+        },
+        "timings": {
+          "analysisMs": 1.6831999999994878,
+          "candidatesMs": 0.824399999999514,
+          "routingMs": 4.609000000000378,
+          "totalMs": 7.499700000000303
+        }
+      }
+    },
+    "softRminus1": {
+      "status": "ok",
+      "id": "v2:analog:continuous:off:limit7:soft",
+      "label": "v2 Analog / Continuous rails / OP Off / max 7 rows (soft)",
+      "kind": "limit",
+      "family": "v2",
+      "options": {
+        "engine": "semantic",
+        "layoutShape": "analog",
+        "rails": "continuous",
+        "maxRows": 7,
+        "rowMode": "soft"
+      },
+      "diagnostics": {
+        "strategy": "Semantic v2 (analog)",
+        "operatingPoint": "off",
+        "backend": "semantic",
+        "mappedNets": 0,
+        "totalNets": 100,
+        "usableHints": 0,
+        "ignoredHints": 0,
+        "requestedRows": 7,
+        "actualRows": 8,
+        "rowLimitMode": "soft",
+        "rowLimitSatisfied": false,
+        "rowLimitApplied": false,
+        "rowViolations": 1,
+        "opOrientations": 0,
+        "opOrderingRelations": 0,
+        "semanticGroups": 0,
+        "semanticGroupsPreserved": 0,
+        "placementMs": 2.9421000000002095,
+        "routingMs": 60.057199999997465,
+        "warnings": [
+          "Soft row limit 7 exceeded: kept baseline 8 rows (soft guard: 4-row reduction grew length 87.7% / width 89.4% without structural or crossing improvement)."
+        ],
+        "confidenceWarnings": [],
+        "layoutShape": "analog",
+        "placementVersion": "v2",
+        "search": {
+          "shape": "analog",
+          "requestedShape": "analog",
+          "backendRequested": "semantic",
+          "backendSelected": "semantic",
+          "naturalHeight": 8,
+          "baselineRows": 8,
+          "selectedHeight": 8,
+          "logicalRows": 1,
+          "candidateCount": 4,
+          "routedFinalists": 4,
+          "selectedCandidate": "t8:2",
+          "dominanceFiltered": 2,
+          "cost": {
+            "structuralPenalty": 0,
+            "voltagePenalty": 0,
+            "crossings": 0,
+            "wireLength": 1.1812389380530974,
+            "bends": 0.8,
+            "signalDirection": 0,
+            "heightPreference": 0,
+            "excessWhitespace": 3.8976785864796404,
+            "softRowExcess": 12,
+            "total": 17.87891752453274
+          },
+          "request": {
+            "requestedRows": 7,
+            "mode": "soft",
+            "binding": true,
+            "searchAttempted": true,
+            "geometryChanged": false,
+            "satisfied": false
+          },
+          "candidates": [
+            {
+              "id": "t4:0",
+              "targetRows": 4,
+              "actualRows": 4,
+              "width": 5340,
+              "height": 750,
+              "accepted": false,
+              "reason": "soft guard: 4-row reduction grew length 87.7% / width 89.4% without structural or crossing improvement",
+              "cost": {
+                "structuralPenalty": 0,
+                "voltagePenalty": 0,
+                "crossings": 0,
+                "wireLength": 2.216637168141593,
+                "bends": 11.200000000000001,
+                "signalDirection": 0,
+                "heightPreference": 0,
+                "excessWhitespace": 3.8888699380886993,
+                "softRowExcess": 0,
+                "total": 17.305507106230294
+              },
+              "routed": true
+            },
+            {
+              "id": "t6:1",
+              "targetRows": 6,
+              "actualRows": 6,
+              "width": 5340,
+              "height": 990,
+              "accepted": true,
+              "cost": {
+                "structuralPenalty": 0,
+                "voltagePenalty": 0,
+                "crossings": 65,
+                "wireLength": 2.9653097345132746,
+                "bends": 14,
+                "signalDirection": 0,
+                "heightPreference": 0,
+                "excessWhitespace": 3.929839546166598,
+                "softRowExcess": 0,
+                "total": 85.89514928067987
+              },
+              "routed": true
+            },
+            {
+              "id": "t7:2",
+              "targetRows": 7,
+              "actualRows": 7,
+              "width": 5340,
+              "height": 1110,
+              "accepted": true,
+              "cost": {
+                "structuralPenalty": 0,
+                "voltagePenalty": 0,
+                "crossings": 65,
+                "wireLength": 3.1246017699115045,
+                "bends": 14,
+                "signalDirection": 0,
+                "heightPreference": 0,
+                "excessWhitespace": 3.9407594611601238,
+                "softRowExcess": 0,
+                "total": 86.06536123107163
+              },
+              "routed": true
+            },
+            {
+              "id": "t8:2",
+              "targetRows": 8,
+              "actualRows": 8,
+              "width": 2820,
+              "height": 1230,
+              "accepted": true,
+              "cost": {
+                "structuralPenalty": 0,
+                "voltagePenalty": 0,
+                "crossings": 0,
+                "wireLength": 1.1812389380530974,
+                "bends": 0.8,
+                "signalDirection": 0,
+                "heightPreference": 0,
+                "excessWhitespace": 3.8976785864796404,
+                "softRowExcess": 12,
+                "total": 17.87891752453274
+              },
+              "routed": true
+            }
+          ],
+          "supplyRails": [
+            {
+              "netId": 1,
+              "name": "VDD",
+              "role": "top",
+              "provenance": [
+                {
+                  "kind": "explicit",
+                  "confidence": 1,
+                  "detail": "vdd layout option"
+                },
+                {
+                  "kind": "name",
+                  "confidence": 0.95,
+                  "detail": "pos"
+                }
+              ],
+              "connections": 15
+            },
+            {
+              "netId": 2,
+              "name": "0",
+              "role": "bottom",
+              "provenance": [
+                {
+                  "kind": "name",
+                  "confidence": 0.95,
+                  "detail": "gnd"
+                }
+              ],
+              "connections": 15
+            }
+          ],
+          "supplyDomains": [
+            {
+              "id": "main",
+              "topRails": [
+                1
+              ],
+              "bottomRails": [
+                2
+              ],
+              "referenceRails": [],
+              "devices": [
+                "R0_0",
+                "R0_1",
+                "R0_2",
+                "R0_3",
+                "R0_4",
+                "R0_5",
+                "R0_6",
+                "R0_7",
+                "R1_0",
+                "R1_1",
+                "R1_2",
+                "R1_3",
+                "R1_4",
+                "R1_5",
+                "R1_6",
+                "R1_7",
+                "R2_0",
+                "R2_1",
+                "R2_2",
+                "R2_3",
+                "R2_4",
+                "R2_5",
+                "R2_6",
+                "R2_7",
+                "R3_0",
+                "R3_1",
+                "R3_2",
+                "R3_3",
+                "R3_4",
+                "R3_5",
+                "R3_6",
+                "R3_7",
+                "R4_0",
+                "R4_1",
+                "R4_2",
+                "R4_3",
+                "R4_4",
+                "R4_5",
+                "R4_6",
+                "R4_7",
+                "R5_0",
+                "R5_1",
+                "R5_2",
+                "R5_3",
+                "R5_4",
+                "R5_5",
+                "R5_6",
+                "R5_7",
+                "R6_0",
+                "R6_1",
+                "R6_2",
+                "R6_3",
+                "R6_4",
+                "R6_5",
+                "R6_6",
+                "R6_7",
+                "R7_0",
+                "R7_1",
+                "R7_2",
+                "R7_3",
+                "R7_4",
+                "R7_5",
+                "R7_6",
+                "R7_7",
+                "R8_0",
+                "R8_1",
+                "R8_2",
+                "R8_3",
+                "R8_4",
+                "R8_5",
+                "R8_6",
+                "R8_7",
+                "R9_0",
+                "R9_1",
+                "R9_2",
+                "R9_3",
+                "R9_4",
+                "R9_5",
+                "R9_6",
+                "R9_7",
+                "R10_0",
+                "R10_1",
+                "R10_2",
+                "R10_3",
+                "R10_4",
+                "R10_5",
+                "R10_6",
+                "R10_7",
+                "R11_0",
+                "R11_1",
+                "R11_2",
+                "R11_3",
+                "R11_4",
+                "R11_5",
+                "R11_6",
+                "R11_7",
+                "R12_0",
+                "R12_1",
+                "R12_2",
+                "R12_3",
+                "R12_4",
+                "R12_5",
+                "R12_6",
+                "R12_7",
+                "R13_0",
+                "R13_1",
+                "R13_2",
+                "R13_3",
+                "R13_4",
+                "R13_5",
+                "R13_6",
+                "R13_7",
+                "V1"
+              ],
+              "provenance": {
+                "0": {
+                  "kind": "name",
+                  "confidence": 0.95,
+                  "detail": "gnd"
+                },
+                "VDD": {
+                  "kind": "name",
+                  "confidence": 0.95,
+                  "detail": "pos"
+                }
+              }
+            }
+          ],
+          "supplyConflicts": [],
+          "railMode": "continuous",
+          "railModeEffective": {
+            "VDD:1": "continuous",
+            "0:2": "continuous"
+          },
+          "opRelations": {
+            "accepted": 0,
+            "rejected": 0,
+            "violations": 0
+          },
+          "timings": {
+            "analysisMs": 1.6736999999993714,
+            "candidatesMs": 1.2684000000008382,
+            "routingMs": 60.057199999997465,
+            "totalMs": 64.56049999999959
+          }
+        }
+      },
+      "metrics": {
+        "wireCrossings": 0,
+        "wireBends": 4,
+        "totalWireLength": 13348,
+        "bboxWidth": 2820,
+        "bboxHeight": 1230,
+        "aspectRatio": 2.29,
+        "placementRows": 8,
+        "rowLimitViolations": 1,
+        "symbolOverlaps": 0,
+        "labelOverlaps": 0,
+        "semanticGroupPreservation": null,
+        "semanticGroups": 0,
+        "semanticGroupsPreserved": 0,
+        "symmetryDeviationPx": null,
+        "symmetryStructures": 0,
+        "voltageOrderEvaluated": 113,
+        "voltageOrderInversions": 0,
+        "connectivityViolations": 0,
+        "connectivityErrors": [],
+        "foreignContacts": 0,
+        "wireIntrusions": 0,
+        "placementMs": 2.94,
+        "routingMs": 60.06,
+        "sceneWidth": 2820,
+        "sceneHeight": 1230,
+        "sceneArea": 3468600,
+        "sceneAspect": 2.29,
+        "deviceShellWidth": 2530,
+        "deviceShellHeight": 891,
+        "deviceShellArea": 2254230,
+        "deviceShellAspect": 2.84,
+        "deviceRows": 8,
+        "minDeviceGapPx": 70,
+        "deviceCount": 113,
+        "wire": {
+          "railBusLength": 5180,
+          "railLeadLength": 1308,
+          "signalLength": 6860,
+          "railTotalLength": 6488,
+          "totalLength": 13348,
+          "railFragments": {
+            "0": 2,
+            "VDD": 2
+          }
+        },
+        "totalLength": 13348,
+        "railTotalLength": 6488,
+        "railBusLength": 5180,
+        "railLeadLength": 1308,
+        "signalLength": 6860,
+        "backend": "semantic",
+        "layoutShape": "analog",
+        "opRelations": {
+          "fixedDenominator": {
+            "local": 113,
+            "branch": 98,
+            "group": 0,
+            "total": 211
+          },
+          "numeratorViolations": {
+            "local": 0,
+            "branch": 0,
+            "group": 0,
+            "total": 0
+          },
+          "violationsByCategory": {
+            "local-orientation": 0,
+            "branch-order": 0,
+            "group-order": 0
+          },
+          "exclusions": {
+            "hints-unavailable": 0,
+            "unmapped-terminal": 0,
+            "same-net": 0,
+            "equal-potentials": 0,
+            "domain-mismatch": 0,
+            "structural-pair": 0,
+            "group-not-disjoint": 0,
+            "non-principal-device": 0
+          },
+          "railPosition": {
+            "evaluated": 0,
+            "violations": 0
+          }
+        },
+        "structuralPass": true,
+        "graphPass": true,
+        "targetRows": 7,
+        "strictFailure": false,
+        "satisfied": false,
+        "falseSuccess": false,
+        "geometryChanged": false,
+        "searchAttempted": true,
+        "binding": true,
+        "selectedCandidate": "t8:2",
+        "candidateCount": 4
+      },
+      "checks": {
+        "graph": {
+          "pass": true,
+          "violations": [],
+          "deviceNodeCount": 113,
+          "inputDeviceCount": 113,
+          "symbolOverlaps": 0,
+          "wireIntrusions": 0,
+          "foreignContacts": 0,
+          "connectivityViolations": 0
+        },
+        "structural": {
+          "expectedCount": 0,
+          "foundCount": 0,
+          "pass": true,
+          "violations": [],
+          "structures": []
+        }
+      },
+      "selectionReason": "analog t8:2: soft request max 7 rows, actual 8, changed=false, satisfied=false",
+      "fingerprint": "92d5250a42015d28a6413acc7f51f5cf3c7d835b75b71a4c28a94db10de83b87",
+      "totalMs": 79.61,
+      "wallMs": 79.61,
+      "placementMs": 2.94,
+      "routingMs": 60.06,
+      "svgPath": "svg/p12-par-14-d8/v2_analog_continuous_off_limit7_soft.svg",
+      "debugSearch": {
+        "shape": "analog",
+        "requestedShape": "analog",
+        "backendRequested": "semantic",
+        "backendSelected": "semantic",
+        "naturalHeight": 8,
+        "baselineRows": 8,
+        "selectedHeight": 8,
+        "logicalRows": 1,
+        "candidateCount": 4,
+        "routedFinalists": 4,
+        "selectedCandidate": "t8:2",
+        "dominanceFiltered": 2,
+        "cost": {
+          "structuralPenalty": 0,
+          "voltagePenalty": 0,
+          "crossings": 0,
+          "wireLength": 1.1812389380530974,
+          "bends": 0.8,
+          "signalDirection": 0,
+          "heightPreference": 0,
+          "excessWhitespace": 3.8976785864796404,
+          "softRowExcess": 12,
+          "total": 17.87891752453274
+        },
+        "request": {
+          "requestedRows": 7,
+          "mode": "soft",
+          "binding": true,
+          "searchAttempted": true,
+          "geometryChanged": false,
+          "satisfied": false
+        },
+        "candidates": [
+          {
+            "id": "t4:0",
+            "targetRows": 4,
+            "actualRows": 4,
+            "width": 5340,
+            "height": 750,
+            "accepted": false,
+            "reason": "soft guard: 4-row reduction grew length 87.7% / width 89.4% without structural or crossing improvement",
+            "cost": {
+              "structuralPenalty": 0,
+              "voltagePenalty": 0,
+              "crossings": 0,
+              "wireLength": 2.216637168141593,
+              "bends": 11.200000000000001,
+              "signalDirection": 0,
+              "heightPreference": 0,
+              "excessWhitespace": 3.8888699380886993,
+              "softRowExcess": 0,
+              "total": 17.305507106230294
+            },
+            "routed": true
+          },
+          {
+            "id": "t6:1",
+            "targetRows": 6,
+            "actualRows": 6,
+            "width": 5340,
+            "height": 990,
+            "accepted": true,
+            "cost": {
+              "structuralPenalty": 0,
+              "voltagePenalty": 0,
+              "crossings": 65,
+              "wireLength": 2.9653097345132746,
+              "bends": 14,
+              "signalDirection": 0,
+              "heightPreference": 0,
+              "excessWhitespace": 3.929839546166598,
+              "softRowExcess": 0,
+              "total": 85.89514928067987
+            },
+            "routed": true
+          },
+          {
+            "id": "t7:2",
+            "targetRows": 7,
+            "actualRows": 7,
+            "width": 5340,
+            "height": 1110,
+            "accepted": true,
+            "cost": {
+              "structuralPenalty": 0,
+              "voltagePenalty": 0,
+              "crossings": 65,
+              "wireLength": 3.1246017699115045,
+              "bends": 14,
+              "signalDirection": 0,
+              "heightPreference": 0,
+              "excessWhitespace": 3.9407594611601238,
+              "softRowExcess": 0,
+              "total": 86.06536123107163
+            },
+            "routed": true
+          },
+          {
+            "id": "t8:2",
+            "targetRows": 8,
+            "actualRows": 8,
+            "width": 2820,
+            "height": 1230,
+            "accepted": true,
+            "cost": {
+              "structuralPenalty": 0,
+              "voltagePenalty": 0,
+              "crossings": 0,
+              "wireLength": 1.1812389380530974,
+              "bends": 0.8,
+              "signalDirection": 0,
+              "heightPreference": 0,
+              "excessWhitespace": 3.8976785864796404,
+              "softRowExcess": 12,
+              "total": 17.87891752453274
+            },
+            "routed": true
+          }
+        ],
+        "supplyRails": [
+          {
+            "netId": 1,
+            "name": "VDD",
+            "role": "top",
+            "provenance": [
+              {
+                "kind": "explicit",
+                "confidence": 1,
+                "detail": "vdd layout option"
+              },
+              {
+                "kind": "name",
+                "confidence": 0.95,
+                "detail": "pos"
+              }
+            ],
+            "connections": 15
+          },
+          {
+            "netId": 2,
+            "name": "0",
+            "role": "bottom",
+            "provenance": [
+              {
+                "kind": "name",
+                "confidence": 0.95,
+                "detail": "gnd"
+              }
+            ],
+            "connections": 15
+          }
+        ],
+        "supplyDomains": [
+          {
+            "id": "main",
+            "topRails": [
+              1
+            ],
+            "bottomRails": [
+              2
+            ],
+            "referenceRails": [],
+            "devices": [
+              "R0_0",
+              "R0_1",
+              "R0_2",
+              "R0_3",
+              "R0_4",
+              "R0_5",
+              "R0_6",
+              "R0_7",
+              "R1_0",
+              "R1_1",
+              "R1_2",
+              "R1_3",
+              "R1_4",
+              "R1_5",
+              "R1_6",
+              "R1_7",
+              "R2_0",
+              "R2_1",
+              "R2_2",
+              "R2_3",
+              "R2_4",
+              "R2_5",
+              "R2_6",
+              "R2_7",
+              "R3_0",
+              "R3_1",
+              "R3_2",
+              "R3_3",
+              "R3_4",
+              "R3_5",
+              "R3_6",
+              "R3_7",
+              "R4_0",
+              "R4_1",
+              "R4_2",
+              "R4_3",
+              "R4_4",
+              "R4_5",
+              "R4_6",
+              "R4_7",
+              "R5_0",
+              "R5_1",
+              "R5_2",
+              "R5_3",
+              "R5_4",
+              "R5_5",
+              "R5_6",
+              "R5_7",
+              "R6_0",
+              "R6_1",
+              "R6_2",
+              "R6_3",
+              "R6_4",
+              "R6_5",
+              "R6_6",
+              "R6_7",
+              "R7_0",
+              "R7_1",
+              "R7_2",
+              "R7_3",
+              "R7_4",
+              "R7_5",
+              "R7_6",
+              "R7_7",
+              "R8_0",
+              "R8_1",
+              "R8_2",
+              "R8_3",
+              "R8_4",
+              "R8_5",
+              "R8_6",
+              "R8_7",
+              "R9_0",
+              "R9_1",
+              "R9_2",
+              "R9_3",
+              "R9_4",
+              "R9_5",
+              "R9_6",
+              "R9_7",
+              "R10_0",
+              "R10_1",
+              "R10_2",
+              "R10_3",
+              "R10_4",
+              "R10_5",
+              "R10_6",
+              "R10_7",
+              "R11_0",
+              "R11_1",
+              "R11_2",
+              "R11_3",
+              "R11_4",
+              "R11_5",
+              "R11_6",
+              "R11_7",
+              "R12_0",
+              "R12_1",
+              "R12_2",
+              "R12_3",
+              "R12_4",
+              "R12_5",
+              "R12_6",
+              "R12_7",
+              "R13_0",
+              "R13_1",
+              "R13_2",
+              "R13_3",
+              "R13_4",
+              "R13_5",
+              "R13_6",
+              "R13_7",
+              "V1"
+            ],
+            "provenance": {
+              "0": {
+                "kind": "name",
+                "confidence": 0.95,
+                "detail": "gnd"
+              },
+              "VDD": {
+                "kind": "name",
+                "confidence": 0.95,
+                "detail": "pos"
+              }
+            }
+          }
+        ],
+        "supplyConflicts": [],
+        "railMode": "continuous",
+        "railModeEffective": {
+          "VDD:1": "continuous",
+          "0:2": "continuous"
+        },
+        "opRelations": {
+          "accepted": 0,
+          "rejected": 0,
+          "violations": 0
+        },
+        "timings": {
+          "analysisMs": 1.6736999999993714,
+          "candidatesMs": 1.2684000000008382,
+          "routingMs": 60.057199999997465,
+          "totalMs": 64.56049999999959
+        }
+      }
+    },
+    "soft16to15Break": false,
+    "limit15Unchanged": true
+  }
+}

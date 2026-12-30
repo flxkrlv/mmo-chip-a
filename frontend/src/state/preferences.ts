@@ -35,6 +35,14 @@ import {
   migrateLabelScale
 } from "../lib/labelScale";
 import {
+  envDefaultLayoutShape,
+  normalizeLayoutShapePreference,
+  normalizeLayoutShapeState,
+  normalizePositiveRows,
+  transitionLayoutShapePreference,
+  type LayoutShapePreference
+} from "../lib/schematic/layoutShape";
+import {
   ANNOTATION_KIND_VALUES,
   type AnnotationKind
 } from "./annotationKinds";
@@ -441,8 +449,12 @@ interface PreferencesState {
   voltageInfluence: "low" | "balanced" | "high";
   /** Independent DC voltage overlay on the interactive schematic. */
   showNodeVoltages: boolean;
-  /** Placement-stage maximum device rows; null = Auto (no budget). */
+  /** Supply-oriented layout shape preference; `legacy` keeps old behavior. */
+  layoutShape: LayoutShapePreference;
+  /** Placement-stage maximum device rows; null = no active limit. */
   maxDeviceRows: number | null;
+  /** Last positive Custom row limit remembered when leaving Custom. */
+  lastCustomMaxDeviceRows: number | null;
   /** Soft allows documented exceptions; strict must satisfy the budget. */
   rowLimitMode: "soft" | "strict";
   /** ngspice execution mode: "wasm" (in-browser) or "server" (backend API). */
@@ -656,6 +668,7 @@ interface PreferencesActions {
   setUseOperatingPoint: (v: boolean) => void;
   setVoltageInfluence: (v: "low" | "balanced" | "high") => void;
   setShowNodeVoltages: (v: boolean) => void;
+  setLayoutShape: (v: LayoutShapePreference) => void;
   setMaxDeviceRows: (v: number | null) => void;
   setRowLimitMode: (v: "soft" | "strict") => void;
   setNgspiceMode: (v: "wasm" | "server") => void;
@@ -832,7 +845,9 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
         useOperatingPoint: false,
         voltageInfluence: "balanced",
         showNodeVoltages: false,
+        layoutShape: envDefaultLayoutShape(),
         maxDeviceRows: null,
+        lastCustomMaxDeviceRows: null,
         rowLimitMode: "soft",
         ngspiceMode: "wasm",
         // ngspice_con.exe is the console build: ngspice.exe is a GUI-subsystem
@@ -1256,10 +1271,27 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
               v === "low" || v === "balanced" || v === "high" ? v : "balanced"
           }),
         setShowNodeVoltages: (v) => set({ showNodeVoltages: v }),
+        setLayoutShape: (v) =>
+          set((state) =>
+            transitionLayoutShapePreference(
+              {
+                layoutShape: state.layoutShape,
+                maxDeviceRows: state.maxDeviceRows,
+                lastCustomMaxDeviceRows: state.lastCustomMaxDeviceRows,
+                rowLimitMode: state.rowLimitMode,
+              },
+              v,
+            )
+          ),
         setMaxDeviceRows: (v) =>
-          set({
-            maxDeviceRows:
-              typeof v === "number" && Number.isInteger(v) && v >= 1 ? v : null
+          set((state) => {
+            const rows = normalizePositiveRows(v);
+            if (rows == null) return { maxDeviceRows: null };
+            return {
+              layoutShape: "custom" as const,
+              maxDeviceRows: rows,
+              lastCustomMaxDeviceRows: rows,
+            };
           }),
         setRowLimitMode: (v) =>
           set({ rowLimitMode: v === "strict" ? "strict" : "soft" }),
@@ -1275,7 +1307,7 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
       }),
       {
         name: "mmo-chip-preferences",
-        version: 3,
+        version: 4,
         // v1 stored the label size as a preset index (0=S, 1=M, 2=L); it is
         // a factor now. v3 adds the optional operating-point layout keys and
         // sanitizes persisted enum/row-limit values.
@@ -1295,13 +1327,20 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
                   ? p.voltageInfluence
                   : "balanced";
               if (p.showNodeVoltages !== true) p.showNodeVoltages = false;
-              p.maxDeviceRows =
-                typeof p.maxDeviceRows === "number" &&
-                Number.isInteger(p.maxDeviceRows) &&
-                p.maxDeviceRows >= 1
-                  ? p.maxDeviceRows
-                  : null;
-              p.rowLimitMode = p.rowLimitMode === "strict" ? "strict" : "soft";
+            }
+            if (version < 4) {
+              // v3 stored only maxDeviceRows/rowLimitMode. A positive limit
+              // opens Custom with the previous mode; absence means no limit.
+              const shape = normalizeLayoutShapeState({
+                layoutShape: p.layoutShape,
+                maxDeviceRows: p.maxDeviceRows,
+                lastCustomMaxDeviceRows: p.lastCustomMaxDeviceRows,
+                rowLimitMode: p.rowLimitMode,
+              });
+              p.layoutShape = shape.layoutShape;
+              p.maxDeviceRows = shape.maxDeviceRows;
+              p.lastCustomMaxDeviceRows = shape.lastCustomMaxDeviceRows;
+              p.rowLimitMode = shape.rowLimitMode;
             }
           }
           return persisted;
@@ -1310,12 +1349,14 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
         // only when the stored schema version is old. Electrical data itself
         // never lives in preferences (snapshots/configs are per die/scope).
         merge: (persisted, current) => {
+          const raw =
+            persisted && typeof persisted === "object"
+              ? (persisted as Record<string, unknown>)
+              : null;
           const merged = {
             ...current,
-            ...(persisted && typeof persisted === "object"
-              ? (persisted as Partial<typeof current>)
-              : {}),
-          };
+            ...(raw ?? {}),
+          } as typeof current;
           merged.useOperatingPoint = merged.useOperatingPoint === true;
           merged.voltageInfluence =
             merged.voltageInfluence === "low" ||
@@ -1324,13 +1365,28 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
               ? merged.voltageInfluence
               : "balanced";
           merged.showNodeVoltages = merged.showNodeVoltages === true;
-          merged.maxDeviceRows =
-            typeof merged.maxDeviceRows === "number" &&
-            Number.isInteger(merged.maxDeviceRows) &&
-            merged.maxDeviceRows >= 1
-              ? merged.maxDeviceRows
-              : null;
-          merged.rowLimitMode = merged.rowLimitMode === "strict" ? "strict" : "soft";
+          if (raw) {
+            // Persisted payloads predating schema v4 lack layoutShape: they
+            // normalize to legacy unless a positive row limit selects Custom.
+            // The env fresh-install default never overrides saved settings.
+            const shape = normalizeLayoutShapeState({
+              layoutShape: raw.layoutShape,
+              maxDeviceRows: raw.maxDeviceRows,
+              lastCustomMaxDeviceRows: raw.lastCustomMaxDeviceRows,
+              rowLimitMode: raw.rowLimitMode,
+            });
+            merged.layoutShape = shape.layoutShape;
+            merged.maxDeviceRows = shape.maxDeviceRows;
+            merged.lastCustomMaxDeviceRows = shape.lastCustomMaxDeviceRows;
+            merged.rowLimitMode = shape.rowLimitMode;
+          } else {
+            merged.layoutShape = normalizeLayoutShapePreference(merged.layoutShape);
+            merged.maxDeviceRows = normalizePositiveRows(merged.maxDeviceRows);
+            merged.lastCustomMaxDeviceRows = normalizePositiveRows(
+              merged.lastCustomMaxDeviceRows
+            );
+            merged.rowLimitMode = merged.rowLimitMode === "strict" ? "strict" : "soft";
+          }
           return merged;
         },
         // Strip out any unknown kinds that may have been persisted before a
@@ -1462,7 +1518,9 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
           useOperatingPoint: state.useOperatingPoint,
           voltageInfluence: state.voltageInfluence,
           showNodeVoltages: state.showNodeVoltages,
+          layoutShape: state.layoutShape,
           maxDeviceRows: state.maxDeviceRows,
+          lastCustomMaxDeviceRows: state.lastCustomMaxDeviceRows,
           rowLimitMode: state.rowLimitMode,
           ngspiceMode: state.ngspiceMode,
           ngspicePath: state.ngspicePath,

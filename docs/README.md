@@ -49,6 +49,7 @@ Start with the user guide and the build guide for your target.
 - Gate 5–8: [combined report](reports/gate5-8-final-report.md) · [settings](reports/gate5-settings-report.md) · [image library](reports/gate6-image-library-report.md) · [image workspace](reports/gate7-image-workspace-report.md) · [i18n](reports/gate8-i18n-report.md)
 - Gate 10: [final report](reports/gate10-final-report.md) · [Electron vs Tauri benchmark](reports/gate10-benchmark-report.md)
 - Advanced image registration: [final report](reports/advanced-image-registration-report.md) · [accuracy and benchmarks](reports/advanced-image-registration-benchmarks.md) · [E2E metrics](reports/screenshots/advanced-image-registration/metrics.json)
+- Supply-oriented layout v2: [report summary](reports/supply-oriented-layout-report.md) · [full Russian report](supply-oriented-layout/final-report.md)
 
 ## OP-guided layout (experimental)
 
@@ -64,6 +65,22 @@ independent vertical row budget and DC voltage overlay:
 - [Limitations](op-guided-layout/limitations.md)
 - [Manual test plan](op-guided-layout/manual-test-plan.md)
 - [Final report](op-guided-layout/final-report.md)
+
+## Supply-oriented placement and OP-guided layout v2 (experimental)
+
+Documentation suite for the opt-in supply-oriented semantic placement path
+(`layoutShape: "analog" | "compact" | "wide"`), OP relations in constraints
+and candidate ranking, row limits, the Gate 6 benchmark and the local Gate 7
+A/B gallery. The public default remains the legacy placement path until owner
+acceptance.
+
+- [Architecture and pipeline](supply-oriented-layout/architecture.md)
+- [API and options](supply-oriented-layout/api-and-options.md)
+- [GUI, preferences, migration and manual acceptance](supply-oriented-layout/gui-and-migration.md)
+- [Benchmark and A/B gallery](supply-oriented-layout/benchmark.md)
+- [Limitations and separate-analysis cases](supply-oriented-layout/limitations.md)
+- [Final report (Russian)](supply-oriented-layout/final-report.md)
+- [Report summary](reports/supply-oriented-layout-report.md)
 
 ## Releases
 
