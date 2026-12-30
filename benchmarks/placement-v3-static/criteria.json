@@ -1,0 +1,162 @@
+{
+  "schema": "placement-v3-criteria/v1",
+  "frozenAt": "2026-12-30",
+  "manifest": "manifest.json",
+  "manifestSha256": "5c9b0b52b3a74b247dd88e54fa1048eeb27cbf5063fb4425daff43b629b5a8e6",
+  "policy": "Set memberships, thresholds, control values and summary definitions are frozen before v3 weight tuning and before Gate E measurements. Do not change them after seeing results. A failing required mode stays in the denominator; empty sets never pass via every([]).",
+  "mainComparison": {
+    "mode": "Semantic, continuous rails, OP Off",
+    "lengthMetric": "merged collinear wire length per net",
+    "legacyOptions": { "engine": "semantic", "rails": "continuous" },
+    "v2Options": { "engine": "semantic", "layoutShape": "analog", "placementVersion": "v2", "rails": "continuous" },
+    "v3Options": { "engine": "semantic", "layoutShape": "analog", "placementVersion": "v3", "rails": "continuous" }
+  },
+  "controlReference": {
+    "note": "Independent review values to remeasure on the fixed build; do not tune to them.",
+    "rows": [
+      { "id": "p15", "legacyLength": 11684, "v2Length": 16384, "legacyRows": 8, "v2Rows": 4, "legacyWidth": 1210, "v2Width": 2820 },
+      { "id": "p17", "legacyLength": 13546, "v2Length": 24096, "legacyRows": 7, "v2Rows": 3, "legacyWidth": 1030, "v2Width": 3720 },
+      { "id": "p19", "legacyLength": 32280, "v2Length": 62070, "legacyRows": 13, "v2Rows": 3, "legacyWidth": 2100, "v2Width": 6600 },
+      { "id": "p23", "legacyLength": 32504, "v2Length": 44174, "legacyRows": 7, "v2Rows": 3, "legacyWidth": 3550, "v2Width": 7680 },
+      { "id": "p25", "legacyLength": 16700, "v2Length": 23900, "legacyRows": 8, "v2Rows": 3, "legacyWidth": 1920, "v2Width": 3720 },
+      { "id": "p26", "legacyLength": 15634, "v2Length": 19064, "legacyRows": 8, "v2Rows": 3, "legacyWidth": 1080, "v2Width": 3540 },
+      { "id": "p27", "legacyLength": 19880, "v2Length": 23760, "legacyRows": 9, "v2Rows": 3, "legacyWidth": 1200, "v2Width": 3360 },
+      { "id": "p28", "legacyLength": 15280, "v2Length": 21710, "legacyRows": 7, "v2Rows": 3, "legacyWidth": 1740, "v2Width": 2820 }
+    ],
+    "expectedMedianSixV2OverLegacy": 1.39,
+    "expectedMixedSampleMedian": 1.084,
+    "p12Continuous": { "legacyLength": 15158, "v2Length": 13348 }
+  },
+  "sets": {
+    "demo": {
+      "source": "manifest.json examples",
+      "expectedCount": 21,
+      "ids": [
+        "cmos-inverter", "current-mirror", "differential-pair", "hierarchical-inverter",
+        "bipolar-ota", "cascoded-mirror", "two-section-rc-filter", "two-stage-op-amp",
+        "common-source", "bandgap", "ldo", "lm2937-hierarchy", "amschem-bandgap-06",
+        "amschem-bandgap-14", "amschem-bandgap-15", "amschem-comparator-easy-03",
+        "amschem-comparator-medium-01", "amschem-dido-medium-02", "amschem-diso-easy-01",
+        "amschem-ldo-medium-02", "amschem-siso-01"
+      ],
+      "originSubgroups": {
+        "builtin-inline": "manifest inline === true",
+        "repository-example": "manifest inline === false and format === spice",
+        "amschem-spectre": "format === spectre"
+      },
+      "complexityRule": {
+        "small": "components <= 8",
+        "medium": "components 9..17",
+        "large": "components >= 18"
+      },
+      "complexRule": "hierarchy.blocks > 0 OR components >= 10"
+    },
+    "historical": {
+      "source": "benchmarks/op-guided-layout/manifest.json circuits",
+      "expectedCount": 18,
+      "note": "Passive networks and synthetic stress tests remain separate from Large Analog."
+    },
+    "fixtures": {
+      "source": "benchmarks/supply-layout-v2/fixtures.json circuits",
+      "expectedCount": 28
+    },
+    "largeAnalogFixed": {
+      "expectedCount": 6,
+      "ids": [
+        "p19-dual-domain-ota-pair",
+        "p23-large-ota-bias-mirror-60",
+        "p25-miller-ota-bias-bank",
+        "p26-bandgap-buffer",
+        "p27-four-channel-diff-bank",
+        "p28-cascode-mirror-bank6"
+      ]
+    },
+    "largeAnalogExtended": {
+      "expectedCount": 8,
+      "ids": [
+        "p15-folded-cascode-ota",
+        "p17-fully-diff-ota-cmfb",
+        "p19-dual-domain-ota-pair",
+        "p23-large-ota-bias-mirror-60",
+        "p25-miller-ota-bias-bank",
+        "p26-bandgap-buffer",
+        "p27-four-channel-diff-bank",
+        "p28-cascode-mirror-bank6"
+      ]
+    },
+    "old17ReproductionOnly": {
+      "expectedCount": 17,
+      "note": "Retained only to reproduce the previous report; never used to declare P1 Large Analog.",
+      "ids": [
+        "08-diff-pair-active-load",
+        "10-two-stage-ota",
+        "13-dual-supply-domains",
+        "18-long-stack-insufficient-rows",
+        "p05-par-16-d2",
+        "p06-par-32-d2",
+        "p09-par-13-d2",
+        "p10-par-14-d2",
+        "p11-par-15-d2",
+        "p12-par-14-d8",
+        "p18-ladder-30-taps",
+        "p19-dual-domain-ota-pair",
+        "p23-large-ota-bias-mirror-60",
+        "p25-miller-ota-bias-bank",
+        "p26-bandgap-buffer",
+        "p27-four-channel-diff-bank",
+        "p28-cascode-mirror-bank6"
+      ]
+    },
+    "balancedOpFixed": {
+      "expectedCount": 9,
+      "ids": [
+        "p13-pmos-diffpair-active-load",
+        "p14-cascode-mirror-multi-output",
+        "p19-dual-domain-ota-pair",
+        "p22-boosted-node",
+        "p23-large-ota-bias-mirror-60",
+        "p25-miller-ota-bias-bank",
+        "p26-bandgap-buffer",
+        "p27-four-channel-diff-bank",
+        "p28-cascode-mirror-bank6"
+      ],
+      "note": "All have real ngspice-compatible .model/.op decks. Evaluate the same independent new relation set on Off and Balanced for each circuit; zero-error starting cases are reported separately."
+    },
+    "sweep": {
+      "baseline": "unbounded v3 Analog continuous OP Off measured rows R",
+      "targets": ["R+2", "R", "R-1", "R-2", "6", "4", "3", "2", "1"],
+      "rule": "Positive unique integer N only; Soft and Strict; OP Off plus Balanced where available.",
+      "fullSweepCircuitId": "p12-par-14-d8",
+      "fullSweepTargets": "20..1 descending"
+    }
+  },
+  "thresholds": {
+    "p1": {
+      "fixedLargeAnalog": {
+        "medianLengthRatioV3OverLegacyMax": 1.10,
+        "sumCrossingsRatioV3OverLegacyMax": 1.10,
+        "medianPlacementPlusRoutingRatioV3OverLegacyMax": 2.0,
+        "warmupRuns": 1,
+        "repeatsMin": 5
+      },
+      "separateAnalysisTriggers": {
+        "wireLengthGrowthOverLegacyPct": 0.20,
+        "bboxWidthGrowthOverLegacyPct": 0.50,
+        "crossingsIncreaseAtLeast": 3
+      },
+      "demoAndExtended": {
+        "minImprovements": 3,
+        "minWorstCases": 3
+      },
+      "wide": {
+        "parallelBranchDepthMustNotAddFloors": true
+      },
+      "balanced": {
+        "mustNotWorsenViolationsOnFixedSet": false,
+        "mustReduceAggregateViolations": true,
+        "mustPreserveMandatoryStructure": true,
+        "reportZeroInitialErrorCasesSeparately": true
+      }
+    }
+  }
+}

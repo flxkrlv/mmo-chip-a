@@ -1,0 +1,8 @@
+# Generated static gallery, portable ZIP and QA scratch output are local-heavy
+# artifacts and stay outside git. The generator, manifest, checks, compact
+# summaries and docs are committed.
+dist/
+qa-output/
+results/
+*.zip
+*.tmp

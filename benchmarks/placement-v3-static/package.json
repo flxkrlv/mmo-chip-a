@@ -1,0 +1,15 @@
+{
+  "name": "placement-v3-static-benchmark",
+  "private": true,
+  "type": "module",
+  "description": "Static HTML/SVG benchmark and review gallery for NetlistDraw placement v3, including the 21 public demo schemas and the separate v2 fixture regression section.",
+  "scripts": {
+    "manifest": "tsx manifest.ts",
+    "verify": "tsx manifest.ts --check && node verify.mjs",
+    "generate": "tsx generate.ts",
+    "generate:demo": "tsx generate.ts --demo-only",
+    "qa": "node qa-browser.mjs",
+    "zip": "node package.mjs",
+    "benchmark": "tsx benchmark.ts"
+  }
+}

@@ -34,6 +34,11 @@ import {
 } from "netlistdraw";
 import { usePreferences } from "../../state/preferences";
 import { useWorkspaceTheme } from "../../lib/workspaceTheme";
+import {
+  analogContextKey,
+  evaluateAnalogLayout,
+  resolveLockedPositions,
+} from "./analogLayoutGuard";
 import { useInteractiveSchematic } from "../../state/interactiveSchematic";
 import { collapseEquivalentDevices, type EquivalentConnection } from "../../lib/schematic/equivalentDevices";
 
@@ -207,15 +212,40 @@ export function InteractiveAnalogSchematic({
   const [hoveredKey, setHoveredKey] = useState<string>();
   const hovered = hoveredKey ? reduced?.equivalents.get(hoveredKey) : undefined;
 
+  const contextKey = useMemo(() => analogContextKey({
+    scopeKey: layoutScope,
+    devices: visibleDevices,
+    namedNets,
+    ports,
+    blocks,
+    vdd,
+    gnd,
+  }), [layoutScope, visibleDevices, namedNets, ports, blocks, vdd, gnd]);
+
   const [scene, setScene] = useState<SchematicScene | null>(null);
   const [layoutError, setLayoutError] = useState<string | null>(null);
+  const [layoutNotice, setLayoutNotice] = useState<string | null>(null);
+  const [layoutPreview, setLayoutPreview] = useState(false);
   const drawings = useRef(new WeakMap<SchematicScene, SchematicScene>());
   // Bumped when the inputs change so a stale async build cannot win.
   const buildSeq = useRef(0);
+  /** Last accepted scene and its context; never replaced by a Strict rejection. */
+  const validSceneRef = useRef<{ contextKey: string; scene: SchematicScene } | null>(null);
+  const activeContextKeyRef = useRef(contextKey);
+  activeContextKeyRef.current = contextKey;
+  const [prevContextKey, setPrevContextKey] = useState(contextKey);
+  if (prevContextKey !== contextKey) {
+    // A project/block/input (DUT) switch must never show the old DUT.
+    setPrevContextKey(contextKey);
+    setScene(null);
+    setLayoutError(null);
+    setLayoutNotice(null);
+    setLayoutPreview(false);
+  }
 
   useEffect(() => {
     const seq = ++buildSeq.current;
-    setScene(null);
+    const requestContextKey = contextKey;
     setLayoutError(null);
     const circuit = circuitFromDevices({
       moduleName: scopeKey,
@@ -227,24 +257,22 @@ export function InteractiveAnalogSchematic({
       gnd,
     });
     void (async () => {
-      // Locked devices keep their explicit scene coordinates so v2 can honor
-      // them and verify Strict row counts against actual locked rows.
-      let lockedPositions: Record<string, { x: number; y: number }> | undefined;
-      if (layoutShape) {
-        const scopeState = useInteractiveSchematic.getState().layouts[layoutScope];
-        if (scopeState) {
-          const visibleKeys = new Set(visibleDevices.map(deviceKey));
-          const entries = Object.entries(scopeState.locked)
-            .filter(([key, locked]) => locked && visibleKeys.has(key))
-            .map(([key]) => [key, scopeState.positions[key]] as const)
-            .filter(([, pos]) => pos && Number.isFinite(pos.x) && Number.isFinite(pos.y));
-          if (entries.length > 0) {
-            lockedPositions = Object.fromEntries(
-              entries.map(([key, pos]) => [key, { x: pos.x, y: pos.y }]),
-            );
-          }
-        }
-      }
+      // Locked devices keep their explicit scene coordinates so v3 honors
+      // them and verifies Strict row counts against actual locked rows.
+      // A lock is never dropped: missing stored coordinates fall back to the
+      // last valid scene of the same context, then to the accepted result.
+      const scopeState = useInteractiveSchematic.getState().layouts[layoutScope];
+      const fallbackPositions = validSceneRef.current?.contextKey === requestContextKey
+        ? validSceneRef.current.scene.layout.positions
+        : undefined;
+      const locked = layoutShape
+        ? resolveLockedPositions({
+            visibleKeys: visibleDevices.map(deviceKey),
+            locked: scopeState?.locked,
+            positions: scopeState?.positions,
+            fallbackPositions,
+          })
+        : { lockedKeys: [], lockedPositions: undefined, missingCoords: [], fallbackCoords: {} };
       const layout = await layoutCircuit(circuit, {
         engine: sceneEngine,
         rails,
@@ -262,24 +290,59 @@ export function InteractiveAnalogSchematic({
         electricalHints,
         verticalPlacement,
         layoutShape,
-        ...(lockedPositions ? { lockedPositions } : {}),
+        ...(locked.lockedPositions ? { lockedPositions: locked.lockedPositions } : {}),
       });
       if (buildSeq.current !== seq) return;
-      setScene(buildScene(circuit, layout, {
+      const build = () => buildScene(circuit, layout, {
         title: scopeKey,
         hideStandardMosBulk: !showMosBulk,
         values: { capDensity, sheetR },
-      }));
+      });
+      const outcome = evaluateAnalogLayout<SchematicScene>({
+        store: useInteractiveSchematic,
+        scopeKey: layoutScope,
+        contextKey: requestContextKey,
+        request: { seq, contextKey: requestContextKey },
+        current: { seq: buildSeq.current, contextKey: activeContextKeyRef.current },
+        validScene: validSceneRef.current,
+        layout,
+        lockedKeys: locked.lockedKeys,
+        buildScene: build,
+      });
+      if (outcome.status === "stale") return;
+      if (outcome.status === "keep-last-valid") {
+        // Failure: keep the last accepted scene, coordinates, wires and locks.
+        if (outcome.nextScene) setScene(outcome.nextScene);
+        setLayoutPreview(false);
+        setLayoutNotice(outcome.notice);
+        reportDiagnostics(outcome.diagnostics);
+        return;
+      }
+      if (outcome.status === "preview") {
+        // No prior valid scene for this context: explicitly marked preview,
+        // never persisted as an accepted layout.
+        setScene(outcome.nextScene);
+        setLayoutPreview(true);
+        setLayoutNotice(outcome.notice);
+        reportDiagnostics(outcome.diagnostics);
+        return;
+      }
+      if (!outcome.nextScene) return;
+      validSceneRef.current = { contextKey: requestContextKey, scene: outcome.nextScene };
+      setScene(outcome.nextScene);
+      setLayoutPreview(false);
+      setLayoutNotice(null);
+      reportDiagnostics(outcome.diagnostics);
     })().catch((error: unknown) => {
       if (buildSeq.current !== seq) return;
       setLayoutError(error instanceof Error ? error.message : String(error));
     });
     return () => { buildSeq.current++; };
   }, [
-    scopeKey, visibleDevices, namedNets, ports, blocks, vdd, gnd, sceneEngine, rails,
+    scopeKey, layoutScope, contextKey, visibleDevices, namedNets, ports, blocks, vdd, gnd, sceneEngine, rails,
     layoutStrategy, layoutDirection, compactionLevel, nodeNode, betweenLayers,
     edgeEdge, edgeNode, favorStraightEdges, capDensity, sheetR,
-    showMosBulk, electricalHints, verticalPlacement, layoutShape,
+    showMosBulk, electricalHints, verticalPlacement, layoutShape, reportDiagnostics,
   ]);
 
   /**
@@ -368,6 +431,7 @@ export function InteractiveAnalogSchematic({
 
   return (
     <div style={{ height: "100%", position: "relative" }}
+      data-layout-preview={layoutPreview ? "true" : undefined}
       onPointerOver={event => {
         if (!reduced || !(event.target instanceof Element)) return;
         const key = event.target.closest("[data-device-id]")?.getAttribute("data-device-id") ?? undefined;
@@ -412,7 +476,7 @@ export function InteractiveAnalogSchematic({
       showNodeVoltages={showNodeVoltages}
       verticalPlacement={verticalPlacement}
       layoutShape={layoutShape}
-      onDiagnostics={reportDiagnostics}
+      layoutNotice={layoutNotice}
       store={useInteractiveSchematic}
       capDensity={capDensity}
       sheetR={sheetR}

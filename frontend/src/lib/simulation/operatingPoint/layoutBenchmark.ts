@@ -470,6 +470,44 @@ export function countLabelOverlaps(scene: SchematicScene): number {
   return overlaps;
 }
 
+/**
+ * Number of node/device labels whose estimated ink box intersects at least one
+ * orthogonally routed wire segment (labels vs wires, separate from labels vs
+ * labels/devices counted by countLabelOverlaps).
+ */
+export function countLabelWireOverlaps(scene: SchematicScene): number {
+  const boxes = labelBoxes(scene);
+  let overlaps = 0;
+  for (const box of boxes) {
+    let hit = false;
+    for (const wire of scene.wires.values()) {
+      for (const line of wire.polylines) {
+        for (let i = 1; i < line.length && !hit; i += 1) {
+          const a = line[i - 1];
+          const b = line[i];
+          if (Math.abs(a.y - b.y) < 0.01) {
+            if (a.y > box.top && a.y < box.bottom) {
+              const lo = Math.min(a.x, b.x);
+              const hi = Math.max(a.x, b.x);
+              if (hi > box.left && lo < box.right) hit = true;
+            }
+          } else if (Math.abs(a.x - b.x) < 0.01) {
+            if (a.x > box.left && a.x < box.right) {
+              const lo = Math.min(a.y, b.y);
+              const hi = Math.max(a.y, b.y);
+              if (hi > box.top && lo < box.bottom) hit = true;
+            }
+          }
+        }
+        if (hit) break;
+      }
+      if (hit) break;
+    }
+    if (hit) overlaps += 1;
+  }
+  return overlaps;
+}
+
 type Center = { x: number; y: number };
 
 function deviceCenters(scene: SchematicScene): Map<string, Center> {

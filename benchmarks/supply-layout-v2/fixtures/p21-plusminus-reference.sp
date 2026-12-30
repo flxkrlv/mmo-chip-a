@@ -6,7 +6,7 @@
 .model dmod d is=1e-14 n=1
 VDD VDD 0 2.5
 VSS VSS 0 -2.5
-Vg GND 0 0
+Rg GND 0 1
 Vin inp GND 0
 Vbias vbias VSS 0.8
 M0 tail vbias VSS VSS nch w=80u l=1u

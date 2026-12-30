@@ -349,7 +349,7 @@ add({
   MODELS,
   "VDD VDD 0 2.5",
   "VSS VSS 0 -2.5",
-  "Vg GND 0 0",
+  "Rg GND 0 1",
   "Vin inp GND 0",
   "Vbias vbias VSS 0.8",
   "M0 tail vbias VSS VSS nch w=80u l=1u",
@@ -361,6 +361,30 @@ add({
   ".op",
   ".end",
 ]);
+// Preserve the original failing p21 deck for history: its "Vg GND 0 0"
+// zero-volt source shorts VSRC in ngspice. The corrected fixture above ties
+// GND to 0 through Rg while keeping VDD=+2.5 V and VSS=-2.5 V.
+writeFileSync(
+  path.join(fixturesDir, "p21-plusminus-reference.original-failing.sp"),
+  [
+    "* Original failing p21 deck (preserved for history)",
+    MODELS,
+    "VDD VDD 0 2.5",
+    "VSS VSS 0 -2.5",
+    "Vg GND 0 0",
+    "Vin inp GND 0",
+    "Vbias vbias VSS 0.8",
+    "M0 tail vbias VSS VSS nch w=80u l=1u",
+    "M1 d1 inp tail VSS nch w=80u l=1u",
+    "M2 d2 GND tail VSS nch w=80u l=1u",
+    "M3 d1 d2 VDD VDD pch w=40u l=1u",
+    "M4 d2 d1 VDD VDD pch w=40u l=1u",
+    "Rload d2 GND 100k",
+    ".op",
+    ".end",
+  ].join("\n") + "\n",
+  "utf8",
+);
 
 // Boosted node / Vref must not become supply rails.
 add({
