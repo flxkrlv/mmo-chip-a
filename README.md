@@ -153,6 +153,7 @@ Check the image scale and process parameters before relying on extracted values.
 | Understand QOI tile storage | [QOI](docs/guides/QOI.md) |
 | Export schematic layouts | [Analog Canvas bridge](tools/analog-canvas/README.md) |
 | Connect automation tools | [MCP server](docs/mcp.md) |
+| Review placement v3 static gallery and benchmark status | [v3 report](docs/supply-oriented-layout/v3-final-report.md) — P0 met, P1 timing FAIL, default unchanged |
 
 ## Contributing
 

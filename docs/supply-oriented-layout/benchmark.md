@@ -294,3 +294,45 @@ CDP script):
 Evidence: screenshot `C:\Users\comes\AppData\Local\Temp\opencode\gallery-gate7.png`;
 CDP scripts `gallery-cdp-test.mjs`, `gallery-cdp-test2.mjs`. Chrome CDP port
 9223 is not left listening.
+
+## 8. v3 static gallery and Gate E/F benchmark (current branch)
+
+The v3 Gate E benchmark and static SVG gallery live in
+`benchmarks/placement-v3-static/`. Manifest and criteria were frozen before
+tuning (SHA-256
+`5c9b0b52b3a74b247dd88e54fa1048eeb27cbf5063fb4425daff43b629b5a8e6` and
+`a836fb18bb02ff8be3a60cb4b67485e019a3d2d3ae99625a5744ad69cba347a6`). The
+committed compact summary is `benchmarks/placement-v3-static/summary.json`
+(heavy `results/`, `qa-output/`, `dist/` and the ZIP are gitignored).
+
+Commands from the repository root:
+
+```powershell
+npm run benchmark:v3:build      # clean-copy one-command build + verify + ZIP
+npm run benchmark:v3:generate   # full gallery (21 demos + 18 historical + 28 fixtures)
+npm run benchmark:v3:demo       # fast demo-only generation
+npm run benchmark:v3:verify     # manifest + published-composition checks
+npm run benchmark:v3:zip        # portable ZIP + unpack verify
+npm run benchmark:v3:qa         # moved file:// + loopback browser QA
+npm run benchmark:v3:d1         # Gate D1 browser integration test
+npm run benchmark:v3:benchmark  # full Gate E benchmark
+npx tsx benchmarks/placement-v3-static/benchmark.ts --finalize
+npm run benchmark:v3:serve      # loopback only http://127.0.0.1:4186/
+npm run benchmark:v3:stop       # stop the recorded loopback server
+```
+
+Gallery output (local, not committed):
+`benchmarks/placement-v3-static/dist/index.html` and the portable
+`benchmarks/placement-v3-static/placement-v3-static.zip`.
+
+Gate E verdict on the final local run: **FAIL (P1) — P0 17/17 met, P1 9/10**;
+the failing check is `fixedLargeAnalogTiming` (placement+routing median
+v3/legacy 9.8774 vs threshold ≤ 2, v2/legacy 1.3876, v3/v2 5.7043). Length
+median 0.9935, crossings sum 229 vs legacy 253 (0.9051), 24/24 triggers
+analyzed, 67-circuit sweeps complete incl. p12 20..1, 772 inactive-limit runs
+identical, Strict ok=438 / failed=223 with 0 false successes, determinism all
+67 identical, D2 evidence 22/22. Full P0/P1 tables, control numbers, trigger
+and balanced analysis, test/build results and the 10-minute review route are in
+[`v3-final-report.md`](v3-final-report.md). Residual limits are in
+[`limitations.md`](limitations.md). No public default switch, push, publish or
+deploy was performed.

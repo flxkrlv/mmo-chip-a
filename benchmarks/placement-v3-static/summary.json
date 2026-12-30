@@ -1,6 +1,6 @@
 {
   "schema": "placement-v3-benchmark-summary/v1",
-  "generatedAt": "2026-12-30T21:54:24.414Z",
+  "generatedAt": "2026-12-30T22:07:02.337Z",
   "flags": {
     "noSweep": false,
     "skipTiming": false,
@@ -16,21 +16,19 @@
     "repoInfo": {
       "platform": "win32",
       "node": "v24.22.3",
-      "generatedAt": "2026-12-30T21:54:15.798Z",
+      "generatedAt": "2026-12-30T22:07:02.107Z",
       "mmo": {
-        "repoRoot": "F:\\MMOCHIP\\boron\\mmo-chip-a",
-        "sha": "3896e72741585dd6f95a1886552a8e219ce3207a",
+        "sha": "b31bb676194deefbe1fdb5e8f721be8c114f16a7",
         "branch": "feature/placement-v3-static-benchmark",
         "dirty": true,
         "version": "2.3.0"
       },
       "netlistdraw": {
-        "repoRoot": "F:\\MMOCHIP\\NetlistDraw",
-        "sha": "70ebc32c4ac669a74a6faa653f05648663fd308e",
+        "sha": "fa6e9495862de091a516f1dec068a04e9df93c38",
         "branch": "feature/placement-v3-static-benchmark",
         "dirty": true,
         "version": "0.2.3",
-        "linkedPath": "F:\\MMOCHIP\\boron\\mmo-chip-a\\node_modules\\netlistdraw"
+        "linkedPath": "node_modules/netlistdraw"
       }
     },
     "criteriaSha256": "a836fb18bb02ff8be3a60cb4b67485e019a3d2d3ae99625a5744ad69cba347a6",

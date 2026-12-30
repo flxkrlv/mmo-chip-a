@@ -82,6 +82,18 @@ acceptance.
 - [Final report (Russian)](supply-oriented-layout/final-report.md)
 - [Report summary](reports/supply-oriented-layout-report.md)
 
+## Placement v3 static gallery and Gate E/F benchmark (current branch)
+
+- [v3 final report, P0/P1 results and 10-minute review route](supply-oriented-layout/v3-final-report.md)
+- [Limitations and open items](supply-oriented-layout/limitations.md)
+- Generator and committed compact summaries: `benchmarks/placement-v3-static/`
+  (local generated gallery: `benchmarks/placement-v3-static/dist/index.html`;
+  portable ZIP: `benchmarks/placement-v3-static/placement-v3-static.zip`).
+- Status: P0 17/17 met, P1 9/10 (`fixedLargeAnalogTiming` FAIL, median 9.8774
+  vs ≤2); v3 remains experimental, public default unchanged, owner acceptance
+  pending. Build with `npm run benchmark:v3:build`; see the report for all
+  commands, loopback port 4186 and stop command.
+
 ## Releases
 
 - [v1.9-alpha](releases/RELEASE_v1.9-alpha.md)

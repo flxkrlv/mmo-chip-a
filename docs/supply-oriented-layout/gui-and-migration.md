@@ -1,7 +1,8 @@
 # MMO-CHIP-A GUI, preferences, migration and manual acceptance
 
-The MMO-CHIP-A integration uses NetlistDraw's shared v2 core in the real
-schematic path (`SchematicViewPanel` → `InteractiveAnalogSchematic` →
+The MMO-CHIP-A integration uses NetlistDraw's shared placement core (v3 for
+shape requests, with frozen v2 available via `placementVersion: "v2"`) in the
+real schematic path (`SchematicViewPanel` → `InteractiveAnalogSchematic` →
 `layoutCircuit`/`runInteractiveLayout`). No placement algorithm is implemented
 in the frontend.
 
@@ -10,8 +11,9 @@ in the frontend.
 All controls live in the existing **Layout settings** dialog (no new heavy
 panel, existing terminology and themes):
 
-- **Layout engine** — existing select. v2 is used for Automatic/Analog
-  (`auto`/`semantic`); ELK remains ELK.
+- **Layout engine** — existing select. The shared v3 path is used for Automatic/Analog
+  (`auto`/`semantic`) when `layoutShape` is set; ELK remains ELK; Legacy omits
+  `layoutShape` and keeps the previous path.
 - **Layout shape** (`operatingPoint:layout.layoutShape`) — `Legacy (previous)`,
   `Analog (Auto)`, `Compact`, `Wide`, `Custom`. Legacy omits `layoutShape`
   (old A/B control); the other values pass the matching NetlistDraw option.
@@ -112,9 +114,11 @@ with the locally linked NetlistDraw build, and the local gallery at
    OP off, click Arrange. Confirm the previous drawing appears; reload and
    Arrange again: identical.
 2. **New Analog** — choose **Analog (Auto)**. Arrange. Confirm diagnostics
-   show `placementVersion v2`, shape `analog`, no row limit, supply rails by
-   domain, natural/actual rows; drawing has no overlaps/open nets and terminals
-   unchanged (compare device count/netlist).
+   show `placementVersion v3` on the linked v3 build (explicit
+   `placementVersion: "v2"` reproduces the frozen v2 comparison), shape
+   `analog`, no row limit, supply rails by domain, natural/actual rows;
+   drawing has no overlaps/open nets and terminals unchanged (compare device
+   count/netlist).
 3. **Compact / Wide** — switch Compact then Wide; confirm geometry changes,
    diagnostics shape matches, and no electrical errors.
 4. **Rails** — with Analog, compare Power rails Automatic vs Continuous vs
@@ -156,23 +160,60 @@ While the local stack is running:
 
 - MMO GUI: `http://localhost:5173/`
 - Backend health: `http://localhost:3001/api/health`
-- Gallery: `http://127.0.0.1:4185/` (`/results.json`, `/summary.json`,
-  `/data.json`)
+- v3 static gallery (optional loopback): `http://127.0.0.1:4186/`
+- Historical v2 gallery: `http://127.0.0.1:4185/` (`/results.json`,
+  `/summary.json`, `/data.json`)
 
-Start (from `F:\MMOCHIP\boron\mmo-chip-a`):
+Start from the MMO-CHIP-A repository root:
 
 ```powershell
 $env:JWT_SECRET=$null; $env:MMOCHIP_TOKEN=$null
 npm run dev
+npm run benchmark:v3:serve    # optional loopback gallery on 127.0.0.1:4186
 node benchmarks/supply-layout-v2/serve.mjs
 ```
 
-Stop loopback processes (PowerShell):
+Stop only the recorded v3 loopback server with
+`npm run benchmark:v3:stop` (reads `qa-output/serve.pid.json` and stops that
+PID). For the dev/historical stack, stop your own processes by port:
 
 ```powershell
 Get-NetTCPConnection -State Listen -LocalPort 3001,5173,4185 |
   ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
 ```
 
-or, if the PIDs are still the ones from this session:
-`Stop-Process -Id 20596,27628,10392 -Force`.
+## 6. v3 integration and rollback (Gate C/D/F)
+
+The linked NetlistDraw build now dispatches `layoutShape` to v3 by default;
+the MMO Layout shape preferences send `layoutShape` **without**
+`placementVersion`, so Analog/Compact/Wide/Custom run v3 in the linked build.
+Legacy omits `layoutShape` and runs the previous path unchanged. To compare
+against the frozen v2 solver, call NetlistDraw with
+`placementVersion: "v2"` (the static gallery has separate v2 mode labels; the
+MMO GUI continues to use production v3 for shape requests).
+
+Strict guard behavior (`layoutGuard.ts` / `analogLayoutGuard.ts`):
+
+- A Strict failure keeps the last accepted scene, manual coordinates,
+  orientations, wires, locks, zoom, pan, selection, undo/redo and persisted
+  localStorage bit-identical; the failure notice is shown separately.
+- A DUT/project switch under a Strict failure shows the new DUT as an explicit
+  non-persisted preview (never the old scene and never stored as accepted).
+- Locks with missing stored coordinates are preserved and seeded after a valid
+  layout; same-Y locks count as one row under Strict.
+- Gate D1 browser test: `npm run benchmark:v3:d1` (33/33 checks passed).
+
+Rollback commands:
+
+- UI only: Layout settings → Layout shape → **Legacy (previous)** (or remove
+  `VITE_MMO_DEFAULT_LAYOUT_SHAPE` / set `legacy` for fresh settings).
+- Local packages: `npm run netlistdraw:rollback -- --check` to preview, then
+  `npm run netlistdraw:rollback` to restore the published
+  `netlistdraw@0.2.3` and `@netlistdraw/react@0.2.5` pinned in
+  `package-lock.json` (backup/restore on failure). Re-link later with
+  `npm run netlistdraw:link`.
+
+Current Gate E verdict is FAIL (P1) only on fixed Large Analog timing; the
+public default remains Legacy until owner acceptance. See
+[`v3-final-report.md`](v3-final-report.md) for numbers, tests, links and the
+10-minute review route.

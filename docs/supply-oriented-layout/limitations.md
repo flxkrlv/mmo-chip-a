@@ -1,8 +1,66 @@
-# Limitations and open items (v2)
+# Limitations and open items (v2 and v3)
 
 This feature is experimental and opt-in. Known limits and the P1
 separate-analysis cases are listed here so they are not mistaken for bugs or
 silent guarantees.
+
+## v3 status (current branch, Gate E/F)
+
+The v3 placement path is implemented on top of the shared placement model and
+is selected when `layoutShape` is set (MMO Layout shape Analog/Compact/Wide/
+Custom sends `layoutShape` without `placementVersion`); explicit
+`placementVersion: "v2"` reproduces the frozen v2 solver, and omitted
+`layoutShape` stays Legacy. **The frozen Gate E benchmark verdict is FAIL
+(P1): P0 17/17 met, P1 9/10, with `fixedLargeAnalogTiming` failing** (median
+placement+routing v3/legacy = 9.8774 vs threshold ≤ 2.0; v2/legacy = 1.3876,
+v3/v2 = 5.7043, 5 repeats). v3 remains experimental; the public fresh-install
+default is not switched and owner acceptance is pending.
+
+Known v3 limits and residual items (full detail in
+[`v3-final-report.md`](v3-final-report.md)):
+
+- **Timing on fixed Large Analog** (`p19`, `p23`, `p25`, `p26`, `p27`, `p28`)
+  exceeds the P1 ≤2× threshold; candidate search/routing of multiple 2D
+  finalists dominates. No threshold relaxation or unverified optimization was
+  applied. p19 286.59 ms vs 32.27 ms legacy, p23 285.33 vs 23.70, p25 112.87
+  vs 10.38, p26 39.07 vs 13.36, p27 65.80 vs 14.18, p28 75.73 vs 6.84.
+- **Crossing and width trade-offs**: 24 triggers were generated and all 24
+  analyzed individually (`trigger-analysis.json`, `sweep-explanations.json`).
+  Worst examples: AMSchem LDO medium 02 crossings 8→24 (+16), p17 crossings
+  34→46 (+12), p27 crossings 40→48 (+8), p28 crossings 21→27 (+6), Demo
+  aggregate crossings 56→73→100; p06-par-32-d2 bbox width +248.3%
+  (1,740→6,060) and p05/p10/p11/p19 width growth >50% (intended wider 2D
+  layouts). Crossing-aware cost is the main follow-up candidate.
+- **Worst length growth**: p19 +18.5% (33,710→39,950), p17 +14.7%
+  (13,516→15,496), p23 +3.2%, p25 +1.5%; demo worst `cascoded-mirror` +28.9%,
+  `lm2937-hierarchy` +28.3%, `amschem-ldo-medium-02` +17.1%. The fixed Large
+  Analog median length ratio is 0.9935 (sum 1.0165), so the P1 length gate
+  passes, but these individual regressions stay visible in the gallery.
+- **p15/p23 are not blind holdouts in v3.** Criteria and manifest were frozen
+  before tuning (SHA-256 in the report); fixed Large Analog is
+  `{p19,p23,p25,p26,p27,p28}`, extended adds `p15,p17`, and the old 17 set is
+  reproduction-only.
+- **Balanced OP**: p28 v3 stays at 3 rows and 1 violation under Off/Balanced
+  with equal denominators (65/65); the historical v2 3→4 Balanced row rebound
+  is preserved as evidence. Aggregate new-model violations 65→32 over 581
+  fixed relations with 6 improvements and structure intact; p13 is a
+  zero-error case (0→0) reported separately. OP remains off by default and is
+  never auto-enabled; Spectre/no-model/invalid-model circuits report OP N/A
+  instead of inventing models.
+- **Known legacy warning**: `p18-ladder-30-taps` As-in-demo ELK fallback
+  reports 10 foreign contacts as a non-failing verify warning (0 failures).
+- **Rollback**: UI rollback via Layout shape Legacy is available; the
+  `netlistdraw:rollback` script restores published packages from
+  `package-lock.json` with local backup/restore on failure. Its `--check` mode
+  was tested; the full network/npm restore was not executed in this handoff.
+- **Manual acceptance pending**: static gallery and D1 browser checks pass,
+  but the owner's 10-minute manual review is still required before any default
+  or publication decision. No push, merge, deploy, npm publication or public
+  default switch was performed.
+
+The v2 notes below remain as historical context for the frozen comparison
+path (`placementVersion: "v2"`) and are superseded by the v3 status above for
+the current branch.
 
 ## Scope and validation
 

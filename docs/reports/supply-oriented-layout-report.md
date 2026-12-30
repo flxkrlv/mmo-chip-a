@@ -57,6 +57,25 @@ performed. The full Russian handoff report with all tables, P0/P1 detail,
   355 pass/7 skip, frontend 1,120 tests, tsc, build; standalone linked-package
   run with rollback identity and Strict impossibility warning.
 
+## v3 follow-up (current branch)
+
+The placement v3 follow-up (Gates A–F: shared demo registry/manifest, static
+HTML/CSS/SVG gallery for the 21 public demos, 2D group packing without
+modulo/band folding, Soft/Strict guards, OP graph refinement, frozen Gate E
+benchmark, Gate F tooling) is documented in
+[`docs/supply-oriented-layout/v3-final-report.md`](../supply-oriented-layout/v3-final-report.md).
+Local branch `feature/placement-v3-static-benchmark`: NetlistDraw code commit
+`fa6e9495862de091a516f1dec068a04e9df93c38`, MMO-CHIP-A code commit
+`b31bb676194deefbe1fdb5e8f721be8c114f16a7`. Gate E verdict: **FAIL (P1)** —
+P0 17/17 met, P1 9/10; only `fixedLargeAnalogTiming` fails (placement+routing
+median v3/legacy 9.8774 vs ≤2). Length median 0.9935, crossings sum ratio
+0.9051, 24/24 triggers analyzed, 67-circuit sweeps complete, 772 inactive-limit
+runs identical, Strict 438 ok / 223 honest failures / 0 false success, D2
+22/22, gallery verify 0 failures (1 known legacy warning), browser QA 0
+failures, D1 browser 33/33. v3 remains experimental; public default is not
+switched; no push, publish or deploy was performed. The v2 report above is
+kept as historical context.
+
 ## Open items
 
 Owner manual GUI acceptance (10-minute plan in
