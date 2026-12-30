@@ -224,6 +224,88 @@ describe("Gate 8.1 MMO regression — equivalents, nodes, geometry and layout", 
     }
   }, 60_000);
 
+  test("vertical OP placement puts supply-referenced mirrors on top and 0 V/0.7 V bias near the bottom", async () => {
+    const text = [
+      "V1 VCC_1 GND_1 20",
+      "M1 d1 d1 VCC_1 VCC_1 pch w=4u l=1u",
+      "M2 out d1 VCC_1 VCC_1 pch w=4u l=1u",
+      "I1 VCC_1 bias 10u",
+      "Q1 bias bias GND_1 npn",
+      "R1 d1 GND_1 10k",
+      "R2 out GND_1 10k",
+      "R3 bias GND_1 1k",
+      "R0 n0 GND_1 1k",
+    ].join("\n");
+    const circuit = loadCircuit(text, { format: "spice" });
+    const railOptions = { vdd: "VCC", gnd: "GND" };
+    const nodes: NonNullable<ElectricalLayoutHints["nodes"]> = {
+      VCC_1: { voltage: 20 },
+      GND_1: { voltage: 0 },
+      d1: { voltage: 18 },
+      out: { voltage: 10 },
+      bias: { voltage: 0.7 },
+      n0: { voltage: 0 },
+    };
+    const baselineLayout = await layoutCircuit(circuit, { engine: "semantic", ...railOptions });
+    const baselineScene = buildScene(circuit, baselineLayout);
+
+    for (const influence of ["balanced", "high"] as const) {
+      const layout = await layoutCircuit(circuit, {
+        engine: "semantic",
+        ...railOptions,
+        electricalHints: { nodes, influence, referenceVoltage: 0, supplyVoltage: 20 },
+      });
+      const scene = buildScene(circuit, layout);
+      const centerY = (key: string) =>
+        scene.positions[key].y + scene.nodes.find((node) => node.key === key)!.size.h / 2;
+      expect(layout.diagnostics?.operatingPoint).toBe("valid");
+      expect(electricalEquivalenceViolations(baselineScene, scene)).toEqual([]);
+
+      expect(centerY("V1")).toBeLessThan(centerY("R1"));
+      expect(centerY("M1")).toBeCloseTo(centerY("M2"), 1);
+      expect(centerY("M1")).toBeLessThanOrEqual(centerY("V1") + 1);
+      expect(centerY("Q1")).toBeCloseTo(centerY("R3"), 1);
+      expect(centerY("Q1")).toBeGreaterThan(centerY("R1") + 1);
+      const belowBias = circuit.devices
+        .map((device) => device.instanceName ?? device.id)
+        .filter((key) => centerY(key) > centerY("Q1") + 1);
+      expect(belowBias).toEqual(["R0"]);
+
+      const supplies = scene.nodes
+        .filter((node) => node.kind === "power")
+        .map((node) => ({ key: node.key, kind: node.powerKind, label: node.label }))
+        .sort((a, b) => a.key.localeCompare(b.key, "en"));
+      expect(supplies).toEqual([
+        { key: "GND_1:2", kind: "gnd", label: "GND_1" },
+        { key: "VCC_1:1", kind: "vcc", label: "VCC_1" },
+      ]);
+      checkScene(scene);
+
+      const folded = await layoutCircuit(circuit, {
+        engine: "semantic",
+        ...railOptions,
+        electricalHints: { nodes, influence, referenceVoltage: 0, supplyVoltage: 20 },
+        verticalPlacement: { maxRows: 3, mode: "strict" },
+      });
+      expect(folded.diagnostics?.rowLimitSatisfied).toBe(true);
+      expect(folded.diagnostics?.strictFailure).toBeUndefined();
+      expect(folded.diagnostics?.actualRows).toBeLessThanOrEqual(3);
+      const foldedScene = buildScene(circuit, folded);
+      expect(electricalEquivalenceViolations(baselineScene, foldedScene)).toEqual([]);
+      checkScene(foldedScene);
+    }
+
+    // Low influence stays orientation-only and never promotes suffix-named
+    // rails into OP-derived supply symbols.
+    const low = await layoutCircuit(circuit, {
+      engine: "semantic",
+      ...railOptions,
+      electricalHints: { nodes, influence: "low", referenceVoltage: 0, supplyVoltage: 20 },
+    });
+    const lowScene = buildScene(circuit, low);
+    expect(lowScene.nodes.filter((node) => node.kind === "power")).toEqual([]);
+  }, 30_000);
+
   test("MOS bulk visibility stays correct with hints and row budgets", async () => {
     const text = [
       "VDD vdd 1 1.8",
