@@ -92,7 +92,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
         console.error(`Manifest missing: ${manifestPath}. Run npm run benchmark:v3:manifest.`);
         process.exit(1);
       }
-      const existing = readFileSync(manifestPath, "utf8").replace(/^\uFEFF/, "");
+      // Normalize BOM and CRLF so a clean Windows checkout with autocrlf still
+      // matches the LF manifest generated on any platform.
+      const existing = readFileSync(manifestPath, "utf8")
+        .replace(/^\uFEFF/, "")
+        .replace(/\r\n/g, "\n");
       if (existing !== text) {
         console.error("manifest.json is out of date with the shared demo registry or input bytes.");
         process.exit(1);
