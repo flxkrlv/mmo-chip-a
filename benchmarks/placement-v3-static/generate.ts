@@ -55,6 +55,7 @@ import {
   renderSchemaPage,
   renderWidePage,
 } from "./html";
+import { generateV4Gallery } from "./galleryV4";
 import {
   detailHref,
   fileId,
@@ -1093,6 +1094,7 @@ async function run() {
     writeFileSync(path.join(distDir, "regression.html"), renderRegressionPage(indexData), "utf8");
   }
 
+  const v4 = await generateV4Gallery({ distDir, log });
   meta.generationMs = Math.round(performance.now() - startedAll);
   const versionInfo = {
     meta,
@@ -1103,6 +1105,12 @@ async function run() {
       shapes: SHAPE_DETAIL_SPECS,
       rails: RAIL_DETAIL_SPECS,
       op: OP_DETAIL_SPECS,
+    },
+    v4: {
+      regionsFixture: "fixtures/v4-operating-regions.sp",
+      groupsFixtures: ["fixtures/v4-groups-two-regions-separated.sp", "fixtures/v4-groups-two-regions-bridged.sp"],
+      regions: v4.regions,
+      groups: v4.groups,
     },
     counts: {
       demos: demos.length,

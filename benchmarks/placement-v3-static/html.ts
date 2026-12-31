@@ -391,6 +391,8 @@ export function renderIndex(data: IndexData): string {
 <a href="index.html">Gallery index</a>
 <a href="methodology.html">Methodology &amp; reproduction</a>
 <a href="regression.html">Regression set (18 historical + 28 fixtures)</a>
+<a href="operating-regions.html">v4 operating regions</a>
+<a href="independent-groups.html">v4 independent groups</a>
 <a href="manifest.json">manifest.json</a>
 </nav>`;
   const hero = `<header class="hero">
@@ -453,7 +455,7 @@ ${nav}
 <div><h3>Mandatory regression breakdowns</h3>${featuredRegression.length ? `<ul>${featuredRegression.map(detailLinkFor).join("")}</ul>` : `<p class="small">Regression detail pages are generated only by the full command (<code>npm run benchmark:v3:generate</code>). See <a href="regression.html">regression.html</a>.</p>`}</div>
 </div>
 ${worstTriggerItems.length ? `<h3>Worst-regression triggers</h3><ul>${worstTriggerItems.map(detailLinkFor).join("")}</ul>` : ""}
-<div class="anchor-links"><a href="regression.html">Regression set and trigger table</a> � <a href="methodology.html">Methodology, versions and P0/P1</a> � <a href="manifest.json">manifest.json</a></div>
+<div class="anchor-links"><a href="regression.html">Regression set and trigger table</a> � <a href="methodology.html">Methodology, versions and P0/P1</a> � <a href="operating-regions.html">v4 operating regions (real WASM OP)</a> � <a href="independent-groups.html">v4 independent groups</a> � <a href="manifest.json">manifest.json</a></div>
 </section>`;
   const elecDetails = elec.details.length
     ? `<div class="note fail"><b>Electrical/graph violations:</b><ul>${elec.details.slice(0, 40).map((d) => `<li>${escHtml(d)}</li>`).join("")}</ul></div>`
@@ -923,6 +925,8 @@ export function renderRegressionPage(data: IndexData): string {
   const body = `<nav class="nav">
 <a href="index.html">Gallery index</a>
 <a href="methodology.html">Methodology &amp; reproduction</a>
+<a href="operating-regions.html">v4 operating regions</a>
+<a href="independent-groups.html">v4 independent groups</a>
 <a href="manifest.json">manifest.json</a>
 </nav>
 <header class="hero">
@@ -972,6 +976,8 @@ export function renderMethodologyPage(data: MethodologyData): string {
   const body = `<nav class="nav">
 <a href="index.html">Gallery index</a>
 <a href="regression.html">Regression set</a>
+<a href="operating-regions.html">v4 operating regions</a>
+<a href="independent-groups.html">v4 independent groups</a>
 </nav>
 <header class="hero">
 <h1>Methodology, versions and reproduction</h1>

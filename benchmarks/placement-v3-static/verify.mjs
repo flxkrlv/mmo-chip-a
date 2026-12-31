@@ -424,6 +424,18 @@ const allFiles = walk(distDir);
 const htmlFiles = allFiles.filter((f) => f.endsWith(".html"));
 const svgFiles = allFiles.filter((f) => f.endsWith(".svg"));
 const cssFiles = allFiles.filter((f) => f.endsWith(".css"));
+const V4_SVGS = [
+  "v4/regions-base.svg",
+  "v4/operating-regions-overlay-light.svg",
+  "v4/operating-regions-overlay-dark.svg",
+  "v4/groups-separated-v3.svg",
+  "v4/groups-separated-v4.svg",
+  "v4/groups-separated-v4-groups-overlay.svg",
+  "v4/groups-bridged-v3.svg",
+  "v4/groups-bridged-v4.svg",
+  "v4/groups-bridged-v4-groups-overlay.svg",
+];
+for (const f of V4_SVGS) expectedSvgs.add(f);
 const actualSvgs = new Set(svgFiles.map(rel));
 for (const expected of expectedSvgs) if (!actualSvgs.has(expected)) fail(`SVG referenced but missing: ${expected}`);
 for (const actual of actualSvgs) if (!expectedSvgs.has(actual)) fail(`orphan SVG not referenced by any JSON: ${actual}`);
@@ -652,6 +664,136 @@ for (const file of jsonFilesAll) {
   }
   if (/\bNaN\b|\bInfinity\b/.test(text)) fail(`JSON ${rel(file)}: contains NaN/Infinity`);
 }
+
+// ---------------------------------------------------------------------------
+// v4 dedicated pages: operating regions (real WASM OP) and independent groups
+// ---------------------------------------------------------------------------
+const regionsPagePath = path.join(distDir, "operating-regions.html");
+const groupsPagePath = path.join(distDir, "independent-groups.html");
+if (!existsSync(regionsPagePath)) fail("operating-regions.html missing");
+if (!existsSync(groupsPagePath)) fail("independent-groups.html missing");
+for (const page of [regionsPagePath, groupsPagePath]) {
+  if (!existsSync(page)) continue;
+  const text = readFileSync(page, "utf8");
+  for (const needle of ["v4 operating regions", "v4 independent groups", "index.html", "style.css"]) {
+    if (!text.includes(needle)) fail(`${rel(page)}: missing expected navigation/content "${needle}"`);
+  }
+  if (!/<html[\s>]/i.test(text) || !/<!doctype html>/i.test(text)) fail(`${rel(page)}: missing html/doctype`);
+}
+if (existsSync(regionsPagePath)) {
+  const text = readFileSync(regionsPagePath, "utf8");
+  for (const needle of [
+    "MOS", "BJT", "weak inversion", "confirmed breakdown", "real WASM OP", "eecircuit-engine",
+    "v4/regions-base.svg", "v4/operating-regions-overlay-light.svg", "v4/operating-regions-overlay-dark.svg",
+    "v4/sources/v4-operating-regions.sp", "v4/operating-regions.json", "M1", "M3", "Q1", "Q8",
+    "source", "confidence", "NOT PROVEN", "model-derived", "estimated",
+  ]) {
+    if (!text.includes(needle)) fail(`operating-regions.html: missing expected content "${needle}"`);
+  }
+}
+if (existsSync(groupsPagePath)) {
+  const text = readFileSync(groupsPagePath, "utf8");
+  for (const needle of [
+    "Separate independent groups", "Graph Hide VDD/GND", "v4/sources/v4-groups-two-regions-separated.sp",
+    "v4/sources/v4-groups-two-regions-bridged.sp", "v4/independent-groups.json",
+    "VA, RLA, MA", "VB, RLB, MB", "VDD, C1", "RB", "vdd", "service", "isolated",
+    "groups-separated-v4-groups-overlay.svg", "diagnostic",
+  ]) {
+    if (!text.includes(needle)) fail(`independent-groups.html: missing expected content "${needle}"`);
+  }
+}
+const regionsJsonPath = path.join(distDir, "v4", "operating-regions.json");
+if (!existsSync(regionsJsonPath)) fail("v4/operating-regions.json missing");
+else {
+  const data = readJson(regionsJsonPath);
+  if (data.schema !== "placement-v3-operating-regions/v1") fail(`v4/operating-regions.json: unexpected schema ${data.schema}`);
+  if (data.backend !== "wasm" || data.engine !== "eecircuit-engine (ngspice WASM)") fail("v4/operating-regions.json: not real WASM OP evidence");
+  if (!Array.isArray(data.devices) || data.devices.length !== 14) fail(`v4/operating-regions.json: expected 14 MOS/BJT devices, found ${data.devices?.length}`);
+  if (data.expectedMatch !== true) fail(`v4/operating-regions.json: expected device regions did not match: ${(data.mismatches ?? []).join("; ")}`);
+  const expectedRegions = {
+    M1: "saturation", M2: "linear", M3: "cutoff", M4: "saturation", M5: "linear", M6: "cutoff",
+    Q1: "cutoff", Q2: "forwardActive", Q3: "saturation", Q4: "reverseActive",
+    Q5: "cutoff", Q6: "forwardActive", Q7: "saturation", Q8: "reverseActive",
+  };
+  for (const device of data.devices ?? []) {
+    if (!Object.keys(expectedRegions).includes(device.deviceKey)) fail(`v4/operating-regions.json: unexpected device ${device.deviceKey}`);
+    if (expectedRegions[device.deviceKey] !== device.region) fail(`${device.deviceKey}: region ${device.region} != expected ${expectedRegions[device.deviceKey]}`);
+    const expectedCode = device.region === "cutoff" ? "0" : device.region === "linear" || device.region === "forwardActive" ? "1" : device.region === "saturation" ? "2" : device.region === "reverseActive" ? "3" : "?";
+    if (device.code !== expectedCode) fail(`${device.deviceKey}: semantic code ${device.code} != ${expectedCode}`);
+    if (!device.reason || !device.source || !device.confidence) fail(`${device.deviceKey}: missing reason/source/confidence`);
+    if (device.family === "mos" && (device.source !== "model-derived" || device.confidence !== "high")) fail(`${device.deviceKey}: MOS source/confidence not model-derived/high`);
+    if (device.family === "bjt" && (device.source !== "estimated" || device.confidence !== "medium")) fail(`${device.deviceKey}: BJT source/confidence not estimated/medium`);
+    if (device.family === "mos" && device.code === "0" && device.tone !== "cutoff") fail(`${device.deviceKey}: confirmed cutoff not red tone`);
+  }
+  if (!(data.notProven?.mosWeakInversionCode3 && data.notProven?.mosBreakdownCode4 && data.notProven?.bjtBreakdownCode4)) {
+    fail("v4/operating-regions.json: missing notProven statements for unproven code 3/4 modes");
+  }
+  const sourceCopy = path.join(distDir, "v4", "sources", "v4-operating-regions.sp");
+  if (!existsSync(sourceCopy)) fail("v4 source copy missing for operating regions fixture");
+  else if (sha256(readFileSync(sourceCopy)) !== data.fixtureSha256) fail("v4 operating-regions source copy hash differs from fixtureSha256");
+}
+for (const [mode, svg] of [["light", "v4/operating-regions-overlay-light.svg"], ["dark", "v4/operating-regions-overlay-dark.svg"]]) {
+  const file = path.join(distDir, svg);
+  if (!existsSync(file)) continue;
+  const text = readFileSync(file, "utf8");
+  for (const needle of ["nd-operating-region-overlay", "data-region-badge", "data-region-outline", 'data-region-code="0"', 'data-region-code="1"', 'data-region-code="2"', 'data-region-code="3"']) {
+    if (!text.includes(needle)) fail(`${svg} (${mode}): missing "${needle}"`);
+  }
+}
+const baseRegionSvg = path.join(distDir, "v4", "regions-base.svg");
+if (existsSync(baseRegionSvg)) {
+  const text = readFileSync(baseRegionSvg, "utf8");
+  if (text.includes("nd-operating-region-overlay") || text.includes("data-region-badge") || text.includes("data-region-outline")) {
+    fail("v4/regions-base.svg: standard SVG contains operating-region overlay markers");
+  }
+}
+const groupsJsonPath = path.join(distDir, "v4", "independent-groups.json");
+if (!existsSync(groupsJsonPath)) fail("v4/independent-groups.json missing");
+else {
+  const data = readJson(groupsJsonPath);
+  if (data.schema !== "placement-v3-independent-groups/v1") fail(`v4/independent-groups.json: unexpected schema ${data.schema}`);
+  if (data.expectations?.separatedGroups !== 3) fail(`separated fixture expected 3 groups, got ${data.expectations?.separatedGroups}`);
+  if (data.expectations?.bridgedGroups !== 2) fail(`bridged fixture expected 2 groups, got ${data.expectations?.bridgedGroups}`);
+  if (data.expectations?.separatedIslands !== 2 || data.expectations?.separatedService !== 1) fail("separated fixture expected 2 islands + 1 service group");
+  if (data.expectations?.bridgedIslands !== 1 || data.expectations?.bridgedService !== 1) fail("bridged fixture expected 1 merged island + 1 service group");
+  for (const excluded of [data.expectations?.excludedSeparated ?? [], data.expectations?.excludedBridged ?? []]) {
+    if (!excluded.includes("vdd") || !excluded.includes("0")) fail(`expected excluded rails vdd and 0, got ${excluded.join(",")}`);
+  }
+  const sepGroups = data.fixtures?.separated?.modes?.v4?.components?.groups ?? [];
+  const bridgedGroups = data.fixtures?.bridged?.modes?.v4?.components?.groups ?? [];
+  const a = sepGroups.find((g) => g.members?.join(",") === "VA,RLA,MA");
+  const b = sepGroups.find((g) => g.members?.join(",") === "VB,RLB,MB");
+  const svc = sepGroups.find((g) => g.service === true);
+  if (!a || !b || !svc) fail("separated fixture group membership mismatch");
+  if (svc && svc.members?.join(",") !== "VDD,C1") fail(`separated service group members ${svc.members?.join(",")} != VDD,C1`);
+  const merged = bridgedGroups.find((g) => g.service === false);
+  if (!merged || merged.members?.join(",") !== "VA,RLA,MA,VB,RLB,MB,RB") fail(`bridged merged group members mismatch: ${merged?.members?.join(",")}`);
+  if (bridgedGroups.filter((g) => g.service).length !== 1) fail("bridged fixture expected one service group");
+  for (const [name, fixture] of Object.entries(data.fixtures ?? {})) {
+    for (const mode of ["v3", "v4"]) {
+      const rows = fixture?.modes?.[mode]?.rows;
+      if (!(typeof rows === "number" && rows > 0)) fail(`v4 groups ${name}/${mode}: invalid rows ${rows}`);
+    }
+  }
+  const sepSource = path.join(distDir, "v4", "sources", "v4-groups-two-regions-separated.sp");
+  const brSource = path.join(distDir, "v4", "sources", "v4-groups-two-regions-bridged.sp");
+  if (!existsSync(sepSource) || sha256(readFileSync(sepSource)) !== data.fixtures?.separated?.fixtureSha256) fail("separated groups source copy missing or hash mismatch");
+  if (!existsSync(brSource) || sha256(readFileSync(brSource)) !== data.fixtures?.bridged?.fixtureSha256) fail("bridged groups source copy missing or hash mismatch");
+}
+for (const plain of ["v4/groups-separated-v4.svg", "v4/groups-bridged-v4.svg", "v4/groups-separated-v3.svg", "v4/groups-bridged-v3.svg"]) {
+  const file = path.join(distDir, plain);
+  if (!existsSync(file)) continue;
+  const text = readFileSync(file, "utf8");
+  if (text.includes("data-v4-group-overlay") || text.includes("nd-v4-group-overlay")) fail(`${plain}: standard SVG contains group diagnostic overlay`);
+}
+for (const overlay of ["v4/groups-separated-v4-groups-overlay.svg", "v4/groups-bridged-v4-groups-overlay.svg"]) {
+  const file = path.join(distDir, overlay);
+  if (!existsSync(file)) continue;
+  const text = readFileSync(file, "utf8");
+  if (!text.includes("nd-v4-group-overlay") || !text.includes("data-v4-group-overlay")) fail(`${overlay}: group diagnostic overlay marker missing`);
+  if (!text.includes("data-v4-group-service=\"true\"")) fail(`${overlay}: service group marker missing`);
+}
+info.push("v4 pages: operating-regions.html and independent-groups.html verified (real WASM OP, opt-in overlays, group memberships, excluded rails)");
 
 // Report.
 const report = {
