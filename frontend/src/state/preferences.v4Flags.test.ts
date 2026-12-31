@@ -14,6 +14,9 @@ const storage = {
 
 beforeEach(() => {
   saved.clear();
+  // Keep public-default assertions independent of a developer's local .env.local.
+  vi.stubEnv("VITE_MMO_DEFAULT_SEPARATE_INDEPENDENT_GROUPS", "");
+  vi.stubEnv("VITE_MMO_DEFAULT_EXPERIMENTAL_V4", "");
   vi.stubGlobal("localStorage", storage);
   vi.stubGlobal("window", { localStorage: storage });
 });

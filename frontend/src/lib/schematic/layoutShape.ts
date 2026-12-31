@@ -60,21 +60,17 @@ export function normalizePositiveRows(value: unknown): number | null {
 }
 
 export function envDefaultLayoutShape(
-  env: Record<string, unknown> | undefined = (import.meta as { env?: Record<string, unknown> }).env,
+  env?: Record<string, unknown>,
 ): LayoutShapePreference {
-  const viteRaw = typeof env?.VITE_MMO_DEFAULT_LAYOUT_SHAPE === "string"
+  // Literal `import.meta.env.VITE_*` access is required for Vite to inline
+  // the value into production builds; dynamic indexing leaves it undefined.
+  const viteValue = import.meta.env.VITE_MMO_DEFAULT_LAYOUT_SHAPE;
+  // An explicit env object is authoritative (useful for tests and callers);
+  // otherwise use the statically inlined Vite value.
+  const value = env !== undefined
     ? env.VITE_MMO_DEFAULT_LAYOUT_SHAPE
-    : undefined;
-  // Vitest exposes stubbed variables through process.env only, so fall back to
-  // it when the Vite env object has no explicit value.
-  const nodeRaw =
-    viteRaw === undefined &&
-    typeof process !== "undefined" &&
-    process.env &&
-    typeof process.env.VITE_MMO_DEFAULT_LAYOUT_SHAPE === "string"
-      ? process.env.VITE_MMO_DEFAULT_LAYOUT_SHAPE
-      : undefined;
-  const raw = (viteRaw ?? nodeRaw ?? "").trim().toLowerCase();
+    : viteValue;
+  const raw = (typeof value === "string" ? value : "").trim().toLowerCase();
   return (ENV_SHAPES as readonly string[]).includes(raw)
     ? (raw as LayoutShapePreference)
     : DEFAULT_LAYOUT_SHAPE_PREFERENCE;
