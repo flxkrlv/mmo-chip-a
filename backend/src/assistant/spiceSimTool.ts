@@ -298,7 +298,10 @@ function planNetlist(netlist: string, modelOptionIds: string[] = []): NetlistPla
   notes.push(...sanitized.notes);
   const signalResolution = resolveSignals(sanitized.netlist, requested);
   notes.push(...signalResolution.notes);
-  const signals = signalResolution.resolved;
+  // `.save all` plus explicit device parameters must keep ordinary node
+  // voltages too. Leave the sanitized .save lines in the deck and avoid
+  // duplicating potentially thousands of parameters in one control command.
+  const signals = /^\s*\.save\s+all(?:\s|$)/im.test(sanitized.netlist) ? [] : signalResolution.resolved;
 
   const circuit: string[] = [];
   const analyses: string[] = [];

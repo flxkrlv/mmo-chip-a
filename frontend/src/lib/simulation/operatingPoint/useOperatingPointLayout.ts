@@ -49,9 +49,9 @@ export function useOperatingPointLayout(
     [store],
   );
   const getStoreVersion = useCallback(() => store.getVersion(), [store]);
-  useSyncExternalStore(subscribeStore, getStoreVersion, () => 0);
+  const storeVersion = useSyncExternalStore(subscribeStore, getStoreVersion, () => 0);
 
-  useSyncExternalStore(
+  const runsVersion = useSyncExternalStore(
     subscribeOperatingPointRuns,
     operatingPointRunsVersion,
     () => 0,
@@ -75,7 +75,7 @@ export function useOperatingPointLayout(
       localRunning,
       running: runKey ? isOperatingPointRunActive(runKey) : false,
     }),
-    [enabled, context, voltageInfluence, store, localRunning, runKey],
+    [enabled, context, voltageInfluence, store, storeVersion, runsVersion, localRunning, runKey],
   );
 
   const runOp = useCallback(async () => {
@@ -133,7 +133,7 @@ export function useOperatingPointLayout(
 
   return {
     resolution,
-    running: resolution.status === "running",
+    running: resolution.running,
     runError,
     runOp,
     cancelRun,

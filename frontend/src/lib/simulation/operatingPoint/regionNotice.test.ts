@@ -121,6 +121,13 @@ describe("resolveRegionNotice", () => {
     expect(value?.actionEnabled).toBe(true);
   });
 
+  test("only offers refresh when the current deck has confirmed primitives", () => {
+    const fresh = { snapshot: {} as Resolution["snapshot"], snapshotFresh: true };
+    expect(resolve(base({ ...fresh, primitiveBindings: [] }))?.action).toBe("configure");
+    expect(resolve(base({ ...fresh, primitiveBindings: [{ path: "x1.Q1", deviceKey: "Q1",
+      model: "npn", polarity: "npn", netIds: [1, 2, 0] }] }))?.kind).toBe("refreshOp");
+  });
+
   test("configured scope with invalid deck asks to configure instead of running", () => {
     const value = resolve(base({
       status: "readyToRun",

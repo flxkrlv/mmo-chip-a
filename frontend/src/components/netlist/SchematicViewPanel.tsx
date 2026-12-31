@@ -647,7 +647,7 @@ export function SchematicViewPanel({
     return () => window.removeEventListener("keydown", onKey);
   }, [selectedCanvasKeys.length]);
   const selectedRegionPoint = useMemo(() => {
-    if (!regionEnabled || selectedCanvasKeys.length === 0 || !regionPoints?.length) return null;
+    if (!regionEnabled || selectedCanvasKeys.length !== 1 || !regionPoints?.length) return null;
     const map = matchRegionPoints(regionPoints, regionScope, selectedCanvasKeys);
     for (const key of selectedCanvasKeys) {
       const point = map.get(key);
@@ -1077,7 +1077,6 @@ export function SchematicViewPanel({
               operatingRegionPoints={regionPoints}
               operatingRegionScope={regionScope}
               operatingRegionStrings={regionStrings}
-              operatingRegionNotice={regionNoticeText}
               includeOperatingRegionsInExport={false}
               onDiagnostics={setLayoutDiagnostics}
             />
@@ -1148,6 +1147,7 @@ export function SchematicViewPanel({
               </button>
             </div>
             <OperatingRegionCard
+              slot="selected"
               point={selectedRegionPoint}
               strings={regionStrings}
               namedNets={effectiveN2s.namedNets}

@@ -56,6 +56,44 @@ function findNgspice(): string | null {
 const NGSPICE = findNgspice();
 const skipWithoutNgspice = NGSPICE ? false : "ngspice is not installed";
 
+const nestedOp = `* nested device OP
+V1 e 0 2
+V2 b 0 1.3
+X1 e b pair
+.subckt pair e b
+X2 e b cell
+.ends
+.subckt cell e b
+Q1 0 b e 0 q
+M1 0 0 e e p
+.ends
+.model q pnp
+.model p pmos level=1 vto=-0.6
+.save all
+.save @q.x1.x2.q1[ic]
+.save @q.x1.x2.q1[vbe]
+.save @m.x1.x2.m1[von]
+.save @m.x1.x2.m1[id]
+.op
+.end`;
+
+test("only resolve device parameters along a verified instance path", () => {
+  const { resolved } = resolveSignals(nestedOp, ["@q.x1.x2.q1[ic]", "@q.x1.q1[ic]", "@m.x2.x1.m1[id]"]);
+  assert.deepEqual(resolved, ["@q.x1.x2.q1[ic]"]);
+});
+
+test("native nested .op preserves voltages and signed BJT/MOS parameters", { skip: skipWithoutNgspice }, async () => {
+  const { dataColumns, result } = await executeSpiceSimTool({ netlist: nestedOp, binPath: NGSPICE! });
+  assert.equal(result.success, true);
+  assert.ok(dataColumns);
+  assert.equal(dataColumns["v(e)"][0], 2);
+  const value = (param: string) => Object.entries(dataColumns).find(([name]) => name.includes(param))?.[1][0] ?? NaN;
+  assert.ok(value("@q.x1.x2.q1[ic]") < 0);
+  assert.ok(Math.abs(value("@q.x1.x2.q1[vbe]") - .7) < 1e-5);
+  assert.ok(value("@m.x1.x2.m1[id]") > 0);
+  assert.ok(Math.abs(value("@m.x1.x2.m1[von]") + .6) < 1e-5);
+});
+
 // ── unit: netlist normalisation ─────────────────────────────────
 
 test("evaluateNumericExpression handles plain arithmetic", () => {

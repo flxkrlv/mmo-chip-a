@@ -12,7 +12,7 @@
 import type { AnalogDevice } from "shared";
 import type { DeviceGeometryBJT, DeviceGeometryMOS } from "shared";
 import { buildHierarchyNodeMap } from "./nodeMapping";
-import { bindPrimitive, type PrimitiveBinding } from "./regions";
+import { bindPrimitive, primitiveModel, type PrimitiveBinding } from "./regions";
 
 export interface PrimitiveBindingDiagnostic {
   deviceKey: string;
@@ -67,9 +67,8 @@ export function buildPrimitiveBindings(
     const first = tokens[0] ?? "";
     const letter = first.charAt(0).toLowerCase();
     if (letter !== "m" && letter !== "q") return;
-    const modelIndex = letter === "m" ? 5 : 4;
-    const model = tokens[modelIndex];
-    if (!model || model.includes("=")) return;
+    const model = primitiveModel(tokens);
+    if (!model) return;
     primitives.push({
       path: path.toLowerCase(),
       leaf: first.toLowerCase(),

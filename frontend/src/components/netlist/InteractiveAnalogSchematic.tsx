@@ -230,6 +230,9 @@ export function InteractiveAnalogSchematic({
     ],
   }) : undefined, [collapseEquivalents, devices, namedNets, vdd, gnd, capDensity, sheetR, spiceMultipliers, protectedNetIds, ports, blocks]);
   const visibleDevices = reduced?.devices ?? devices;
+  const visiblePoints = useMemo(() => reduced
+    ? operatingRegionPoints?.filter(p => !reduced.equivalents.has(p.deviceKey))
+    : operatingRegionPoints, [reduced, operatingRegionPoints]);
   const focusedSymbol = useMemo(() => {
     if (!focusDevice || !reduced) return focusDevice;
     for (const [name, equivalent] of reduced.equivalents) {
@@ -572,7 +575,7 @@ export function InteractiveAnalogSchematic({
       experimentalV4={appliedV4}
       showOperatingRegions={showOperatingRegions}
       colorByOperatingRegion={colorByOperatingRegion}
-      operatingRegionPoints={operatingRegionPoints}
+      operatingRegionPoints={visiblePoints}
       operatingRegionScope={operatingRegionScope}
       operatingRegionStrings={operatingRegionStrings}
       operatingRegionNotice={operatingRegionNotice}

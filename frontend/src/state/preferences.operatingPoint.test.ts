@@ -14,11 +14,16 @@ const storage = {
 
 beforeEach(() => {
   saved.clear();
+  // Test the public defaults even in a checkout with local demo overrides.
+  vi.stubEnv("VITE_MMO_DEFAULT_LAYOUT_SHAPE", "");
+  vi.stubEnv("VITE_MMO_DEFAULT_EXPERIMENTAL_V4", "");
+  vi.stubEnv("VITE_MMO_DEFAULT_SEPARATE_INDEPENDENT_GROUPS", "");
   vi.stubGlobal("localStorage", storage);
   vi.stubGlobal("window", { localStorage: storage });
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
 

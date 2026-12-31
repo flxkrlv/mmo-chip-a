@@ -1341,6 +1341,8 @@ const ALWAYS_PRESENT_VECTORS = new Set(["time", "frequency", "sweep", "v-sweep"]
 
 /** What a netlist contains, as ngspice will see it after the deck is read. */
 export interface SignalIndex {
+  /** Owner subcircuit ("" for top level) -> device -> instantiated subcircuit or primitive. */
+  hierarchy?: Map<string, Map<string, string | null>>;
   /** top-level node names: lowercase → the spelling in the netlist. */
   topNodes: Map<string, string>;
   /** every instance / source name in the deck (lowercase). */
@@ -1359,7 +1361,9 @@ export interface SignalIndex {
  * from the deck as `x1.name`.
  */
 export function buildSignalIndex(netlist: string): SignalIndex {
+  const hierarchy = new Map<string, Map<string, string | null>>();
   const index: SignalIndex = {
+    hierarchy,
     topNodes: new Map(),
     devices: new Set(),
     internalNodes: new Map(),
@@ -1386,6 +1390,11 @@ export function buildSignalIndex(netlist: string): SignalIndex {
     if (!name) continue;
     index.devices.add(name.toLowerCase());
     const isInstance = name[0].toLowerCase() === "x";
+    const children = hierarchy.get(current ?? "") ?? new Map<string, string | null>();
+    const target = isInstance ? line.split(/\s+/).slice(1)
+      .filter(token => !token.includes("=") && !/^params:?$/i.test(token)).at(-1)?.toLowerCase() : undefined;
+    children.set(name.toLowerCase(), target ?? null);
+    hierarchy.set(current ?? "", children);
     const nodes = nodesOfDeviceLine(line);
 
     if (current) {
@@ -1442,6 +1451,19 @@ function resolveSignalToken(index: SignalIndex, token: string): SignalResolution
   if (t.startsWith("@")) {
     const device = /^[^\[]+/.exec(t.slice(1))?.[0].toLowerCase() ?? "";
     if (index.devices.has(device)) return { resolved: t };
+    // Ngspice spells a nested Q1 as @q.x1.x2.q1[ic]. Validate the
+    // entire chain; a matching leaf in an unrelated cell isn't sufficient.
+    if (/^@([mq])\.(?:x[\w-]+\.)+\1[\w-]+\[\w+\]$/i.test(t)) {
+      const path = device.split(".").slice(1);
+      const leaf = path.pop()!;
+      let owner = "";
+      for (const instance of path) {
+        const next = index.hierarchy?.get(owner)?.get(instance);
+        if (!next) return { reason: `${t}: unknown instance path` };
+        owner = next;
+      }
+      if (index.hierarchy?.get(owner)?.get(leaf) === null) return { resolved: t };
+    }
     return { reason: `${t}: there is no device "${device}" in the circuit` };
   }
 

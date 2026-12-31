@@ -26,7 +26,7 @@ export function bindPrimitive(device: Pick<AnalogDevice, "instanceName" | "id" |
 }
 
 export function regionFingerprint(bindings: PrimitiveBinding[], backend: OperatingPointBackend, scope: OperatingPointScope) {
-  return stableHash64(JSON.stringify([1, backend, scope, bindings]));
+  return stableHash64(JSON.stringify([2, backend, scope, bindings]));
 }
 
 export function freshRegions(snapshot: DcOperatingPointSnapshot, current: OperatingPointFingerprints,
@@ -41,6 +41,18 @@ export function freshRegions(snapshot: DcOperatingPointSnapshot, current: Operat
 
 const mosNames = ["id", "von", "vdsat", "gm", "gds", "temp"];
 const bjtNames = ["ic", "ib", "vbe", "vbc", "gm", "gpi", "gmu", "temp"];
+
+/** Identical interpretation for binding and .save planning. The Spectre exporter
+ * appends substrate 0 after C B E. A positional area after a 3-pin model is numeric. */
+export function primitiveModel(tokens: string[]): string | undefined {
+  const mos = /^m/i.test(tokens[0]);
+  const extra = tokens[5];
+  const substrate = !mos && extra && !extra.includes("=") && !/^(?:off|ic|temp|area|m)$/i.test(extra)
+    && !/^[+-]?(?:\d|\.)/.test(extra);
+  const name = tokens[mos || substrate ? 5 : 4];
+  return name && !name.includes("=") ? name.toLowerCase() : undefined;
+}
+
 export function planRegions(deck: string, bindings: PrimitiveBinding[], scope: OperatingPointScope,
   generic: string[], backend: OperatingPointBackend) {
   const primitives = new Map<string, { tokens: string[]; nodes: (string | undefined)[] }[]>();
@@ -66,11 +78,11 @@ export function planRegions(deck: string, bindings: PrimitiveBinding[], scope: O
       (!levels.length || (levels.length === 1 && /\blevel\s*=\s*1(?=[\s)]|$)/.test(card)));
     const valid = primitive && /^(?:x[\w-]+\.)*[mq][\w-]+$/.test(path)
       && primitive.tokens[0][0].toLowerCase() === (mos ? "m" : "q")
-      && primitive.tokens[pins.length + 1]?.toLowerCase() === model
+      && primitiveModel(primitive.tokens) === model
       && binding.netIds.length === pins.length && binding.netIds.every(n => Number.isInteger(n) && n >= 0);
     const vector = path.includes(".") ? `${mos ? "m" : "q"}.${path}` : path;
     const problem = !valid ? "Unverified primitive path or pin order" : !supported ? "Unsupported or ambiguous model"
-      : backend !== "wasm" ? "Unverified backend convention" : "";
+      : backend !== "wasm" && backend !== "server" ? "Unverified backend convention" : "";
     if (!problem) for (const name of names) saves.add(`@${vector}[${name}]`);
     return { binding, pins, names, primitive, vector, problem, valid };
   });
@@ -107,7 +119,7 @@ export function planRegions(deck: string, bindings: PrimitiveBinding[], scope: O
   } };
 }
 
-/** ngspice 45.2 MOS1 and Gummel-Poon level 1 only. */
+/** ngspice 45.2 WASM / 47 native, MOS1 and Gummel-Poon level 1 only. */
 function classifyRegion(p: Point): Point {
   const s = p.polarity.startsWith("p") ? -1 : 1;
   const vt = 8.617333262e-5 * p.parameters.temperatureK;
@@ -137,12 +149,23 @@ function classifyRegion(p: Point): Point {
     p.confidence = "high";
   } else {
     // Internal junction voltages are already polarity-normalized by ngspice.
-    const { vbe, vbc, ib, ic, gpi, gmu } = p.parameters;
+    const { vbe, vbc, ib, ic, gpi, gmu, gm } = p.parameters;
     const lo = Math.min(vbe, vbc), hi = Math.max(vbe, vbc);
+    // Near zero bias the *sign* alone is unstable. Require both small
+    // terminal currents and negligible incremental current over one VT.
+    // Keep a diode connection and appreciably conducting boundaries unknown.
+    const floor = 1e-10;
+    const quiet = Math.max(Math.abs(ib), Math.abs(ic), Math.abs(ib + ic),
+      vt * Math.abs(gm), vt * Math.abs(gpi), vt * Math.abs(gmu)) < floor;
+    if (quiet && hi < 14 * vt && hi >= -vt && p.contacts.B.netId !== p.contacts.C.netId
+      && Math.abs(p.differences.VBC) > vt) {
+      return { ...p, region: "cutoff", source: "estimated", confidence: "low",
+        reason: "≈ Both junctions below 14 kT/q; terminal currents and incremental currents over kT/q below 100 pA" };
+    }
     if (Math.abs(p.differences.VBC) < vt || Math.abs(lo) <= vt || Math.abs(hi) <= vt)
       return unknown("Junction boundary", true);
     if (hi < 0) {
-      if (Math.abs(ib) + Math.abs(ic) > 1e-10) return unknown("Significant reverse current");
+      if (Math.abs(ib) + Math.abs(ic) > floor) return unknown("Significant reverse current");
       p.region = "cutoff";
     } else {
       // Require each forward junction to show incremental conductance
@@ -153,7 +176,9 @@ function classifyRegion(p: Point): Point {
       if (lo < 0 && (vbe > 0 ? s * ic <= 0 : s * ic >= 0)) return unknown("Collector current conflicts with junctions");
       p.region = lo > 0 ? "saturation" : vbe > 0 ? "forwardActive" : "reverseActive";
     }
-    p.reason = "≈ Internal junctions: forward >16 kT/q, reverse below −kT/q; checked terminal currents";
+    p.reason = p.region === "cutoff"
+      ? "≈ Both junctions reverse biased; combined base and collector current below 100 pA"
+      : "≈ Internal junctions: forward >16 kT/q, reverse below −kT/q; checked terminal currents";
     p.source = "estimated";
     p.confidence = "medium";
   }

@@ -2,7 +2,7 @@ import type { OperatingRegionStrings } from "@netlistdraw/react";
 import type { TFunction } from "../../i18n/useI18n";
 
 const REGION_CODES = ["0", "1", "2", "3", "4", "?"] as const;
-const CONTACT_NAMES = ["D", "G", "S", "B", "C", "E"] as const;
+const CONTACT_NAMES = ["D", "G", "S", "B", "base", "C", "E"] as const;
 const PARAM_NAMES = [
   "id", "ic", "ib", "von", "vdsat", "gm", "gds", "gpi", "gmu", "vbe", "vbc", "temperatureK",
 ] as const;

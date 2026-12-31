@@ -20,7 +20,7 @@ export interface ResolveRegionNoticeInput {
   resolution: Pick<
     OperatingPointLayoutResolution,
     "status" | "configured" | "config" | "snapshot" | "snapshotFresh" | "running"
-    | "deckResult" | "regionPoints" | "staleReasons"
+    | "deckResult" | "regionPoints" | "staleReasons" | "primitiveBindings" | "bindingDiagnostics"
   >;
   /** Exact scope string stored on the region points. */
   scope?: string;
@@ -79,12 +79,18 @@ export function resolveRegionNotice(input: ResolveRegionNoticeInput): RegionNoti
   if (resolution.snapshot && !resolution.snapshotFresh) {
     return notice("stale", "operatingPoint:region.reasonOutdated", "refreshOp", canRun);
   }
-  if (resolution.status === "failed") {
+  if (resolution.status === "failed" || resolution.snapshot?.status === "failed" || resolution.snapshot?.status === "invalid") {
     return notice("failed", "operatingPoint:region.reasonFailed", "refreshOp", canRun);
   }
   if (resolution.snapshot) {
-    // Fresh snapshot exists but the classifier produced no points for this
-    // scope (unsupported models/backend or no bindable MOS/BJT devices).
+    if (resolution.primitiveBindings?.length) {
+      return notice("refreshOp", "operatingPoint:region.reasonRefreshBindings", "refreshOp", canRun);
+    }
+    if (resolution.primitiveBindings) {
+      return notice("noPoints", resolution.bindingDiagnostics?.length
+        ? "operatingPoint:region.reasonBindingMismatch"
+        : "operatingPoint:region.reasonNoPrimitives", "configure", true);
+    }
     return notice("noPoints", "operatingPoint:region.reasonNoPoints", "refreshOp", canRun);
   }
   if (resolution.status === "readyToRun" || resolution.configured) {

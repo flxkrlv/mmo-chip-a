@@ -4,6 +4,7 @@ import { instancePoint, regionCodes } from "netlistdraw";
 import { freshRegions, planRegions, type PrimitiveBinding } from "./regions";
 import { runOperatingPoint, type RunOperatingPointInput } from "./runner";
 import type { SimulationResult } from "../types";
+import { buildPrimitiveBindings } from "./bindings";
 
 const deck = `* physical terminals
 V1 d 0 2
@@ -31,6 +32,26 @@ const input: RunOperatingPointInput = {
 };
 
 describe("instance OP", () => {
+  it("reads the model after the Spectre substrate and queries the actual nested BJT", async () => {
+    const text = deck.replace("Q1 0 b d q", "Q1 0 b d 0 q m=1").replace("X2 b d cell", "");
+    const result = buildPrimitiveBindings({ deck: text, devices: [{
+      id: "local", instanceName: "Q1", modelName: "q", kind: "bjt_pnp", cellTypeId: "test",
+      geometry: {} as never, terminals: ["C", "B", "E"].map((name, i) => ({ name, netId: [0, 2, 1][i] })),
+    }] });
+    expect(result.bindings).toEqual([{ ...bindings[2], path: "x1.Q1" }]);
+    const sim = new Simulation();
+    const { snapshot } = await runOperatingPoint({ ...input, dutNetlist: text, composedNetlist: text,
+      primitiveBindings: result.bindings, deps: {
+        initSimulation: async () => { await sim.start(); },
+        getErrors: async () => sim.getError(),
+        runSimulation: async netlist => {
+          sim.setNetList(netlist);
+          return await sim.runSim() as SimulationResult;
+        },
+      } });
+    expect(snapshot.regions?.points[0]).toMatchObject({ region: "forwardActive", model: "q",
+      contacts: { C: { voltage: 0 }, B: { voltage: 1.3 }, E: { voltage: 2 } } });
+  });
   it("runs one extended WASM deck and keeps node mapping and signed device parameters separate", async () => {
     const sim = new Simulation();
     let runs = 0;
@@ -107,5 +128,10 @@ Q1 c b 0 q
     expect(read(-1, .7, .6).map(p => regionCodes[p.region])).toEqual(["?", 2]);
     expect(read(.3, -.7, -.4, 0).map(p => p.region)).toEqual(["cutoff", "cutoff"]);
     expect(read(.3, .1, -.4, .5).every(p => p.region === "unknown")).toBe(true);
+    const quiet = new Map(Object.entries({ "@q1[temp]": 27, "@q1[vbe]": 0, "@q1[vbc]": -.45,
+      "@q1[gm]": 1e-14, "@q1[gpi]": 4e-12, "@q1[gmu]": 4e-12, "@q1[ib]": -s * 2e-12, "@q1[ic]": s * 2e-12 }));
+    expect(plan.read({ c: s * .45, b: 0 }, quiet)[1]).toMatchObject({ region: "cutoff", confidence: "low" });
+    quiet.set("@q1[gm]", 1e-3);
+    expect(plan.read({ c: s * .45, b: 0 }, quiet)[1].region).toBe("unknown");
   });
 });

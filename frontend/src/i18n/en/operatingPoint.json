@@ -320,6 +320,9 @@
     "reasonRunning": "Operating point is running…",
     "reasonFailed": "Operating point simulation failed. Check simulation settings.",
     "reasonNoPoints": "Fresh operating point has no supported MOS/BJT operating-region data.",
+    "reasonRefreshBindings": "DC voltages are available. Refresh OP to calculate transistor regions for this circuit.",
+    "reasonBindingMismatch": "Transistors could not be matched to the simulated instances. Check the DUT, model names and terminal connections.",
+    "reasonNoPrimitives": "No matching MOS or BJT instances in this simulation. Check the selected DUT and testbench.",
     "reasonConfigure": "Configure models and DC excitation for this DUT.",
     "runOp": "Run .op",
     "refreshOp": "Refresh .op",
@@ -333,6 +336,7 @@
     "unitKelvin": " K",
     "decimalSeparator": ".",
     "contactNames": {
+      "base": "Base",
       "D": "Drain",
       "G": "Gate",
       "S": "Source",
