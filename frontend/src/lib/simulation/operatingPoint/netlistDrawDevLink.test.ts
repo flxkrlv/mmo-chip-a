@@ -11,6 +11,15 @@ const linkScript = readFileSync(
 );
 
 describe("local NetlistDraw dev linking", () => {
+  test("relink and rollback notify the running Vite server", () => {
+    const rollback = readFileSync(new URL("../../../../../scripts/rollback-netlistdraw-local.mjs", import.meta.url), "utf8");
+    for (const source of [linkScript, rollback, viteConfig]) {
+      expect(source).toContain(".netlistdraw-linked");
+    }
+    expect(viteConfig).toContain("server.restart()");
+    expect(viteConfig).toContain("unwatchFile(marker, changed)");
+  });
+
   test("Vite serves rebuilt NetlistDraw packages without a stale prebundle", () => {
     expect(viteConfig).toMatch(
       /exclude:\s*\[[^\]]*"netlistdraw"[^\]]*"@netlistdraw\/react"/s,

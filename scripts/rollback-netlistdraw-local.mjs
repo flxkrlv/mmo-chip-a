@@ -12,7 +12,7 @@
  * (previous), or remove VITE_MMO_DEFAULT_LAYOUT_SHAPE (or set it to `legacy`).
  * That omits placementVersion/layoutShape and runs the old semantic path again.
  */
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 
@@ -92,5 +92,8 @@ for (const cache of [
 ]) {
   if (existsSync(cache)) rmSync(cache, { recursive: true, force: true });
 }
+const marker = path.join(repoRoot, "frontend", "node_modules", ".netlistdraw-linked");
+mkdirSync(path.dirname(marker), { recursive: true });
+writeFileSync(marker, String(Date.now()));
 console.log(`[netlistdraw-rollback] restored ${describe} from npm; local link removed.`);
 console.log("[netlistdraw-rollback] Re-link local NetlistDraw later with `npm run netlistdraw:link`.");
