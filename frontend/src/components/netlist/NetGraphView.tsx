@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import cytoscape, { type Core, type ElementDefinition } from "cytoscape";
 import type { DieAnnotations } from "shared";
+import { confirmedRailKind as railKind } from "netlistdraw";
 import { collectDieWideAnalogDevices, getRenameVersion } from "../../api/dieWideAnalog";
 import { useAnalogNamesVersion } from "../../state/analogDeviceNames";
 import { useNavigate } from "react-router-dom";
@@ -33,27 +34,6 @@ const KIND_LABEL: Record<string, string> = {
   diode: "DIODE", zener: "ZENER", schottky: "SCHOTTKY",
   inductor: "IND", unknown: "?",
 };
-
-/**
- * Check if a net name matches VDD or GND.
- * Uses exact case-insensitive match against user-supplied names first,
- * then falls back to the built-in heuristic.
- */
-function railKind(
-  name: string,
-  userVdd?: string,
-  userGnd?: string,
-): "vdd" | "gnd" | null {
-  const lo = name.toLowerCase();
-  // User-supplied exact match (e.g. "VDD", "GND", "vdd!", "gnd!")
-  if (userVdd && lo === userVdd.toLowerCase()) return "vdd";
-  if (userGnd && lo === userGnd.toLowerCase()) return "gnd";
-  // Built-in heuristic as fallback
-  const clean = lo.replace(/[^a-z0-9]/g, "");
-  if (/^v(dd|cc|bat|ddio)$/.test(clean)) return "vdd";
-  if (/^g(nd|round)$/.test(clean) || /^vss?$/.test(clean)) return "gnd";
-  return null;
-}
 
 /** Debug: log namedNets to console when module loads */
 const _railKindDebugCtx = { fired: false };
