@@ -8,6 +8,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import type { AnalogDevice } from "shared";
 import type { SpiceModelSelection } from "shared/spiceModels";
 import { useI18n } from "../../i18n/useI18n";
 import {
@@ -18,7 +19,7 @@ import {
   createDcSetupConfig,
   findTerminalExcitation,
   operatingPointStore,
-  runDcOperatingPointForDut,
+  runDcSetupOperatingPoint,
   setCustomReferenceTerminal,
   setSimulationTemperature,
   setTerminalKind,
@@ -52,6 +53,8 @@ export interface DcSetupWorkspaceProps {
   /** Explicit deck net aliases (net id → exported alias). */
   netAliases?: Map<number, string>;
   selectedDeviceNames?: string[];
+  /** Extracted analog devices used to bind deck primitives for region points. */
+  devices?: AnalogDevice[];
   backend: OperatingPointBackend;
   onBackendChange: (backend: OperatingPointBackend) => void;
   binPath?: string;
@@ -263,6 +266,7 @@ export function DcSetupWorkspace({
   namedNets,
   netAliases,
   selectedDeviceNames,
+  devices,
   backend,
   onBackendChange,
   binPath,
@@ -369,7 +373,7 @@ export function DcSetupWorkspace({
     abortRef.current = controller;
     setRunning(true);
     try {
-      await runDcOperatingPointForDut({
+      await runDcSetupOperatingPoint({
         projectId: effectiveProjectId,
         dieId,
         backend,
@@ -379,6 +383,9 @@ export function DcSetupWorkspace({
         dutName,
         dutLabel,
         config,
+        deck: deckResult.deck,
+        devices,
+        selectedDeviceNames,
         composedNetlist: config.mode === "customTestbench" ? customNetlist : undefined,
         selection,
         customModels,
@@ -402,7 +409,8 @@ export function DcSetupWorkspace({
     }
   }, [
     running, effectiveProjectId, dieId, backend, binPath, scope, dutNetlist, dutName,
-    dutLabel, config, customNetlist, selection, customModels, mapping, timeoutMs, store,
+    dutLabel, config, deckResult.deck, devices, selectedDeviceNames, customNetlist,
+    selection, customModels, mapping, timeoutMs, store,
   ]);
 
   const cancelRun = useCallback(() => {

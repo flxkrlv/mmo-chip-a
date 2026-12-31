@@ -520,6 +520,7 @@ function SpiceSimulator({
               namedNets={namedNets}
               netAliases={inventory.netAliases}
               selectedDeviceNames={selectedDeviceNames}
+              devices={dutContext.context.devices}
               backend={ngspiceMode}
               onBackendChange={setNgspiceMode}
               binPath={ngspicePath}

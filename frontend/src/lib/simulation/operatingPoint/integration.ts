@@ -4,7 +4,9 @@
  * reused by the Spice Sim workspace and the layout settings panel.
  */
 
+import type { AnalogDevice } from "shared";
 import type { SpiceModelSelection } from "shared/spiceModels";
+import { buildPrimitiveBindings } from "./bindings";
 import { discoverDutTerminals } from "./deck";
 import { canonicalNetKey, sanitizeSpiceNetName } from "./nodeMapping";
 import { runOperatingPoint, type OpRunnerDeps, type RunOperatingPointResult } from "./runner";
@@ -274,6 +276,31 @@ export async function runDcOperatingPointForDut(
     store: input.store,
     persist: input.persist,
   });
+}
+
+export interface RunDcSetupOperatingPointInput
+  extends Omit<RunDcOperatingPointForDutInput, "primitiveBindings"> {
+  /** Derived `.op` deck shown in the DC Setup preview. */
+  deck: string;
+  /** Die-wide extracted analog devices used to bind deck primitives. */
+  devices?: AnalogDevice[];
+  /** Devices belonging to the selected DUT scope, when scoped. */
+  selectedDeviceNames?: string[];
+}
+
+/**
+ * Run a DC Setup operating point and attach exporter-confirmed primitive
+ * bindings so the persisted snapshot carries per-device regions. Both the
+ * Spice Sim DC Setup workspace and the schematic overlay consume this mode.
+ */
+export async function runDcSetupOperatingPoint(
+  input: RunDcSetupOperatingPointInput,
+): Promise<RunOperatingPointResult> {
+  const { deck, devices, selectedDeviceNames, ...rest } = input;
+  const primitiveBindings = deck && devices?.length
+    ? buildPrimitiveBindings({ deck, devices, selectedDeviceNames }).bindings
+    : undefined;
+  return runDcOperatingPointForDut({ ...rest, primitiveBindings });
 }
 
 /** True when a config has enough explicit settings to build a DC Setup deck. */

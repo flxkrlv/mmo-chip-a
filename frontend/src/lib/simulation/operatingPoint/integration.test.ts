@@ -1,12 +1,17 @@
 import { describe, expect, test } from "vitest";
+import { Simulation } from "eecircuit-engine";
+import type { AnalogDevice } from "shared";
+import type { SimulationResult } from "../types";
 import {
   buildDutMappingContext,
   collectDutNetTokens,
   isDcSetupConfigured,
   referenceTerminalOfConfig,
   runDcOperatingPointForDut,
+  runDcSetupOperatingPoint,
   scopeForDut,
 } from "./integration";
+import { buildDerivedOpDeck } from "./deck";
 import { MemoryStorage, DcOperatingPointStore } from "./store";
 import type { DcSetupConfig } from "./types";
 
@@ -181,5 +186,89 @@ R1 ref VCC_1 1k
     expect(result.mapping.hints["VDD"].voltage).toBe(5);
     expect(result.snapshot.projectId).toBe("die-1");
     expect(store.getSnapshotForScope("die-1", "die-1", { kind: "subcircuit", name: "amp" })).toBeDefined();
+  });
+
+  test("DC Setup run binds extracted devices and persists operating regions", async () => {
+    const dut = `.subckt amp VDD GND IN OUT
+R1 VDD OUT 10k
+M1 OUT IN GND GND NMOS W=2u L=1u
+.ends amp`;
+    const config: DcSetupConfig = {
+      mode: "dcSetup",
+      excitations: [
+        { terminal: "GND", kind: "reference" },
+        { terminal: "VDD", kind: "dc_voltage", value: 2 },
+        { terminal: "IN", kind: "dc_voltage", value: 1.2 },
+      ],
+    };
+    const scope = { kind: "subcircuit" as const, name: "amp" };
+    const namedNets = new Map<number, string>([[1, "VDD"], [2, "GND"], [3, "IN"], [4, "OUT"]]);
+    const customModels = ".model NMOS NMOS level=1 vto=0.7 kp=120u lambda=0.02";
+    const mapping = buildDutMappingContext({ scope, dutNetlist: dut, namedNets, config });
+    const device = {
+      id: "cell:M1",
+      kind: "mos",
+      instanceName: "M1",
+      modelName: "NMOS",
+      geometry: { L_um: 1, W_um: 2, fingers: 1, multiplier: 1, mosType: "nmos" },
+      cellTypeId: "ct",
+      terminals: [
+        { name: "D", netId: 4 },
+        { name: "G", netId: 3 },
+        { name: "S", netId: 2 },
+        { name: "B", netId: 2 },
+      ],
+    } as unknown as AnalogDevice;
+    const deckResult = buildDerivedOpDeck({
+      scope,
+      dutNetlist: dut,
+      dutName: "amp",
+      terminals: mapping.terminals,
+      config,
+      selection: {},
+      customModels,
+    });
+    const storage = new MemoryStorage();
+    const store = new DcOperatingPointStore({ storage });
+    const sim = new Simulation();
+    const result = await runDcSetupOperatingPoint({
+      dieId: "die-1",
+      backend: "wasm",
+      scope,
+      dutNetlist: dut,
+      dutName: "amp",
+      terminals: mapping.terminals,
+      config,
+      deck: deckResult.deck,
+      devices: [device],
+      mapping: {
+        namedNets: mapping.namedNets,
+        exportedNames: mapping.exportedNames,
+        globals: mapping.globals,
+      },
+      selection: {},
+      customModels,
+      store,
+      deps: {
+        initSimulation: async () => { await sim.start(); },
+        getErrors: async () => sim.getError(),
+        runSimulation: async (text) => {
+          sim.setNetList(text);
+          return await sim.runSim() as SimulationResult;
+        },
+      },
+    });
+    expect(result.snapshot.status).toBe("valid");
+    expect(result.snapshot.regions?.points).toHaveLength(1);
+    const point = result.snapshot.regions!.points[0];
+    expect(point.deviceKey).toBe("M1");
+    expect(point.region).toBe("saturation");
+    expect(point.parameters.id).toBeGreaterThan(0);
+    expect(store.getSnapshotForCurrent({ projectId: "die-1", dieId: "die-1", scope }, {
+      netlist: result.snapshot.netlistFingerprint,
+      models: result.snapshot.modelsFingerprint,
+      excitation: result.snapshot.excitationFingerprint,
+      mapping: result.snapshot.mappingFingerprint,
+    }).snapshot?.regions?.points).toHaveLength(1);
   });
 });

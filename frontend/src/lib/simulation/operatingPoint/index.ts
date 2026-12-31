@@ -17,3 +17,4 @@ export * from "./layoutState";
 export * from "./dutContext";
 export * from "./useOperatingPointLayout";
 export * from "./regions";
+export * from "./bindings";
