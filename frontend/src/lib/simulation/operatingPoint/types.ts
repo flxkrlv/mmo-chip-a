@@ -187,6 +187,7 @@ export interface OperatingPointDiagnostics {
 }
 
 export interface DcOperatingPointSnapshot {
+  regions?: { version: 1; fingerprint: string; points: import("netlistdraw").DeviceOperatingPoint[] };
   id: string;
 
   projectId: string;

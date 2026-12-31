@@ -106,6 +106,7 @@ interface HierarchySubckt {
 }
 
 interface ParsedHierarchy {
+  primitives: Map<string, string[][]>;
   subckts: Map<string, HierarchySubckt>;
   topInstances: HierarchyInstance[];
   topNets: string[];
@@ -161,6 +162,7 @@ function deviceNodeTokens(tokens: string[]): string[] {
 }
 
 function parseHierarchyNetlist(netlist: string): ParsedHierarchy {
+  const primitives = new Map<string, string[][]>();
   const subckts = new Map<string, HierarchySubckt>();
   const topInstances: HierarchyInstance[] = [];
   const topNets = new Set<string>();
@@ -226,6 +228,12 @@ function parseHierarchyNetlist(netlist: string): ParsedHierarchy {
       continue;
     }
 
+    if (first === "m" || first === "q") {
+      const owner = current?.name.toLowerCase() ?? "";
+      const list = primitives.get(owner) ?? [];
+      list.push(tokens);
+      primitives.set(owner, list);
+    }
     const nodes = deviceNodeTokens(tokens);
     if (current) {
       for (const node of nodes) current.localNets.push(node);
@@ -237,7 +245,7 @@ function parseHierarchyNetlist(netlist: string): ParsedHierarchy {
   for (const sub of subckts.values()) {
     sub.localNets = [...new Set(sub.localNets)];
   }
-  return { subckts, topInstances, topNets: [...topNets], globals };
+  return { primitives, subckts, topInstances, topNets: [...topNets], globals };
 }
 
 interface HierarchyScope {
@@ -280,8 +288,17 @@ function resolveHierarchyNet(
  * collapsed ports (`ref` → `x1.ref`) and global/reference nets (`VCC` →
  * `vcc`, `GND` → `0`) map exactly to the node names ngspice reports.
  */
-export function buildHierarchyNodeMap(netlist: string): Record<string, string[]> {
+export function buildHierarchyNodeMap(netlist: string,
+  primitive?: (path: string, tokens: string[], resolve: (node: string) => string | undefined) => void,
+): Record<string, string[]> {
   const parsed = parseHierarchyNetlist(netlist);
+  const emit = (owner: string, scope: HierarchyScope) => {
+    if (!primitive) return;
+    for (const tokens of parsed.primitives.get(owner) ?? []) {
+      primitive([scope.path, tokens[0]].filter(Boolean).join(".").toLowerCase(), tokens,
+        node => resolveHierarchyNet(scope, node, parsed.globals, new Set()));
+    }
+  };
   const paths = new Map<string, Set<string>>();
   const addNet = (localName: string, rawPath: string | undefined) => {
     if (!rawPath) return;
@@ -294,6 +311,7 @@ export function buildHierarchyNodeMap(netlist: string): Record<string, string[]>
   };
 
   const topScope: HierarchyScope = { path: "" };
+  emit("", topScope);
   for (const net of parsed.topNets) {
     addNet(net, resolveHierarchyNet(topScope, net, parsed.globals, new Set()));
   }
@@ -315,6 +333,7 @@ export function buildHierarchyNodeMap(netlist: string): Record<string, string[]>
       if (port && binding) ports.set(port.toLowerCase(), binding);
     }
     const scope: HierarchyScope = { path, ports, parent: parentScope };
+    emit(subcktKey, scope);
     for (const net of subckt.localNets) {
       addNet(net, resolveHierarchyNet(scope, net, parsed.globals, new Set()));
     }

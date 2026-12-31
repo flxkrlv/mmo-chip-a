@@ -222,6 +222,7 @@ export function scopeForDut(input: {
 }
 
 export interface RunDcOperatingPointForDutInput {
+  primitiveBindings?: import("./regions").PrimitiveBinding[];
   projectId?: string;
   dieId: string;
   backend: OperatingPointBackend;
@@ -250,6 +251,7 @@ export async function runDcOperatingPointForDut(
 ): Promise<RunOperatingPointResult> {
   const terminals = input.terminals ?? discoverDutTerminals(input.dutNetlist, input.scope).terminals;
   return runOperatingPoint({
+    primitiveBindings: input.primitiveBindings,
     projectId: input.projectId ?? input.dieId,
     dieId: input.dieId,
     scope: input.scope,

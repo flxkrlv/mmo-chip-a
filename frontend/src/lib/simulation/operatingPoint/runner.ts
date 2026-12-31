@@ -8,6 +8,7 @@
  */
 
 import type { SpiceModelSelection } from "shared/spiceModels";
+import { planRegions, regionFingerprint } from "./regions";
 import type { SimulationResult } from "../types";
 import { beginOperatingPointRun, operatingPointRunKey } from "./runs";
 import {
@@ -26,7 +27,6 @@ import {
   type MappingFingerprintInput,
 } from "./fingerprints";
 import {
-  buildHierarchyNodeMap,
   mapOperatingPointToHints,
   type NamedNetsInput,
 } from "./nodeMapping";
@@ -75,6 +75,7 @@ export interface RunOperatingPointInput {
   dutLabel?: string;
   terminals: string[];
   config: DcSetupConfig;
+  primitiveBindings?: import("./regions").PrimitiveBinding[];
   /** Required for customTestbench mode. */
   composedNetlist?: string;
   selection?: SpiceModelSelection;
@@ -276,7 +277,10 @@ async function runOperatingPointInternal(input: RunOperatingPointInput): Promise
     selection: input.selection,
     customModels: input.customModels,
   });
-  const hierarchyNodes = buildHierarchyNodeMap(deckResult.deck);
+  const bindings = input.primitiveBindings ?? [];
+  const plan = planRegions(deckResult.deck, bindings, input.scope,
+    deckResult.diagnostics.modelValidation?.models.filter(m => m.generic).map(m => m.name) ?? [], input.backend);
+  const hierarchyNodes = plan.hierarchy;
 
   const duration = () => Math.max(0, (deps.now ? deps.now() : Date.now()) - startedAt);
   const deckMessages = dedupeMessages([
@@ -369,8 +373,17 @@ async function runOperatingPointInternal(input: RunOperatingPointInput): Promise
   try {
     if (initSimulation) await initSimulation(input.backend);
     if (controller.signal.aborted) throw createAbortError();
-    const rawPromise = runSimulation(deckResult.deck, input.backend, input.binPath, { signal: controller.signal });
-    rawResult = await raceWithAbort(rawPromise, controller.signal);
+    const run = (deck: string) => raceWithAbort(
+      runSimulation(deck, input.backend, input.binPath, { signal: controller.signal }), controller.signal);
+    try {
+      rawResult = await run(plan.extended);
+      if (plan.extended !== deckResult.deck && !rawResult.data?.some(e => e.type === "voltage" && !e.name.includes("@")))
+        throw new Error("Missing ordinary voltages");
+    } catch (error) {
+      if (controller.signal.aborted || isAbortError(error) || plan.extended === deckResult.deck) throw error;
+      deckMessages.push({ code: "region_fallback", severity: "warning", message: "Device query failed; retrying ordinary OP." });
+      rawResult = await run(deckResult.deck);
+    }
   } catch (err) {
     const aborted = controller.signal.aborted || isAbortError(err);
     if (aborted) {
@@ -457,6 +470,7 @@ async function runOperatingPointInternal(input: RunOperatingPointInput): Promise
   const nodeVoltages: Record<string, number> = {};
   const deviceCurrents: Record<string, number> = {};
   const vectorTypes: Record<string, string> = {};
+  const parameters = new Map<string, number>();
   const nonFiniteVectors: string[] = [];
   const ignoredVectors: Array<{ name: string; reason: string }> = [];
 
@@ -464,8 +478,13 @@ async function runOperatingPointInternal(input: RunOperatingPointInput): Promise
     const rawName = String(entry?.name ?? "").trim();
     if (!rawName) continue;
     const type = String(entry.type ?? "notype");
-    vectorTypes[rawName] = type;
     const extracted = extractVectorValue(entry);
+    if (/^(?:[vi]\()?@/i.test(rawName)) {
+      if (extracted.ok && extracted.value !== undefined)
+        parameters.set(rawName.toLowerCase().replace(/^[vi]\((.*)\)$/, "$1"), extracted.value);
+      continue;
+    }
+    vectorTypes[rawName] = type;
     if (!extracted.ok || extracted.value === undefined) {
       nonFiniteVectors.push(rawName);
       continue;
@@ -515,6 +534,10 @@ async function runOperatingPointInternal(input: RunOperatingPointInput): Promise
   });
 
   const messages: DiagnosticMessage[] = [...deckMessages];
+  if (plan.extended !== deckResult.deck && !parameters.size) {
+    messages.push({ code: "missing_device_parameters", severity: "warning",
+      message: "No device parameters returned; using ordinary node voltages only." });
+  }
   let ngspiceErrors: string[] = [];
   if (getErrors) {
     try { ngspiceErrors = await getErrors(input.backend); } catch { ngspiceErrors = []; }
@@ -621,6 +644,12 @@ async function runOperatingPointInternal(input: RunOperatingPointInput): Promise
     diagnostics,
     fingerprints,
   });
+  if (bindings.length) {
+    snapshot.regions = {
+      version: 1, fingerprint: regionFingerprint(bindings, input.backend, input.scope),
+      points: plan.read(nodeVoltages, parameters),
+    };
+  }
   return finish(snapshot, deckResult, mapping);
 }
 
