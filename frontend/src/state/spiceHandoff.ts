@@ -19,6 +19,9 @@ import type { AssistantSpiceRun } from "shared";
 import { extractModelCards, restoreModelSelection } from "shared/spiceModels";
 import type { SpiceModelSelection } from "shared/spiceModels";
 import { splitAtSectionMarker, stripRunScaffolding } from "shared/spiceNetlist";
+import type { DcSetupConfig } from "../lib/simulation/operatingPoint/types";
+
+export type SpiceHandoffView = "waveforms" | "testbench" | "schematic" | "netlist";
 
 export interface SpiceHandoff {
   dieId: string;
@@ -45,6 +48,14 @@ export interface SpiceHandoff {
   keyValues?: Record<string, number>;
   /** Where the run came from (for the breadcrumb in the simulator). */
   origin?: "assistant";
+  /** Optional DC Setup preset applied to the operating-point store. */
+  dcSetup?: DcSetupConfig;
+  /** Optional view opened when the handoff is applied (default: waveforms). */
+  view?: SpiceHandoffView;
+  /** Demo-only: apply the handoff immediately instead of showing the banner. */
+  autoOpen?: boolean;
+  /** Demo-only: run the shared DC Setup operating point once after applying. */
+  autoRunOp?: boolean;
   at: number;
 }
 
@@ -84,6 +95,10 @@ export function handoffFromNetlist(input: {
   keyValues?: Record<string, number>;
   origin?: "assistant";
   at?: number;
+  dcSetup?: DcSetupConfig;
+  view?: SpiceHandoffView;
+  autoOpen?: boolean;
+  autoRunOp?: boolean;
 }): SpiceHandoff {
   const sections = handoffSections(input.netlist);
   return {
@@ -96,7 +111,34 @@ export function handoffFromNetlist(input: {
     keyValues: input.keyValues,
     origin: input.origin,
     at: input.at || Date.now(),
+    ...(input.dcSetup ? { dcSetup: input.dcSetup } : {}),
+    ...(input.view ? { view: input.view } : {}),
+    ...(input.autoOpen ? { autoOpen: true } : {}),
+    ...(input.autoRunOp ? { autoRunOp: true } : {}),
   };
+}
+
+/** Validate optional demo fields from a persisted handoff record. */
+export function isSpiceHandoffView(value: unknown): value is SpiceHandoffView {
+  return value === "waveforms" || value === "testbench" || value === "schematic" || value === "netlist";
+}
+
+export function isDcSetupConfig(value: unknown): value is DcSetupConfig {
+  if (!value || typeof value !== "object") return false;
+  const c = value as Partial<DcSetupConfig>;
+  if (c.mode !== "dcSetup" && c.mode !== "customTestbench") return false;
+  if (!Array.isArray(c.excitations)) return false;
+  for (const e of c.excitations) {
+    if (!e || typeof e !== "object") return false;
+    const x = e as unknown as Record<string, unknown>;
+    if (typeof x.terminal !== "string" || x.terminal.length === 0) return false;
+    if (x.kind !== "reference" && x.kind !== "dc_voltage" && x.kind !== "dc_current" && x.kind !== "high_z" && x.kind !== "external") return false;
+    if (x.value !== undefined && (typeof x.value !== "number" || !Number.isFinite(x.value))) return false;
+    if (x.referenceNode !== undefined && typeof x.referenceNode !== "string") return false;
+  }
+  if (c.temperature !== undefined && (typeof c.temperature !== "number" || !Number.isFinite(c.temperature))) return false;
+  if (c.customReferenceTerminal !== undefined && typeof c.customReferenceTerminal !== "string") return false;
+  return true;
 }
 
 interface SpiceHandoffState {

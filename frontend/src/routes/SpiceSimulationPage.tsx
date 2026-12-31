@@ -34,8 +34,11 @@ import { useModelFile, useDirectives, useModelSelection } from "../lib/simulatio
 import { extractModelCards } from "shared/spiceModels";
 import { buildTestbenchViewNetlist, splitSimulationSections } from "shared/spiceNetlist";
 import { useAssistantSession } from "../state/assistantSession";
-import { useSpiceHandoff, type SpiceHandoff } from "../state/spiceHandoff";
+import { useSpiceHandoff, isDcSetupConfig, isSpiceHandoffView, type SpiceHandoff } from "../state/spiceHandoff";
 import { fetchLatestSpiceHandoff } from "../api/spiceHandoff";
+import { setActiveProject, flushProjectDeviceNames } from "../state/analogDeviceNames";
+import { operatingPointStore } from "../lib/simulation/operatingPoint/store";
+import { scopeForDut } from "../lib/simulation/operatingPoint/integration";
 import type { SpiceSimulationOutput } from "../lib/simulation/types";
 import { useDie } from "../api/dies";
 import { useAnnotations } from "../api/annotations";
@@ -106,6 +109,10 @@ function SpiceSimulator({
   const annotationsQ = useAnnotations(dieId);
   useAnnotationsWebSocket(dieId);
   const annotations = annotationsQ.data;
+  useEffect(() => {
+    setActiveProject(dieId);
+    return () => flushProjectDeviceNames();
+  }, [dieId]);
   const sheetRPrefs = usePreferences((s) => (s as any).sheetR ?? {});
   // Specific capacitance per unit area [fF/μm²] for capacitors.
   const capDensityPref = usePreferences(
@@ -299,15 +306,25 @@ function SpiceSimulator({
   const [pendingHandoff, setPendingHandoff] = useState<SpiceHandoff | null>(null);
   /** Bumped once the handed-over netlist is in place, to run it exactly once. */
   const [handoffRunNonce, setHandoffRunNonce] = useState(0);
+  /** Bumped after importing a handoff's DC Setup preset to remount DC Setup. */
+  const [dcSetupImportTick, setDcSetupImportTick] = useState(0);
+  /** Bumped to let the freshly mounted DC Setup run the demo OP once. */
+  const [autoRunOpNonce, setAutoRunOpNonce] = useState(0);
 
   // An MCP agent can publish a finished block run; offer it here. The user
   // clicks Open, which feeds the normal handoff path (models + testbench +
   // auto-run), so what they see is reproducible instead of a frozen snapshot.
+  // Demo handoffs opt in to auto-open; normal runs keep the banner.
   useEffect(() => {
     let cancelled = false;
     fetchLatestSpiceHandoff(dieId)
       .then((record) => {
-        if (!cancelled && record?.netlist) setAgentRun(record);
+        if (cancelled || !record?.netlist) return;
+        if (record.autoOpen) {
+          setHandoff(record);
+        } else {
+          setAgentRun(record);
+        }
       })
       .catch(() => {
         // 404 = no agent run for this die; nothing to show.
@@ -315,7 +332,7 @@ function SpiceSimulator({
     return () => {
       cancelled = true;
     };
-  }, [dieId]);
+  }, [dieId, setHandoff]);
 
   useEffect(() => {
     if (!handoff || handoff.dieId !== dieId) return;
@@ -323,16 +340,29 @@ function SpiceSimulator({
     appliedHandoffRef.current = String(handoff.at);
     setNetlistOverride(null);
     setAgentOpen(false);
-    setRightView("waveforms");
+    setRightView(isSpiceHandoffView(handoff.view) ? handoff.view : "waveforms");
     // Select the DUT the assistant simulated, so the picker, the schematic and
     // the netlist agree instead of falling back to "the whole chip".
     const dut = detectDutName(handoff.netlist);
-    if (dut && allSubcircuits.some((s) => s.name === dut)) setSelectedSubcircuit(dut);
+    const matchedSubckt = dut && allSubcircuits.some((s) => s.name === dut) ? dut : null;
+    if (matchedSubckt) setSelectedSubcircuit(matchedSubckt);
     // The agent's DUT and models take over — but only until the user picks a
     // different subcircuit, which means they want the page's own back.
     setHandedDut(handoff.dut !== null ? { netlist: handoff.dut, name: dut } : null);
+    if (handoff.dcSetup && isDcSetupConfig(handoff.dcSetup)) {
+      const targetScope = scopeForDut({
+        selectedSubcircuit: matchedSubckt,
+        fullName: moduleName,
+      });
+      operatingPointStore.setDcSetupConfig(
+        { projectId: dieId, dieId, scope: targetScope },
+        handoff.dcSetup,
+      );
+      setDcSetupImportTick((n) => n + 1);
+      if (handoff.autoRunOp) setAutoRunOpNonce((n) => n + 1);
+    }
     setPendingHandoff(handoff);
-  }, [handoff, dieId, allSubcircuits]);
+  }, [handoff, dieId, allSubcircuits, moduleName]);
 
   /**
    * Land the handed-over pieces in page state.
@@ -508,7 +538,7 @@ function SpiceSimulator({
           {/* DC operating point setup (with the existing testbench editor in Custom tab) */}
           <div style={{ flex: "1 1 0", overflow: "auto", padding: 8 }}>
             <DcSetupWorkspace
-              key={opScopeKey}
+              key={`${opScopeKey}:${dcSetupImportTick}`}
               dieId={dieId}
               scope={opScope}
               dutLabel={selectedSubckt ? `DUT: ${selectedSubckt.name}` : "Full Netlist"}
@@ -527,6 +557,7 @@ function SpiceSimulator({
               onEditModels={() => setModelPopupOpen(true)}
               customEditor={<DirectiveEditor value={directives} onChange={setDirectives} />}
               focusMode={focusDcSetup || dcSetupFocusTick > 0 ? "dcSetup" : undefined}
+              autoRunNonce={autoRunOpNonce}
               returnAction={returnTo ? (
                 <button
                   className="btn ghost"

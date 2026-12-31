@@ -68,6 +68,8 @@ export interface DcSetupWorkspaceProps {
   timeoutMs?: number;
   /** Open this mode once when arriving from "Configure in Spice Sim". */
   focusMode?: DcSetupMode;
+  /** Demo handoff: run the operating point once when a non-zero nonce mounts. */
+  autoRunNonce?: number;
 }
 
 const LABEL_STYLE = {
@@ -276,6 +278,7 @@ export function DcSetupWorkspace({
   store = operatingPointStore,
   timeoutMs,
   focusMode,
+  autoRunNonce,
 }: DcSetupWorkspaceProps) {
   const { t: rawT } = useI18n();
   const t: Translate = useCallback((key, params) => rawT(key, params), [rawT]);
@@ -416,6 +419,13 @@ export function DcSetupWorkspace({
   const cancelRun = useCallback(() => {
     abortRef.current?.abort();
   }, []);
+
+  const lastAutoRunNonce = useRef(0);
+  useEffect(() => {
+    if (!autoRunNonce || lastAutoRunNonce.current === autoRunNonce) return;
+    lastAutoRunNonce.current = autoRunNonce;
+    void runOp();
+  }, [autoRunNonce, runOp]);
 
   const modelStatus = modelStatusOf(deckResult);
   const deckMessages = dedupeDiagnostics([

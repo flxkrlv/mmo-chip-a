@@ -378,6 +378,42 @@ test("SPICE handoff is stored per project and returned as latest", async () => {
   assert.match(latest.body.netlist, /\.op/);
   assert.equal(latest.body.measurements.vout, 1.2);
   assert.equal(typeof latest.body.at, "number");
+
+  // Optional demo fields are validated rather than passed through blindly.
+  for (const invalid of [
+    { netlist: "* test\n.end", view: "bogus" },
+    { netlist: "* test\n.end", autoOpen: "yes" },
+    { netlist: "* test\n.end", autoRunOp: 1 },
+    { netlist: "* test\n.end", dcSetup: { mode: "dcSetup", excitations: "bad" } },
+    { netlist: "* test\n.end", dcSetup: { mode: "dcSetup", excitations: [{ terminal: "VDD", kind: "nope" }] } },
+    { netlist: "* test\n.end", dcSetup: { mode: "dcSetup", excitations: [{ terminal: "", kind: "reference" }] } },
+    { netlist: "* test\n.end", dcSetup: { mode: "dcSetup", excitations: [{ terminal: "VDD", kind: "dc_voltage", value: "5" }] } },
+  ]) {
+    const bad = await request(app).post(`/api/dies/${dieId}/spice-handoff`).send(invalid);
+    assert.equal(bad.status, 400, JSON.stringify(invalid));
+  }
+
+  const demo = await request(app)
+    .post(`/api/dies/${dieId}/spice-handoff`)
+    .send({
+      netlist: "* demo\n.end",
+      view: "schematic",
+      autoOpen: true,
+      autoRunOp: true,
+      dcSetup: {
+        mode: "dcSetup",
+        excitations: [
+          { terminal: "GND", kind: "reference" },
+          { terminal: "VDD", kind: "dc_voltage", value: 3.3 },
+        ],
+      },
+    });
+  assert.equal(demo.status, 200, JSON.stringify(demo.body));
+  const demoLatest = await request(app).get(`/api/dies/${dieId}/spice-handoff/latest`);
+  assert.equal(demoLatest.body.view, "schematic");
+  assert.equal(demoLatest.body.autoOpen, true);
+  assert.equal(demoLatest.body.autoRunOp, true);
+  assert.equal(demoLatest.body.dcSetup.excitations[1].value, 3.3);
 });
 
 test("overlay delete removes the source for everyone", async () => {
