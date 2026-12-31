@@ -139,7 +139,7 @@ export function buildGeneratorNetAliases(
 export interface BuildOperatingPointDutContextInput {
   dieId: string;
   moduleName: string;
-  inventory: Pick<OperatingPointDutInventory, "fullNetlist" | "allSubcircuits" | "namedNets" | "netAliases">;
+  inventory: Pick<OperatingPointDutInventory, "fullNetlist" | "allSubcircuits" | "namedNets" | "netAliases"> & Partial<Pick<OperatingPointDutInventory, "allDevices">>;
   selectedSubcircuit: string | null;
   modelSelection: SpiceModelSelection;
   customModels: string;
@@ -210,6 +210,7 @@ export function buildOperatingPointDutContext(
     customModels: input.customModels,
     namedNets: input.inventory.namedNets,
     netAliases: input.inventory.netAliases,
+    devices: input.inventory.allDevices,
     selectedDeviceNames,
     backend: input.backend,
     binPath: input.binPath,

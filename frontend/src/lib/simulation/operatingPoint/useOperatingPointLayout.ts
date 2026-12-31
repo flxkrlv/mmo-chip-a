@@ -97,6 +97,7 @@ export function useOperatingPointLayout(
         dutNetlist: context.dutNetlist,
         dutName: context.dutName,
         dutLabel: context.dutLabel,
+        primitiveBindings: resolution.primitiveBindings,
         config: resolution.config,
         composedNetlist: resolution.config.mode === "customTestbench"
           ? context.customTestbenchNetlist
@@ -122,8 +123,8 @@ export function useOperatingPointLayout(
       abortRef.current = null;
     }
   }, [
-    context, resolution.config, resolution.mapping, localRunning, runKey, projectId,
-    store, timeoutMs,
+    context, resolution.config, resolution.mapping, resolution.primitiveBindings,
+    localRunning, runKey, projectId, store, timeoutMs,
   ]);
 
   const cancelRun = useCallback(() => {

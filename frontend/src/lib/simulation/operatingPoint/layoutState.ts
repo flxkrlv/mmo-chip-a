@@ -7,12 +7,16 @@
  * diagnostics and the precomputed NetlistDraw hints (only when usable).
  */
 
+import type { AnalogDevice } from "shared";
 import type { SpiceModelSelection } from "shared/spiceModels";
 import type {
+  DeviceOperatingPoint,
   ElectricalInfluence,
   ElectricalLayoutHints,
   RowLimitMode,
 } from "netlistdraw";
+import { buildPrimitiveBindings, type PrimitiveBindingDiagnostic } from "./bindings";
+import { freshRegions, type PrimitiveBinding } from "./regions";
 import {
   buildDerivedOpDeck,
   type DeckBuildResult,
@@ -86,6 +90,8 @@ export interface OperatingPointLayoutContext {
   namedNets: Map<number, string>;
   /** Explicit deck net aliases (net id → exported alias). */
   netAliases?: Map<number, string>;
+  /** Extracted analog devices used to bind deck primitives to schematic symbols. */
+  devices?: AnalogDevice[];
   selectedDeviceNames?: string[];
   backend: OperatingPointBackend;
   binPath?: string;
@@ -113,6 +119,12 @@ export interface OperatingPointLayoutResolution {
   hints?: ElectricalLayoutHints;
   /** Hints for the independent DC voltage overlay (independent of `enabled`). */
   overlayHints?: ElectricalLayoutHints;
+  /** Exporter-confirmed primitive bindings used for this resolution. */
+  primitiveBindings?: PrimitiveBinding[];
+  /** Fresh per-instance operating region points (independent of `enabled`). */
+  regionPoints?: DeviceOperatingPoint[];
+  /** Binding diagnostics explaining unbound or ambiguous devices. */
+  bindingDiagnostics?: PrimitiveBindingDiagnostic[];
   snapshot?: DcOperatingPointSnapshot;
   snapshotFresh: boolean;
   staleReasons: string[];
@@ -283,6 +295,15 @@ function resolveOperatingPointLayoutEnabled(
   const snapshot = lookup.snapshot;
   const modelsMissing = deckResult.diagnostics.modelValidation.missingModels.length > 0;
   const configured = !!config && isDcSetupConfigured(config);
+  const bindingResult = buildPrimitiveBindings({
+    deck: deckResult.deck,
+    devices: context.devices ?? [],
+    selectedDeviceNames: context.selectedDeviceNames,
+  });
+  const primitiveBindings = bindingResult.bindings;
+  const regionPoints = snapshot && primitiveBindings.length > 0
+    ? freshRegions(snapshot, fingerprints, primitiveBindings, context.backend, context.scope)
+    : undefined;
 
   const base = {
     config,
@@ -291,6 +312,9 @@ function resolveOperatingPointLayoutEnabled(
     mapping,
     running,
     totalCount: mapping.namedNets.size,
+    primitiveBindings,
+    bindingDiagnostics: bindingResult.diagnostics,
+    ...(regionPoints ? { regionPoints } : {}),
   } satisfies Partial<OperatingPointLayoutResolution>;
 
   if (running) {
