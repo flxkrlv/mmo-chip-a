@@ -208,5 +208,184 @@
     "diagDebugJson": "Debug JSON",
     "diagYes": "Yes",
     "diagNo": "No"
+  },
+  "region": {
+    "showRegions": "Show operating region",
+    "colorByRegion": "Color by operating region",
+    "legendTitle": "Operating regions",
+    "familyMos": "MOSFET",
+    "familyBjt": "BJT",
+    "codes": {
+      "mos": {
+        "0": {
+          "name": "Cutoff",
+          "description": "Channel practically does not conduct at the current bias."
+        },
+        "1": {
+          "name": "Linear / triode",
+          "description": "Channel is in the linear (ohmic) region."
+        },
+        "2": {
+          "name": "Saturation",
+          "description": "Channel saturation; usually desired for amplification."
+        },
+        "3": {
+          "name": "Weak inversion",
+          "description": "Subthreshold (weak inversion) operation confirmed by model data."
+        },
+        "4": {
+          "name": "Breakdown",
+          "description": "Confirmed breakdown sign from a supported model."
+        },
+        "?": {
+          "name": "Unknown",
+          "description": "Insufficient data, boundary, conflict or unsupported model."
+        }
+      },
+      "bjt": {
+        "0": {
+          "name": "Cutoff",
+          "description": "Neither junction is significantly forward biased."
+        },
+        "1": {
+          "name": "Forward active",
+          "description": "Base-emitter forward, base-collector reverse biased."
+        },
+        "2": {
+          "name": "Saturation",
+          "description": "Both junctions are forward biased."
+        },
+        "3": {
+          "name": "Reverse active",
+          "description": "Base-collector forward, base-emitter reverse biased."
+        },
+        "4": {
+          "name": "Breakdown",
+          "description": "Confirmed breakdown sign from a supported model."
+        },
+        "?": {
+          "name": "Unknown",
+          "description": "Insufficient data, boundary, conflict or unsupported model."
+        }
+      }
+    },
+    "classified": "Classified: {{count}}",
+    "unknownCount": "Unknown: {{count}}",
+    "cutoffCount": "Cutoff: {{count}}",
+    "cardTitle": "Operating point",
+    "key": "Device",
+    "path": "Path",
+    "type": "Type",
+    "model": "Model",
+    "code": "Region",
+    "meaning": "Meaning",
+    "source": "Source / confidence",
+    "confidence": "Confidence",
+    "contacts": "Contacts",
+    "differences": "Terminal differences",
+    "parameters": "Parameters",
+    "currents": "Currents",
+    "criterion": "Decision criterion",
+    "margin": "Saturation margin",
+    "channel": "VDS channel",
+    "missing": "Missing data",
+    "warnings": "Warnings",
+    "noData": "no data",
+    "noContacts": "No contact data.",
+    "unknownReason": "Reason",
+    "sourceLabels": {
+      "simulator": "simulator",
+      "modelDerived": "model-derived",
+      "estimated": "estimated",
+      "unknown": "unknown"
+    },
+    "confidenceLabels": {
+      "high": "high",
+      "medium": "medium",
+      "low": "low",
+      "none": "none"
+    },
+    "channelLabels": {
+      "linear": "linear",
+      "saturation": "saturation",
+      "boundary": "boundary"
+    },
+    "cutoffNote": "Cutoff at this operating point. Check the bias if conduction was expected.",
+    "breakdownWarning": "Confirmed breakdown sign. Check the voltage limits of the device.",
+    "estimatedNote": "Estimated from model parameters; treat with caution.",
+    "noDataNotice": "No fresh operating point data. Run DC Operating Point to show regions.",
+    "reasonOutdated": "Operating point is outdated. Refresh it to show regions.",
+    "reasonRunOp": "No operating point for this DUT. Run .op to show regions.",
+    "reasonRefreshOp": "Refresh the operating point to show regions.",
+    "reasonRunning": "Operating point is running…",
+    "reasonFailed": "Operating point simulation failed. Check simulation settings.",
+    "reasonNoPoints": "Fresh operating point has no supported MOS/BJT operating-region data.",
+    "reasonConfigure": "Configure models and DC excitation for this DUT.",
+    "runOp": "Run .op",
+    "refreshOp": "Refresh .op",
+    "configure": "Configure",
+    "selectedDevice": "Selected device",
+    "close": "Close",
+    "colorOnlyLabel": "Operating-region color outline; open the device card for the exact code.",
+    "unitVolt": " V",
+    "unitAmp": " A",
+    "unitSiemens": " S",
+    "unitKelvin": " K",
+    "decimalSeparator": ".",
+    "contactNames": {
+      "D": "Drain",
+      "G": "Gate",
+      "S": "Source",
+      "B": "Bulk",
+      "C": "Collector",
+      "E": "Emitter"
+    },
+    "paramNames": {
+      "id": "Drain current",
+      "ic": "Collector current",
+      "ib": "Base current",
+      "von": "VON",
+      "vdsat": "VDSAT",
+      "gm": "gm",
+      "gds": "gds",
+      "gpi": "gpi",
+      "gmu": "gmu",
+      "vbe": "VBE (internal)",
+      "vbc": "VBC (internal)",
+      "temperatureK": "Temperature"
+    }
+  },
+  "groups": {
+    "toggle": "Separate independent groups",
+    "explanation": "Group by connections without shared power rails",
+    "experimentalV4": "Experimental Analog v4 placement",
+    "experimentalV4Explanation": "Adds an alternative natural placement candidate; applies on the next explicit Arrange.",
+    "requiresAnalog": "Applies to Analog, Compact, Wide or Custom layout shapes; legacy layout keeps its previous placement.",
+    "note": "Groups are connectivity components after excluding confirmed power rails for grouping only. They may still interact through power. No subcircuits, cells or net aliases are created.",
+    "diagTitle": "Independent groups",
+    "diagGroups": "Groups",
+    "diagExcluded": "Excluded rails",
+    "diagReasons": "Reasons / policy",
+    "diagBbox": "Bounding boxes",
+    "diagLocked": "Locked",
+    "diagViolations": "Residual conflicts",
+    "diagElapsed": "Grouping time",
+    "groupLabel": "Group {{index}}",
+    "members": "{{count}} devices",
+    "signals": "Signals",
+    "lockCount": "{{count}} locked",
+    "noExcluded": "none",
+    "noGroups": "No grouping performed (option off or legacy layout).",
+    "noViolations": "none",
+    "policy": "Explicit automatic layout only; locks and re-layout policy are preserved.",
+    "pendingArrange": "Grouping will apply on the next explicit Arrange.",
+    "graphDistinction": "Compare with Graph Hide VDD/GND: Graph visually filters (hides) supply nets, while grouping excludes confirmed rails from connectivity classification only; nets, devices and symbols are never hidden or rewritten.",
+    "diagMembers": "Members",
+    "diagSignals": "Signals",
+    "diagService": "Service / rail-only",
+    "diagLockedKeys": "Locked keys",
+    "diagGraphNote": "Graph Hide VDD/GND distinction",
+    "service": "rail-only",
+    "bbox": "bbox {{left}}, {{top}} – {{right}}, {{bottom}}"
   }
 }
