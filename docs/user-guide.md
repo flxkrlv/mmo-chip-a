@@ -319,6 +319,18 @@ Sessions saved from the workspace toolbar (name, **Save session**, delete/clear)
 
 The **Netlist (Analog)** tab (`Shift+5`) renders the extracted netlist with NetlistDraw. Views: **Code**, **Schematic**, **Graph**. Select a device in the code to highlight its symbol and vice versa; search by device or block name. Generated netlists on the Code and Analog Netlist pages can be edited directly and re-parsed into the schematic.
 
+In **Schematic → Layout settings**, enable operating-region badges or coloring. Configure a DC reference and excitation for the selected DUT and run `.op`. Use **Refresh OP** after changing the circuit, models, temperature, backend or bias, or when opening a snapshot that only contains voltages. Hover or focus a badge to inspect terminals, currents, the classification criterion and missing data. Press Escape to close the popup.
+
+| Code | MOS level 1 | BJT level 1 |
+| --- | --- | --- |
+| 0 | Cutoff | Cutoff |
+| 1 | Linear | Forward active |
+| 2 | Saturation | Saturation |
+| 3 | Reserved for weak inversion | Reverse active |
+| ? | Unknown or boundary | Unknown or boundary |
+
+`≈` marks an estimate. In particular, a neutral `≈0` can indicate very small terminal currents and conductances near zero bias. Check the card's confidence and simulator warnings before relying on it. `B` means **Base** on a BJT and **Bulk** on a MOS device. A merged symbol representing several instances has no single operating region.
+
 | Key | Action |
 | --- | --- |
 | `G` | Toggle Code / Graph |
