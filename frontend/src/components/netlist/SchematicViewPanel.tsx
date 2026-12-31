@@ -41,10 +41,20 @@ import {
   type HierarchyCellInput,
 } from "../../lib/schematic/interactiveAnalogLayout";
 import { InteractiveAnalogSchematic } from "./InteractiveAnalogSchematic";
-import { scopeKey as interactiveScopeKey } from "../../state/interactiveSchematic";
+import {
+  scopeKey as interactiveScopeKey,
+  useInteractiveSchematic,
+} from "../../state/interactiveSchematic";
 import { useSession } from "../../state/session";
 import { usePreferences } from "../../state/preferences";
 import { floorplanNameInline } from "../../lib/floorplanName";
+import {
+  OperatingRegionCard,
+  matchRegionPoints,
+} from "@netlistdraw/react";
+import { buildOperatingRegionStrings } from "../../lib/schematic/operatingRegionStrings";
+import { resolveRegionNotice } from "../../lib/simulation/operatingPoint/regionNotice";
+import { useWorkspaceTheme } from "../../lib/workspaceTheme";
 
 // ── Props ───────────────────────────────────────────────────────
 
@@ -139,6 +149,17 @@ export function SchematicViewPanel({
   const setVoltageInfluence = usePreferences((s) => s.setVoltageInfluence);
   const showNodeVoltages = usePreferences((s) => s.showNodeVoltages);
   const setShowNodeVoltages = usePreferences((s) => s.setShowNodeVoltages);
+  const showOperatingRegions = usePreferences((s) => s.showOperatingRegions);
+  const setShowOperatingRegions = usePreferences((s) => s.setShowOperatingRegions);
+  const colorByOperatingRegion = usePreferences((s) => s.colorByOperatingRegion);
+  const setColorByOperatingRegion = usePreferences((s) => s.setColorByOperatingRegion);
+  const separateIndependentGroups = usePreferences((s) => s.separateIndependentGroups);
+  const setSeparateIndependentGroups = usePreferences((s) => s.setSeparateIndependentGroups);
+  const experimentalV4 = usePreferences((s) => s.experimentalV4);
+  const setExperimentalV4 = usePreferences((s) => s.setExperimentalV4);
+  const [pendingArrange, setPendingArrange] = useState(false);
+  const [selectedCanvasKeys, setSelectedCanvasKeys] = useState<string[]>([]);
+  const canvasTheme = useWorkspaceTheme().mode;
   const maxDeviceRows = usePreferences((s) => s.maxDeviceRows);
   const setMaxDeviceRows = usePreferences((s) => s.setMaxDeviceRows);
   const layoutShape = usePreferences((s) => s.layoutShape);
@@ -183,6 +204,30 @@ export function SchematicViewPanel({
   const operatingPointScopeLabel = operatingPointContext
     ? `${operatingPointContext.dutLabel ?? operatingPointContext.scope.name}${operatingPointContext.scope.instancePath ? ` · ${operatingPointContext.scope.instancePath}` : ""}`
     : "";
+  const regionEnabled = showOperatingRegions || colorByOperatingRegion;
+  const regionScope = useMemo(
+    () => (operatingPointContext ? JSON.stringify(operatingPointContext.scope) : undefined),
+    [operatingPointContext],
+  );
+  const regionPoints = operatingPoint.resolution.regionPoints;
+  const regionStrings = useMemo(() => buildOperatingRegionStrings(t), [t]);
+  const regionNotice = useMemo(
+    () => resolveRegionNotice({
+      enabled: regionEnabled,
+      resolution: operatingPoint.resolution,
+      scope: regionScope,
+    }),
+    [regionEnabled, operatingPoint.resolution, regionScope],
+  );
+  const regionNoticeText = regionNotice ? t(regionNotice.messageKey) : null;
+  const runRegionAction = useCallback(() => {
+    if (!regionNotice || !regionNotice.actionEnabled) return;
+    if (regionNotice.action === "configure") {
+      handleConfigureOperatingPoint();
+    } else if (regionNotice.action === "runOp" || regionNotice.action === "refreshOp") {
+      void operatingPoint.runOp();
+    }
+  }, [regionNotice, handleConfigureOperatingPoint, operatingPoint.runOp]);
   const {
     setNetlistLayoutStrategy: setLayoutStrategy,
     setNetlistLayoutDirection: setLayoutDirection,
@@ -577,6 +622,40 @@ export function SchematicViewPanel({
     return "full";
   }, [isManual, selectedDeviceNames, hierarchical, activeRegion, showHierarchy, hierarchyBlocks]);
 
+  const canvasScopeKey = useMemo(
+    () => `${interactiveScopeKey(dieId, moduleName, interactiveScope)}${collapseEquivalents ? ":equivalent" : ""}`,
+    [dieId, moduleName, interactiveScope, collapseEquivalents],
+  );
+  const lockedMapForScope = useInteractiveSchematic((s) => s.layouts[canvasScopeKey]?.locked);
+  const groupLockedKeys = useMemo(
+    () => Object.entries(lockedMapForScope ?? {}).filter(([, locked]) => locked).map(([key]) => key),
+    [lockedMapForScope],
+  );
+  const handleCanvasDeviceSelect = useCallback((names: string[]) => {
+    setSelectedCanvasKeys(names);
+    onDeviceSelect?.(names);
+  }, [onDeviceSelect]);
+  useEffect(() => {
+    setSelectedCanvasKeys([]);
+  }, [canvasScopeKey, regionScope]);
+  useEffect(() => {
+    if (selectedCanvasKeys.length === 0) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSelectedCanvasKeys([]);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedCanvasKeys.length]);
+  const selectedRegionPoint = useMemo(() => {
+    if (!regionEnabled || selectedCanvasKeys.length === 0 || !regionPoints?.length) return null;
+    const map = matchRegionPoints(regionPoints, regionScope, selectedCanvasKeys);
+    for (const key of selectedCanvasKeys) {
+      const point = map.get(key);
+      if (point) return point;
+    }
+    return null;
+  }, [regionEnabled, selectedCanvasKeys, regionPoints, regionScope]);
+
   const interactiveDevices = useMemo(() => {
     if (isManual) return effectiveN2s.devices;
     if (selectedDeviceNames.length > 0) {
@@ -956,11 +1035,11 @@ export function SchematicViewPanel({
               namedNets={effectiveN2s.namedNets}
               ioNetIds={interactiveIoNetIds}
               sourcePorts={showIoPins ? manualData?.ports : undefined}
-              scopeKey={interactiveScopeKey(dieId, moduleName, interactiveScope)}
+              scopeKey={canvasScopeKey}
               compactToolbar={compact}
               showSemanticOverlay={showSemanticOverlay}
               focusDevice={focusDevice}
-              onDeviceSelect={onDeviceSelect}
+              onDeviceSelect={handleCanvasDeviceSelect}
               collapseEquivalents={collapseEquivalents}
               protectedNetIds={effectiveN2s.ioNetIds}
               spiceMultipliers={isManual}
@@ -989,6 +1068,17 @@ export function SchematicViewPanel({
               showNodeVoltages={showNodeVoltages}
               verticalPlacement={layoutRequest.verticalPlacement}
               layoutShape={layoutRequest.layoutShape}
+              separateIndependentGroups={separateIndependentGroups}
+              experimentalV4={experimentalV4}
+              pendingLayoutNotice={pendingArrange ? t("operatingPoint:groups.pendingArrange") : null}
+              onPendingArrangeChange={setPendingArrange}
+              showOperatingRegions={showOperatingRegions}
+              colorByOperatingRegion={colorByOperatingRegion}
+              operatingRegionPoints={regionPoints}
+              operatingRegionScope={regionScope}
+              operatingRegionStrings={regionStrings}
+              operatingRegionNotice={regionNoticeText}
+              includeOperatingRegionsInExport={false}
               onDiagnostics={setLayoutDiagnostics}
             />
           ) : currentN2sJson ? (
@@ -997,10 +1087,79 @@ export function SchematicViewPanel({
             <EmptyView hasRegions={regionIds.length > 0} />
           )
         )}
+        {regionEnabled && regionNotice && (
+          <div
+            role="status"
+            data-testid="region-notice-bar"
+            data-region-notice-kind={regionNotice.kind}
+            style={{
+              position: "absolute", top: 40, right: 8, zIndex: 4,
+              maxWidth: "min(320px, 50%)", padding: "5px 8px", borderRadius: 5,
+              background: "var(--card)", border: "1px solid var(--l2)",
+              color: "var(--ink2)", fontSize: 10, lineHeight: 1.4,
+              boxShadow: "0 2px 8px rgba(0,0,0,0.25)",
+              pointerEvents: regionNotice.action ? "auto" : "none",
+              display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap",
+            }}
+          >
+            <span style={{ flex: "1 1 140px" }}>{regionNoticeText}</span>
+            {regionNotice.action && (
+              <button
+                type="button"
+                className="btn"
+                data-testid="region-notice-action"
+                style={{ fontSize: 10 }}
+                disabled={!regionNotice.actionEnabled}
+                onClick={runRegionAction}
+              >
+                {t(regionNotice.actionKey ?? "")}
+              </button>
+            )}
+          </div>
+        )}
+        {regionEnabled && selectedRegionPoint && (
+          <div
+            data-testid="selected-device-region-panel"
+            style={{
+              position: "absolute", right: 8, bottom: 36, zIndex: 6,
+              width: "min(340px, calc(100% - 16px))", pointerEvents: "auto",
+            }}
+          >
+            <div
+              style={{
+                display: "flex", alignItems: "center", justifyContent: "space-between",
+                gap: 8, padding: "2px 6px 2px 8px", background: "var(--card)",
+                border: "1px solid var(--l2)", borderBottom: "none",
+                borderRadius: "6px 6px 0 0", fontSize: 10, color: "var(--ink3)",
+              }}
+            >
+              <span>{t("operatingPoint:region.selectedDevice")}</span>
+              <button
+                type="button"
+                aria-label={t("operatingPoint:region.close")}
+                data-testid="selected-device-region-close"
+                onClick={() => setSelectedCanvasKeys([])}
+                style={{
+                  background: "transparent", border: "none", color: "var(--ink3)",
+                  cursor: "pointer", fontSize: 13, lineHeight: 1, padding: "0 2px",
+                }}
+              >
+                ×
+              </button>
+            </div>
+            <OperatingRegionCard
+              point={selectedRegionPoint}
+              strings={regionStrings}
+              namedNets={effectiveN2s.namedNets}
+              theme={canvasTheme}
+            />
+          </div>
+        )}
         <LayoutDiagnosticsPanel
           diagnostics={layoutDiagnostics}
           running={useOperatingPoint && operatingPoint.resolution.running}
           simulationMs={operatingPoint.resolution.snapshot?.diagnostics.durationMs}
+          groupLockedKeys={groupLockedKeys}
         />
       </div>
 
@@ -1011,6 +1170,11 @@ export function SchematicViewPanel({
         onClose={() => setSettingsOpen(false)}
         layoutShape={layoutShape}
         setLayoutShape={setLayoutShape}
+        separateIndependentGroups={separateIndependentGroups}
+        setSeparateIndependentGroups={setSeparateIndependentGroups}
+        experimentalV4={experimentalV4}
+        setExperimentalV4={setExperimentalV4}
+        groupingPending={pendingArrange}
         maxDeviceRows={maxDeviceRows}
         setMaxDeviceRows={setMaxDeviceRows}
         rowLimitMode={rowLimitMode}
@@ -1022,6 +1186,10 @@ export function SchematicViewPanel({
           setVoltageInfluence,
           showNodeVoltages,
           setShowNodeVoltages,
+          showOperatingRegions,
+          setShowOperatingRegions,
+          colorByOperatingRegion,
+          setColorByOperatingRegion,
           resolution: operatingPoint.resolution,
           scopeLabel: operatingPointScopeLabel,
           runError: operatingPoint.runError,

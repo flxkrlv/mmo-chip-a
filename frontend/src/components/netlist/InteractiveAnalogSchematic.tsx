@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   InteractiveAnalogSchematic as SharedInteractiveSchematic,
+  type OperatingRegionStrings,
 } from "@netlistdraw/react";
 import {
   buildScene,
@@ -22,6 +23,7 @@ import {
   type CellScene,
   type CircuitPort,
   type CompactionLevel,
+  type DeviceOperatingPoint,
   type HierarchyBlock,
   type HierarchyCellInput,
   type ElectricalLayoutHints,
@@ -101,6 +103,28 @@ interface Props {
   verticalPlacement?: VerticalPlacementOptions;
   /** Supply-oriented placement shape (v2). Omitted keeps legacy placement. */
   layoutShape?: LayoutShape;
+  /** Independent-group separation (v4 experiment); applies on next explicit Arrange. */
+  separateIndependentGroups?: boolean;
+  /** Experimental Analog v4 candidate; applies on next explicit Arrange. */
+  experimentalV4?: boolean;
+  /** Notice shown while grouping/v4 flags await the next explicit Arrange. */
+  pendingLayoutNotice?: string | null;
+  /** Reports whether changed grouping/v4 flags await the next explicit Arrange. */
+  onPendingArrangeChange?: (pending: boolean) => void;
+  /** Show numeric operating-region badges on MOS/BJT symbols (independent, default off). */
+  showOperatingRegions?: boolean;
+  /** Tint MOS/BJT symbols by operating region (independent, default off). */
+  colorByOperatingRegion?: boolean;
+  /** Fresh operating-region points for the current scope. */
+  operatingRegionPoints?: readonly DeviceOperatingPoint[];
+  /** Exact scope string stored on the region points. */
+  operatingRegionScope?: string;
+  /** Localized card/legend strings. */
+  operatingRegionStrings?: Partial<OperatingRegionStrings>;
+  /** Localized reason/notice shown in the region legend when no fresh points apply. */
+  operatingRegionNotice?: string | null;
+  /** Explicit opt-in to include operating-region overlays in SVG/PNG export. */
+  includeOperatingRegionsInExport?: boolean;
   /** Receives the real layout diagnostics from the canvas. */
   onDiagnostics?: (diagnostics: LayoutDiagnostics | null) => void;
 }
@@ -170,6 +194,17 @@ export function InteractiveAnalogSchematic({
   showNodeVoltages = false,
   verticalPlacement,
   layoutShape,
+  separateIndependentGroups = false,
+  experimentalV4 = false,
+  pendingLayoutNotice,
+  onPendingArrangeChange,
+  showOperatingRegions = false,
+  colorByOperatingRegion = false,
+  operatingRegionPoints,
+  operatingRegionScope,
+  operatingRegionStrings,
+  operatingRegionNotice,
+  includeOperatingRegionsInExport = false,
   onDiagnostics,
 }: Props) {
   const reportDiagnostics = useCallback(
@@ -226,6 +261,16 @@ export function InteractiveAnalogSchematic({
   const [layoutError, setLayoutError] = useState<string | null>(null);
   const [layoutNotice, setLayoutNotice] = useState<string | null>(null);
   const [layoutPreview, setLayoutPreview] = useState(false);
+  const requestedGroups = separateIndependentGroups === true;
+  const requestedV4 = experimentalV4 === true;
+  // Latching: toggling prefs alone never triggers a layout. The values below
+  // change only on context switch or an explicit Arrange request.
+  const [appliedGroups, setAppliedGroups] = useState(requestedGroups);
+  const [appliedV4, setAppliedV4] = useState(requestedV4);
+  const [arrangeToken, setArrangeToken] = useState(0);
+  const arrangeSeqRef = useRef(0);
+  const pendingArrangeRef = useRef<number | null>(null);
+  const lastArrangeTokenRef = useRef(0);
   const drawings = useRef(new WeakMap<SchematicScene, SchematicScene>());
   // Bumped when the inputs change so a stale async build cannot win.
   const buildSeq = useRef(0);
@@ -241,11 +286,43 @@ export function InteractiveAnalogSchematic({
     setLayoutError(null);
     setLayoutNotice(null);
     setLayoutPreview(false);
+    setAppliedGroups(requestedGroups);
+    setAppliedV4(requestedV4);
+    arrangeSeqRef.current = 0;
+    pendingArrangeRef.current = null;
+    lastArrangeTokenRef.current = 0;
+    setArrangeToken(0);
   }
+
+  // Pending grouping/v4 flags wait for the next explicit Arrange.
+  useEffect(() => {
+    onPendingArrangeChange?.(requestedGroups !== appliedGroups || requestedV4 !== appliedV4);
+  }, [requestedGroups, requestedV4, appliedGroups, appliedV4, onPendingArrangeChange]);
+
+  const handleArrangeRequest = useCallback(() => {
+    const token = ++arrangeSeqRef.current;
+    pendingArrangeRef.current = token;
+    setAppliedGroups(requestedGroups);
+    setAppliedV4(requestedV4);
+    setArrangeToken(token);
+    return true;
+  }, [requestedGroups, requestedV4]);
 
   useEffect(() => {
     const seq = ++buildSeq.current;
     const requestContextKey = contextKey;
+    // Only the effect run caused by the Arrange click itself counts as an
+    // explicit arrange. A later effect triggered by another input while that
+    // request is in flight must not clear manual positions.
+    const explicitArrange = arrangeToken !== 0
+      && pendingArrangeRef.current === arrangeToken
+      && lastArrangeTokenRef.current !== arrangeToken;
+    if (explicitArrange) lastArrangeTokenRef.current = arrangeToken;
+    const consumeArrange = () => {
+      if (explicitArrange && pendingArrangeRef.current === arrangeToken) {
+        pendingArrangeRef.current = null;
+      }
+    };
     setLayoutError(null);
     const circuit = circuitFromDevices({
       moduleName: scopeKey,
@@ -290,6 +367,8 @@ export function InteractiveAnalogSchematic({
         electricalHints,
         verticalPlacement,
         layoutShape,
+        separateIndependentGroups: appliedGroups,
+        experimentalV4: appliedV4,
         ...(locked.lockedPositions ? { lockedPositions: locked.lockedPositions } : {}),
       });
       if (buildSeq.current !== seq) return;
@@ -312,6 +391,7 @@ export function InteractiveAnalogSchematic({
       if (outcome.status === "stale") return;
       if (outcome.status === "keep-last-valid") {
         // Failure: keep the last accepted scene, coordinates, wires and locks.
+        consumeArrange();
         if (outcome.nextScene) setScene(outcome.nextScene);
         setLayoutPreview(false);
         setLayoutNotice(outcome.notice);
@@ -321,6 +401,7 @@ export function InteractiveAnalogSchematic({
       if (outcome.status === "preview") {
         // No prior valid scene for this context: explicitly marked preview,
         // never persisted as an accepted layout.
+        consumeArrange();
         setScene(outcome.nextScene);
         setLayoutPreview(true);
         setLayoutNotice(outcome.notice);
@@ -328,6 +409,12 @@ export function InteractiveAnalogSchematic({
         return;
       }
       if (!outcome.nextScene) return;
+      consumeArrange();
+      if (explicitArrange) {
+        // Explicit Arrange applies the new automatic layout over prior manual
+        // positions; locks are preserved. Strict failures never reach here.
+        useInteractiveSchematic.getState().clearUnlockedPositions(layoutScope);
+      }
       validSceneRef.current = { contextKey: requestContextKey, scene: outcome.nextScene };
       setScene(outcome.nextScene);
       setLayoutPreview(false);
@@ -343,6 +430,7 @@ export function InteractiveAnalogSchematic({
     layoutStrategy, layoutDirection, compactionLevel, nodeNode, betweenLayers,
     edgeEdge, edgeNode, favorStraightEdges, capDensity, sheetR,
     showMosBulk, electricalHints, verticalPlacement, layoutShape, reportDiagnostics,
+    appliedGroups, appliedV4, arrangeToken,
   ]);
 
   /**
@@ -377,6 +465,8 @@ export function InteractiveAnalogSchematic({
         electricalHints,
         verticalPlacement,
         layoutShape,
+        separateIndependentGroups: appliedGroups,
+        experimentalV4: appliedV4,
       });
       const saved = layouts[collapseEquivalents ? `${cell.layoutScopeKey}:equivalent` : cell.layoutScopeKey];
       cells.push({
@@ -398,7 +488,7 @@ export function InteractiveAnalogSchematic({
     return cells;
   }, [blockCells, namedNets, vdd, gnd, capDensity, sheetR, collapseEquivalents, engine, rails, layoutStrategy,
     layoutDirection, compactionLevel, nodeNode, betweenLayers, edgeEdge, edgeNode, favorStraightEdges,
-    showMosBulk, electricalHints, verticalPlacement, layoutShape]);
+    showMosBulk, electricalHints, verticalPlacement, layoutShape, appliedGroups, appliedV4]);
 
   if (layoutError) {
     return (
@@ -445,7 +535,8 @@ export function InteractiveAnalogSchematic({
       compactToolbar={compactToolbar}
       showSemanticOverlay={showSemanticOverlay}
       focusDevice={focusedSymbol}
-      onDeviceSelect={onDeviceSelect ? notifyDeviceSelect : undefined}
+      onDeviceSelect={notifyDeviceSelect}
+      onArrangeRequest={handleArrangeRequest}
       drawings={drawings.current}
       devices={scene.devices}
       namedNets={scene.circuit.namedNets}
@@ -476,7 +567,16 @@ export function InteractiveAnalogSchematic({
       showNodeVoltages={showNodeVoltages}
       verticalPlacement={verticalPlacement}
       layoutShape={layoutShape}
-      layoutNotice={layoutNotice}
+      layoutNotice={layoutNotice ?? pendingLayoutNotice ?? null}
+      separateIndependentGroups={appliedGroups}
+      experimentalV4={appliedV4}
+      showOperatingRegions={showOperatingRegions}
+      colorByOperatingRegion={colorByOperatingRegion}
+      operatingRegionPoints={operatingRegionPoints}
+      operatingRegionScope={operatingRegionScope}
+      operatingRegionStrings={operatingRegionStrings}
+      operatingRegionNotice={operatingRegionNotice}
+      includeOperatingRegionsInExport={includeOperatingRegionsInExport === true}
       store={useInteractiveSchematic}
       capDensity={capDensity}
       sheetR={sheetR}
