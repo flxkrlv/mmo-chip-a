@@ -58,6 +58,7 @@ independent vertical row budget and DC voltage overlay:
 
 - [Architecture and baseline audit](op-guided-layout/architecture.md)
 - [Operating point in MMO-CHIP-A](op-guided-layout/operating-point.md)
+- [Operating regions, native ngspice and browser checks (RU)](reports/V4_ENGINE_HANDOFF.md)
 - [Node mapping](op-guided-layout/node-mapping.md)
 - [Placement algorithm](op-guided-layout/placement-algorithm.md)
 - [Vertical row budget](op-guided-layout/row-budget.md)
