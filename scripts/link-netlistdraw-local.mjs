@@ -6,7 +6,7 @@
  *
  *   node scripts/link-netlistdraw-local.mjs [--build]
  */
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 
@@ -96,4 +96,7 @@ for (const cacheDir of viteCaches) {
 }
 
 console.log(`source: ${path.relative(repoRoot, source) || "."}`);
-console.log("Restart the Vite dev server after relinking (its cache was cleared).");
+const marker = path.join(repoRoot, "frontend", "node_modules", ".netlistdraw-linked");
+mkdirSync(path.dirname(marker), { recursive: true });
+writeFileSync(marker, String(Date.now()));
+console.log("Notified Vite to reload the locally built packages.");

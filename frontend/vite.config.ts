@@ -1,14 +1,38 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import { readFileSync } from "node:fs";
+import { readFileSync, unwatchFile, watchFile } from "node:fs";
+import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
 import path from "node:path";
 
 const packageJson = JSON.parse(
   readFileSync(new URL("./package.json", import.meta.url), "utf8"),
 ) as { version?: string };
 
+// Vite caches excluded ESM in its in-memory module graph too. A local
+// rebuild can change the JS without changing either package version.
+const localRequire = createRequire(import.meta.url);
+const ndHash = createHash("sha256");
+for (const pkg of ["netlistdraw", "@netlistdraw/react"]) {
+  const manifest = path.resolve(__dirname, `../node_modules/${pkg}/package.json`);
+  const entry = localRequire(manifest).module ?? localRequire(manifest).main;
+  ndHash.update(readFileSync(path.resolve(path.dirname(manifest), entry)));
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), {
+    // Plugin names participate in Vite's browser dependency hash.
+    name: `netlistdraw-local-${ndHash.digest("hex").slice(0, 12)}`,
+    apply: "serve",
+    configureServer(server) {
+      const marker = path.resolve(__dirname, "node_modules/.netlistdraw-linked");
+      const changed = (now: import("node:fs").Stats) => {
+        if (now.mtimeMs > 0) void server.restart();
+      };
+      watchFile(marker, { interval: 1000, persistent: false }, changed);
+      server.httpServer?.once("close", () => unwatchFile(marker, changed));
+    },
+  }],
   define: {
     __APP_VERSION__: JSON.stringify(packageJson.version ?? "unknown"),
   },
