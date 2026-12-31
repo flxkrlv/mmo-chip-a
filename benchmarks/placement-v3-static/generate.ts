@@ -12,6 +12,7 @@
  * model deck for the OP detail section; OP Off never depends on it.
  */
 import { createHash } from "node:crypto";
+import { readDemoBytes } from "./demoBytes.mjs";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
@@ -481,7 +482,7 @@ function loadDemoItems(): LoadedItem[] {
     } else {
       originalPath = path.join(ndRoot, demo.source);
       if (!existsSync(originalPath)) throw new Error(`Demo source missing: ${originalPath}`);
-      bytes = readFileSync(originalPath);
+      bytes = readDemoBytes(originalPath, demo.id);
     }
     const actualSha = sha256(bytes);
     if (actualSha !== entry.sha256) {
@@ -1034,8 +1035,7 @@ async function run() {
     // exact input copy
     const sourceOut = path.join(distDir, "sources", sourceFileName(item.id, item.sourceFile));
     mkdirSync(path.dirname(sourceOut), { recursive: true });
-    if (loaded.originalPath) copyFileSync(loaded.originalPath, sourceOut);
-    else writeFileSync(sourceOut, loaded.bytes);
+    writeFileSync(sourceOut, loaded.bytes);
     // item JSON
     const jsonOut = path.join(distDir, "json", `${fileId(item.id)}.json`);
     mkdirSync(path.dirname(jsonOut), { recursive: true });

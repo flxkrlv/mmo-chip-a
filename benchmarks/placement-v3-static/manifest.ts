@@ -6,6 +6,7 @@
  *   npx tsx benchmarks/placement-v3-static/manifest.ts --check
  */
 import { createHash } from "node:crypto";
+import { readDemoBytes } from "./demoBytes.mjs";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -49,7 +50,7 @@ export function buildManifest(): { schema: string; count: number; examples: Demo
       }
       const file = path.join(ndRoot, demo.source);
       if (!existsSync(file)) throw new Error(`Demo source missing: ${demo.source}`);
-      bytes = readFileSync(file);
+      bytes = readDemoBytes(file, demo.id);
     }
     const text = bytes.toString("utf8");
     const circuit = loadCircuit(text);

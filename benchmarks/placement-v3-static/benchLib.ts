@@ -4,6 +4,7 @@
  * stay small and independently testable.
  */
 import { createHash } from "node:crypto";
+import { readDemoBytes } from "./demoBytes.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import {
@@ -262,7 +263,7 @@ export function loadUniverse(): { records: UniverseRecord[]; manifest: { schema:
     else {
       const file = path.join(ndRoot, demo.source);
       if (!existsSync(file)) throw new Error(`Demo source missing: ${file}`);
-      bytes = readFileSync(file);
+      bytes = readDemoBytes(file, demo.id);
     }
     const sha = sha256Hex(bytes);
     if (sha !== entry.sha256) throw new Error(`Input bytes changed for ${entry.id}: expected ${entry.sha256}, got ${sha}`);

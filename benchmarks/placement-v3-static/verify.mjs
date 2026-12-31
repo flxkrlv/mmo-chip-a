@@ -18,6 +18,7 @@
  * Usage: node benchmarks/placement-v3-static/verify.mjs [--quiet]
  */
 import { createHash } from "node:crypto";
+import { readDemoBytes } from "./demoBytes.mjs";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -159,7 +160,7 @@ for (const entry of manifest.examples) {
       fail(`${entry.id}: source file missing: ${demo.source}`);
       continue;
     }
-    bytes = readFileSync(sourcePath);
+    bytes = readDemoBytes(sourcePath, demo.id);
   }
   if (bytes) {
     const hash = sha256(bytes);

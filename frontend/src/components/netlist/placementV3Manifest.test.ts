@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readDemoBytes } from "../../../../benchmarks/placement-v3-static/demoBytes.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -81,7 +82,7 @@ function sourceBytes(demo: (typeof DEMO_EXAMPLES)[number]): Buffer {
       `NetlistDraw checkout not found; set NETLISTDRAW_HOME to compare file-backed demo inputs for ${demo.id} (${demo.source}).`,
     );
   }
-  return readFileSync(path.join(root, demo.source));
+  return readDemoBytes(path.join(root, demo.source), demo.id);
 }
 
 describe("Gate A shared demo registry and static gallery manifest", () => {
