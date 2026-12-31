@@ -23,6 +23,8 @@
     "benchmark:v3:serve": "node benchmarks/placement-v3-static/serve.mjs",
     "benchmark:v3:stop": "node benchmarks/placement-v3-static/serve.mjs --stop",
     "benchmark:v3:benchmark": "tsx benchmarks/placement-v3-static/benchmark.ts",
+    "benchmark:quick": "tsx benchmarks/placement-v3-static/quick.ts",
+    "benchmark:quick:selftest": "tsx benchmarks/placement-v3-static/quickSelftest.ts",
     "dev": "concurrently -n be,fe,sc \"npm run dev -w backend\" \"npm run dev -w frontend\" \"npm run sidecar\"",
     "build": "npm run build -w backend && npm run build -w frontend",
     "mcpb": "npx -y @anthropic-ai/mcpb pack tools/mcpb dist/mmo-chip.mcpb",
