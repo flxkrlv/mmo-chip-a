@@ -1,0 +1,193 @@
+{
+  "schema": "v4-integration-verification-manifest/v1",
+  "frozenAt": "2026-12-31",
+  "status": "frozen-before-stage-2-full-runs",
+  "repositories": {
+    "mmo-chip-a": {
+      "branch": "feature/operating-regions-and-component-placement",
+      "baseSha": "0b9cc3bec4f115526309d5d789c8853b7157ab30",
+      "engineSha": "b1e575d9fcd31bc6eb2f4d1a1107091524357af5",
+      "handoffSha": "7a58ca852143c5a5594415721191759f206e7eb7",
+      "version": "2.3.0"
+    },
+    "NetlistDraw": {
+      "branch": "feature/operating-regions-and-component-placement",
+      "baseSha": "632629dde49e9188f756b0c4c5d4f640ae8b86e0",
+      "engineSha": "acddb9ec50835814db396f4e0712686ba2aec88a",
+      "handoffSha": "acddb9ec50835814db396f4e0712686ba2aec88a",
+      "coreVersion": "0.2.3",
+      "reactVersion": "0.2.5"
+    }
+  },
+  "toolchain": {
+    "node": "24.22.3",
+    "v8": "13.6.233.17-node.63",
+    "npm": "11.19.1",
+    "vite": "6.4.6",
+    "eecircuitEngine": "1.9.0"
+  },
+  "preStage2InputSha256": {
+    "mmo-chip-a/frontend/src/lib/simulation/operatingPoint/regions.ts": "f3dcef14f029fda46e87e0dccf1fbe8590cc3fc4552822be26b83c0a940cfa3e",
+    "mmo-chip-a/frontend/src/lib/simulation/operatingPoint/layoutState.ts": "779cadaec9b76f530ae40e1545159d02841e8323be76bad37b7179a041577687",
+    "mmo-chip-a/frontend/src/lib/simulation/operatingPoint/useOperatingPointLayout.ts": "7fd61535e3bc7b92345460685c99cca7f98cc5ed833e00552fd31160e87486a3",
+    "mmo-chip-a/frontend/src/lib/simulation/operatingPoint/integration.ts": "f6308e4422138d053af2243520c3646e979d05a65ee9dc1f39dde6ff9327d828",
+    "mmo-chip-a/benchmarks/placement-v3-static/manifest.json": "5c9b0b52b3a74b247dd88e54fa1048eeb27cbf5063fb4425daff43b629b5a8e6",
+    "mmo-chip-a/benchmarks/placement-v3-static/criteria.json": "a836fb18bb02ff8be3a60cb4b67485e019a3d2d3ae99625a5744ad69cba347a6",
+    "mmo-chip-a/benchmarks/op-guided-layout/manifest.json": "db692ac54ac29e06e4accdd128949e72fcc94fddbc8958157d94f615e68b9a15",
+    "mmo-chip-a/benchmarks/supply-layout-v2/fixtures.json": "5c641ecd33554e63c2760b53fdf2ecfa00332f582d5b49eebc3796bc00808baa",
+    "NetlistDraw/packages/core/src/demoRegistry.ts": "46028ef040f33fc482b0c7d5d912ea6b6823a0eb8295e255b6dab3b0655e2781",
+    "NetlistDraw/packages/core/src/operatingRegions.ts": "1c7d7f2e613a5e2f90d81efc4da76d749d3c445e7935e412d4effbb99ca9a9e1"
+  },
+  "linkedBuildSha256AtFreeze": {
+    "node_modules/netlistdraw/dist/index.js": "9da23b5a294ba62d27459262718a04c25e15ab1e1f6b2d978c3b3b9a880d54e3",
+    "node_modules/@netlistdraw/react/dist/index.js": "05d6223859d37194e1daa029ec8d2c9ae3572d6dc61576ee96b1cc643b3ba761",
+    "NetlistDraw/packages/core/dist/index.js": "9da23b5a294ba62d27459262718a04c25e15ab1e1f6b2d978c3b3b9a880d54e3",
+    "NetlistDraw/packages/react/dist/index.js": "05d6223859d37194e1daa029ec8d2c9ae3572d6dc61576ee96b1cc643b3ba761"
+  },
+  "baselinePolicy": {
+    "legacy": "Original semantic path without layoutShape on the frozen BASE_SHA build; never rebuilt from v4 sources.",
+    "v3": "Frozen placement v3 reference from BASE_SHA / existing manifest and summary; historical variants are not rebuilt with v4 code.",
+    "v4": "Current feature branch integration with opts.separateIndependentGroups and opts.experimentalV4 explicitly tested Off/On.",
+    "historicalVariants": "Reproduce v2 only through the frozen placementVersion:'v2' selector for existing comparison; never relabel it as Legacy."
+  },
+  "sets": {
+    "demo": {
+      "source": "benchmarks/placement-v3-static/manifest.json",
+      "manifestSha256": "5c9b0b52b3a74b247dd88e54fa1048eeb27cbf5063fb4425daff43b629b5a8e6",
+      "expectedCount": 21
+    },
+    "historical": {
+      "source": "benchmarks/op-guided-layout/manifest.json",
+      "manifestSha256": "db692ac54ac29e06e4accdd128949e72fcc94fddbc8958157d94f615e68b9a15",
+      "expectedCount": 18
+    },
+    "fixtures": {
+      "source": "benchmarks/supply-layout-v2/fixtures.json",
+      "manifestSha256": "5c641ecd33554e63c2760b53fdf2ecfa00332f582d5b49eebc3796bc00808baa",
+      "expectedCount": 28
+    },
+    "largeAnalogFixed": {
+      "ids": [
+        "p19-dual-domain-ota-pair",
+        "p23-large-ota-bias-mirror-60",
+        "p25-miller-ota-bias-bank",
+        "p26-bandgap-buffer",
+        "p27-four-channel-diff-bank",
+        "p28-cascode-mirror-bank6"
+      ],
+      "expectedCount": 6
+    },
+    "largeAnalogExtended": {
+      "ids": [
+        "p15-folded-cascode-ota",
+        "p17-fully-diff-ota-cmfb",
+        "p19-dual-domain-ota-pair",
+        "p23-large-ota-bias-mirror-60",
+        "p25-miller-ota-bias-bank",
+        "p26-bandgap-buffer",
+        "p27-four-channel-diff-bank",
+        "p28-cascode-mirror-bank6"
+      ],
+      "expectedCount": 8
+    },
+    "balancedOpFixed": {
+      "ids": [
+        "p13-pmos-diffpair-active-load",
+        "p14-cascode-mirror-multi-output",
+        "p19-dual-domain-ota-pair",
+        "p22-boosted-node",
+        "p23-large-ota-bias-mirror-60",
+        "p25-miller-ota-bias-bank",
+        "p26-bandgap-buffer",
+        "p27-four-channel-diff-bank",
+        "p28-cascode-mirror-bank6"
+      ],
+      "expectedCount": 9,
+      "frozenRelations": 581,
+      "frozenOffViolations": 65,
+      "frozenBalancedViolations": 32
+    }
+  },
+  "criteria": {
+    "P0_correctness": {
+      "newElectricalErrors": 0,
+      "implementedModesIndependentEvidence": true,
+      "noConfidentBadgesOnInvalidOp": true,
+      "overlayChangesLayout": false,
+      "overlayTriggersSimulation": false
+    },
+    "P0_separation": {
+      "preparedTestsExactGroupSets": true,
+      "noMixedGroupsOrForeignSignalWires": true,
+      "sharedContactsAndRailsPreserved": true,
+      "lockFailuresDiagnosed": true
+    },
+    "P0_integration": {
+      "browserExampleWorks": true,
+      "bothReposTests": true,
+      "typecheck": true,
+      "productionBuild": true,
+      "cleanBuildAndPortableStatic": true
+    },
+    "P1_demo": {
+      "set": "21 public demo examples, Semantic/continuous/Off",
+      "crossingsMax": 73,
+      "crossingsTarget": 56,
+      "amschemLdoMedium02Target": 8,
+      "eachRegressionOverLegacyAtLeast3Explained": true,
+      "setWireLengthMaxRatioToLegacy": 1.10
+    },
+    "P1_large": {
+      "set": "p19,p23,p25,p26,p27,p28 Strict plus separate p15/p17 report",
+      "medianLengthRatioToLegacyMax": 1.10,
+      "sumCrossingsRatioToLegacyMax": 1.10
+    },
+    "P1_opPlacement": {
+      "set": "Balanced on the same frozen 581 relations and same OP",
+      "mustNotWorsenViolationsVsFrozenV3": true,
+      "controlV3OffViolations": 65,
+      "controlV3BalancedViolations": 32
+    },
+    "P1_labels": {
+      "demoPermanentLabelWireConflictsMax": 114,
+      "demoPermanentLabelOverlapsMax": 16,
+      "badgeAndTooltipConflictsMeasuredSeparately": true
+    },
+    "P1_speed": {
+      "historicalGoalPlacementPlusRoutingRatioToLegacyMax": 2.0,
+      "reportAbsoluteAndV4OverV3": true,
+      "neverHideRegressionInCombinedPass": true
+    }
+  },
+  "suiteComposition": {
+    "netlistdraw": [
+      "npm run typecheck -w netlistdraw",
+      "npm run typecheck -w @netlistdraw/react",
+      "npm test -- packages/core/test/v4-engine.test.ts",
+      "npm test (full workspace suite)",
+      "npm run build"
+    ],
+    "mmo": [
+      "node --disable-warning=DEP0190 scripts/link-netlistdraw-local.mjs --build",
+      "npm test -w frontend -- src/lib/simulation/operatingPoint",
+      "node_modules/.bin/tsc --noEmit -p frontend/tsconfig.json",
+      "npm test",
+      "npm run build",
+      "benchmark:v3 manifest/criteria checks",
+      "benchmark:quick smoke and paired comparisons",
+      "benchmark:v3:generate for demo+historical+fixtures",
+      "benchmark:v3:build and benchmark:v3:verify",
+      "benchmark:v3:zip"
+    ],
+    "browserGui": [
+      "two local reproducible MMO examples for real GUI",
+      "static gallery with no-JS file:// and relative links",
+      "browser harness for MMO and NetlistDraw UI checks if available"
+    ]
+  },
+  "separationOfEvidence": {
+    "runKinds": ["pre-stage2 reproduced receipt", "post-fix verification", "final release receipt"],
+    "mustNotMergeTablesAcrossBuilds": true,
+    "missingRequiredField": "N/A with explicit reason; never PASS"
+  }
+}
