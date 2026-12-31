@@ -457,14 +457,33 @@ export function ensureAnalysis(netlist: string): EnsureAnalysisResult {
  * second one is dropped and reported.
  */
 export function dedupeDeviceLines(netlist: string): { netlist: string; dropped: string[] } {
-  const seen = new Set<string>();
+  // SPICE instance names are scoped: `X1` inside a subcircuit is independent
+  // of the top-level `X1` that instantiates the chip. Dedupe per scope so a
+  // child instance never drops the DUT instance at the top level.
+  const seenByScope = new Map<string, Set<string>>();
   const dropped: string[] = [];
   const kept: string[] = [];
+  let scope = "";
   for (const raw of netlist.split(/\r?\n/)) {
     const trimmed = raw.trim();
+    if (/^\.subckt\b/i.test(trimmed)) {
+      scope = `subckt:${(trimmed.split(/\s+/)[1] ?? "").toLowerCase()}`;
+      kept.push(raw);
+      continue;
+    }
+    if (/^\.ends\b/i.test(trimmed)) {
+      scope = "";
+      kept.push(raw);
+      continue;
+    }
     if (!trimmed || trimmed.startsWith("*") || trimmed.startsWith(".")) { kept.push(raw); continue; }
     const name = /^([A-Za-z]\w*)/.exec(trimmed)?.[1];
     if (!name) { kept.push(raw); continue; }
+    let seen = seenByScope.get(scope);
+    if (!seen) {
+      seen = new Set<string>();
+      seenByScope.set(scope, seen);
+    }
     const key = name.toLowerCase();
     if (seen.has(key)) { dropped.push(name); continue; }
     seen.add(key);

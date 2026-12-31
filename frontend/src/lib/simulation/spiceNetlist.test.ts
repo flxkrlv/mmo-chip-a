@@ -110,6 +110,20 @@ VDD VCC 0 DC 5
   expect(netlist.match(/VDD VCC/g)).toHaveLength(1);
 });
 
+test("dedupeDeviceLines keeps same-named instances in different subcircuit scopes", () => {
+  const { netlist, dropped } = dedupeDeviceLines(`.subckt bandgap GND ref VCC GND_1
+R1 ref GND 1k
+.ends bandgap
+.subckt chip GND VCC
+X1 GND ref VCC GND_1 bandgap
+.ends chip
+X1 GND VCC chip
+.op`);
+  expect(dropped).toEqual([]);
+  expect(netlist.match(/^X1 GND ref VCC GND_1 bandgap$/m)).toHaveLength(1);
+  expect(netlist.match(/^X1 GND VCC chip$/m)).toHaveLength(1);
+});
+
 test("the library offers a choice per device type, not per family", () => {
   // Every device type has its own options, so choosing one never selects the
   // other polarity or the other family.

@@ -85,8 +85,13 @@ resolves to 0 V with `status: "reference"` without needing a `v(0)` vector.
 ngspice names subcircuit-local nodes as `<instance>.<node>` and nests them
 further for subcircuits inside subcircuits (`x1.x1.net_35`). Legacy mapping
 only tried `instancePath.name`, so for a full DUT or a nested block it missed
-internal nets and mapped only top-level nodes such as VDD/GND (the observed
-`2 / 94` case). The current mapping derives explicit node paths from the
+internal nets and mapped only top-level nodes such as VDD/GND. (The observed
+`2 / 94` snapshot itself came from `dedupeDeviceLines` dropping the top-level
+DUT instance because a child subcircuit also used `X1`; dedupe is now scoped
+per subcircuit. With the DUT simulated, the hierarchy map below resolves the
+internal nets, e.g. 91 mapped of 94 MMO nets on `import-051b66d5e52b`.)
+
+The current mapping derives explicit node paths from the
 composed deck instead of guessing prefixes, suffixes or leaf names:
 
 - `parseHierarchyNetlist(netlist)` parses `.subckt`/`.ends`, continuation

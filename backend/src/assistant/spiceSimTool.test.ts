@@ -377,6 +377,35 @@ VDD VCC 0 DC 5
   );
 });
 
+test("tool keeps same-named instances in different subcircuit scopes", { skip: skipWithoutNgspice }, async () => {
+  const { text, result } = await executeSpiceSimTool({
+    dutNetlist: `.subckt leaf VCC out
+R1 VCC out 1k
+R2 out 0 1k
+.ends leaf
+
+.subckt chip VCC out
+X1 VCC out leaf
+.ends chip`,
+    testbench: `X1 VCC out chip
+VDD VCC 0 DC 5
+.op`,
+    binPath: NGSPICE ?? undefined,
+  });
+
+  assert.equal(result.success, true, result.error);
+  const parsed = JSON.parse(text);
+  assert.ok(
+    !parsed.notes.some((n: string) => /repeated device line/.test(n)),
+    `the top-level DUT instance must not be dropped as a repeat, got ${JSON.stringify(parsed.notes)}`,
+  );
+  assert.ok(parsed.variables.includes("v(out)"), "the DUT must be simulated");
+  assert.ok(
+    Math.abs(parsed.sampleData["v(out)"].last - 2.5) < 1e-6,
+    `expected the leaf divider to bias out at 2.5 V, got ${parsed.sampleData["v(out)"].last}`,
+  );
+});
+
 test("tool applies the requested standard model", { skip: skipWithoutNgspice }, async () => {
   const { text, result } = await executeSpiceSimTool({
     dutNetlist: `.subckt dut VCC out
