@@ -44,7 +44,7 @@ try {
       await card.waitFor();
       if (suffix === "regions") {
         const popup = await card.innerText();
-        assert.ok(popup.includes(language === "ru" ? "База" : "Base"));
+        assert.match(popup, language === "ru" ? /B · База/ : /B · Base\b/);
         assert.doesNotMatch(popup, /Bulk|Подложка/);
       }
       await page.mouse.move(5, 5);
@@ -52,6 +52,18 @@ try {
       if (suffix === "regions") {
         const geometry = () => page.locator("[data-device-id]").evaluateAll(nodes => nodes.map(n => [n.dataset.deviceId, n.getAttribute("transform")]));
         const before = await geometry();
+        const toggleBadges = async () => {
+          await page.getByRole("button", { name: "Layout settings", exact: true }).click();
+          await page.getByTestId("toggle-show-operating-region").click();
+          await page.keyboard.press("Escape");
+        };
+        await toggleBadges();
+        assert.equal(await badges.count(), 0);
+        assert.ok(await page.locator("[data-device-id] [data-region-tone]").count() > 0);
+        await toggleBadges();
+        await badges.first().waitFor();
+        assert.equal(await codes(), expected);
+        assert.deepEqual(await geometry(), before);
         const temp = page.locator("input[placeholder='27']").first();
         await temp.fill("28");
         await page.locator('[data-region-notice-kind="stale"]').waitFor();
