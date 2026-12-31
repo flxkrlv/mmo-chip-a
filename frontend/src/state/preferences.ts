@@ -43,6 +43,10 @@ import {
   type LayoutShapePreference
 } from "../lib/schematic/layoutShape";
 import {
+  envDefaultExperimentalV4,
+  envDefaultSeparateIndependentGroups
+} from "../lib/schematic/v4Flags";
+import {
   ANNOTATION_KIND_VALUES,
   type AnnotationKind
 } from "./annotationKinds";
@@ -449,6 +453,14 @@ interface PreferencesState {
   voltageInfluence: "low" | "balanced" | "high";
   /** Independent DC voltage overlay on the interactive schematic. */
   showNodeVoltages: boolean;
+  /** Show numeric operating-region badges on MOS/BJT symbols. */
+  showOperatingRegions: boolean;
+  /** Tint MOS/BJT markers by operating region. */
+  colorByOperatingRegion: boolean;
+  /** Group placement by connectivity after excluding confirmed supply rails. */
+  separateIndependentGroups: boolean;
+  /** Experimental Analog v4 placement defaults. */
+  experimentalV4: boolean;
   /** Supply-oriented layout shape preference; `legacy` keeps old behavior. */
   layoutShape: LayoutShapePreference;
   /** Placement-stage maximum device rows; null = no active limit. */
@@ -668,6 +680,10 @@ interface PreferencesActions {
   setUseOperatingPoint: (v: boolean) => void;
   setVoltageInfluence: (v: "low" | "balanced" | "high") => void;
   setShowNodeVoltages: (v: boolean) => void;
+  setShowOperatingRegions: (v: boolean) => void;
+  setColorByOperatingRegion: (v: boolean) => void;
+  setSeparateIndependentGroups: (v: boolean) => void;
+  setExperimentalV4: (v: boolean) => void;
   setLayoutShape: (v: LayoutShapePreference) => void;
   setMaxDeviceRows: (v: number | null) => void;
   setRowLimitMode: (v: "soft" | "strict") => void;
@@ -845,6 +861,10 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
         useOperatingPoint: false,
         voltageInfluence: "balanced",
         showNodeVoltages: false,
+        showOperatingRegions: false,
+        colorByOperatingRegion: false,
+        separateIndependentGroups: envDefaultSeparateIndependentGroups(),
+        experimentalV4: envDefaultExperimentalV4(),
         layoutShape: envDefaultLayoutShape(),
         maxDeviceRows: null,
         lastCustomMaxDeviceRows: null,
@@ -1271,6 +1291,11 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
               v === "low" || v === "balanced" || v === "high" ? v : "balanced"
           }),
         setShowNodeVoltages: (v) => set({ showNodeVoltages: v }),
+        setShowOperatingRegions: (v) => set({ showOperatingRegions: v === true }),
+        setColorByOperatingRegion: (v) => set({ colorByOperatingRegion: v === true }),
+        setSeparateIndependentGroups: (v) =>
+          set({ separateIndependentGroups: v === true }),
+        setExperimentalV4: (v) => set({ experimentalV4: v === true }),
         setLayoutShape: (v) =>
           set((state) =>
             transitionLayoutShapePreference(
@@ -1307,7 +1332,7 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
       }),
       {
         name: "mmo-chip-preferences",
-        version: 4,
+        version: 5,
         // v1 stored the label size as a preset index (0=S, 1=M, 2=L); it is
         // a factor now. v3 adds the optional operating-point layout keys and
         // sanitizes persisted enum/row-limit values.
@@ -1342,6 +1367,15 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
               p.lastCustomMaxDeviceRows = shape.lastCustomMaxDeviceRows;
               p.rowLimitMode = shape.rowLimitMode;
             }
+            if (version < 5) {
+              // v4 predates the region overlay and grouped placement flags.
+              // Saved settings opt in explicitly; env defaults apply only to
+              // fresh installs.
+              if (p.showOperatingRegions !== true) p.showOperatingRegions = false;
+              if (p.colorByOperatingRegion !== true) p.colorByOperatingRegion = false;
+              if (p.separateIndependentGroups !== true) p.separateIndependentGroups = false;
+              if (p.experimentalV4 !== true) p.experimentalV4 = false;
+            }
           }
           return persisted;
         },
@@ -1365,6 +1399,17 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
               ? merged.voltageInfluence
               : "balanced";
           merged.showNodeVoltages = merged.showNodeVoltages === true;
+          merged.showOperatingRegions = merged.showOperatingRegions === true;
+          merged.colorByOperatingRegion = merged.colorByOperatingRegion === true;
+          if (raw) {
+            // Missing v4 flags in persisted payloads stay off; fresh-install
+            // env defaults must not change saved settings.
+            merged.separateIndependentGroups = raw.separateIndependentGroups === true;
+            merged.experimentalV4 = raw.experimentalV4 === true;
+          } else {
+            merged.separateIndependentGroups = merged.separateIndependentGroups === true;
+            merged.experimentalV4 = merged.experimentalV4 === true;
+          }
           if (raw) {
             // Persisted payloads predating schema v4 lack layoutShape: they
             // normalize to legacy unless a positive row limit selects Custom.
@@ -1518,6 +1563,10 @@ export const usePreferences = create<PreferencesState & PreferencesActions>()(
           useOperatingPoint: state.useOperatingPoint,
           voltageInfluence: state.voltageInfluence,
           showNodeVoltages: state.showNodeVoltages,
+          showOperatingRegions: state.showOperatingRegions,
+          colorByOperatingRegion: state.colorByOperatingRegion,
+          separateIndependentGroups: state.separateIndependentGroups,
+          experimentalV4: state.experimentalV4,
           layoutShape: state.layoutShape,
           maxDeviceRows: state.maxDeviceRows,
           lastCustomMaxDeviceRows: state.lastCustomMaxDeviceRows,

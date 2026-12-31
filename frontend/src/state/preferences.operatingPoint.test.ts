@@ -49,7 +49,7 @@ test("operating-point layout preferences default off and persist validated value
   });
 
   const written = JSON.parse(saved.get(KEY)!) as { version: number; state: Record<string, unknown> };
-  expect(written.version).toBe(4);
+  expect(written.version).toBe(5);
   expect(written.state).toMatchObject({
     useOperatingPoint: true,
     voltageInfluence: "high",
