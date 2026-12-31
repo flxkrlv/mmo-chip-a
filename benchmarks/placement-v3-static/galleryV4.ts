@@ -418,17 +418,28 @@ function modeSummary(layout: any, scene: SchematicScene, rendered: { width: numb
   };
 }
 
-function injectGroupOverlay(svg: string, groups: any[]): string {
+function injectGroupOverlay(svg: string, groups: any[], bounds: { x: number; y: number; width: number; height: number }): string {
   const colors = ["#0f766e", "#7e22ce", "#b45309", "#1d4ed8"];
+  const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
+  const pad = 3;
+  const minX = bounds.x + pad;
+  const minY = bounds.y + pad;
+  const maxX = bounds.x + bounds.width - pad;
+  const maxY = bounds.y + bounds.height - pad;
   const parts = groups.map((g, index) => {
     const b = g.bbox;
     if (!b) return "";
     const color = colors[index % colors.length];
     const label = `${g.id}${g.service ? " (service)" : ""}: ${g.members.join(", ")}`;
-    const x = Math.min(b.right - 30, b.left + 5);
-    const y = b.top + 13;
+    const left = clamp(b.left, minX, maxX - 10);
+    const top = clamp(b.top, minY, maxY - 10);
+    const right = clamp(b.right, left + 10, maxX);
+    const bottom = clamp(b.bottom, top + 10, maxY);
+    const estWidth = label.length * 6.1 + 8;
+    const x = clamp(left + 5, minX + 2, Math.max(minX + 2, maxX - estWidth));
+    const y = clamp(top + 13, minY + 12, maxY - 4);
     return `<g data-v4-group="${esc(g.id)}" data-v4-group-members="${esc(g.members.join(","))}" data-v4-group-service="${g.service ? "true" : "false"}">` +
-      `<rect x="${fmtNum(b.left, 2)}" y="${fmtNum(b.top, 2)}" width="${fmtNum(b.right - b.left, 2)}" height="${fmtNum(b.bottom - b.top, 2)}" rx="6" fill="${color}" fill-opacity="0.05" stroke="${color}" stroke-width="2" stroke-dasharray="${g.service ? "5 3" : "8 4"}"/>` +
+      `<rect x="${fmtNum(left, 2)}" y="${fmtNum(top, 2)}" width="${fmtNum(right - left, 2)}" height="${fmtNum(bottom - top, 2)}" rx="6" fill="${color}" fill-opacity="0.05" stroke="${color}" stroke-width="1.5" stroke-dasharray="${g.service ? "5 3" : "8 4"}"/>` +
       `<text x="${fmtNum(x, 2)}" y="${fmtNum(y, 2)}" font-size="10" font-weight="700" fill="${color}" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" paint-order="stroke" stroke="#ffffff" stroke-width="3" stroke-linejoin="round">${esc(label)}</text>` +
       `</g>`;
   }).join("");
@@ -459,7 +470,7 @@ async function runGroupFixture(distDir: string, file: string, key: string, title
     result.svg[mode] = { path: relPath, width: rendered.width, height: rendered.height };
     if (mode === "v4") {
       const groups = (summary.components as any)?.groups ?? [];
-      const overlay = injectGroupOverlay(rendered.svg, groups);
+      const overlay = injectGroupOverlay(rendered.svg, groups, rendered.bounds);
       const overlayRel = `v4/groups-${key}-v4-groups-overlay.svg`;
       writeFileSync(path.join(distDir, overlayRel), overlay, "utf8");
       result.svg.overlay = { path: overlayRel, width: rendered.width, height: rendered.height };
