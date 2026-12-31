@@ -334,7 +334,8 @@ function SpiceSimulator({
     fetchLatestSpiceHandoff(dieId)
       .then((record) => {
         if (cancelled || !record?.netlist) return;
-        if (record.autoOpen) {
+        if (record.autoOpen && record.autoRunOp && record.dcSetup?.mode === "dcSetup"
+          && /^v4-demo-(regions|groups-separated|groups-bridged)$/.test(dieId) && ngspiceMode === "wasm") {
           setHandoff(record);
         } else {
           setAgentRun(record);
@@ -346,7 +347,7 @@ function SpiceSimulator({
     return () => {
       cancelled = true;
     };
-  }, [dieId, setHandoff]);
+  }, [dieId, setHandoff, ngspiceMode]);
 
   useEffect(() => {
     if (!handoff || handoff.dieId !== dieId) return;
@@ -370,7 +371,7 @@ function SpiceSimulator({
     // the netlist agree instead of falling back to "the whole chip".
     const dut = detectDutName(handoff.netlist);
     const matchedSubckt = dut && allSubcircuits.some((s) => s.name === dut) ? dut : null;
-    if (matchedSubckt) setSelectedSubcircuit(matchedSubckt);
+    setSelectedSubcircuit(matchedSubckt);
     // The agent's DUT and models take over — but only until the user picks a
     // different subcircuit, which means they want the page's own back.
     setHandedDut(handoff.dut !== null ? { netlist: handoff.dut, name: dut } : null);
@@ -384,7 +385,6 @@ function SpiceSimulator({
         handoff.dcSetup,
       );
       setDcSetupImportTick((n) => n + 1);
-      if (handoff.autoRunOp) setAutoRunOpNonce((n) => n + 1);
     }
     setPendingHandoff(handoff);
   }, [
@@ -406,8 +406,18 @@ function SpiceSimulator({
     setCustomModels(pendingHandoff.customModels);
     setModelSelection(pendingHandoff.modelSelection);
     setPendingHandoff(null);
-    setHandoffRunNonce((n) => n + 1);
+    // Start exactly one simulation after models/directives have reached the workspace.
+    if (pendingHandoff.autoRunOp && isDcSetupConfig(pendingHandoff.dcSetup)) {
+      setAutoRunOpNonce((n) => n + 1);
+    } else {
+      setHandoffRunNonce((n) => n + 1);
+    }
   }, [pendingHandoff, setDirectives, setCustomModels, setModelSelection]);
+
+  // Consume the one-shot request so switching DUT cannot replay it on remount.
+  useEffect(() => {
+    if (autoRunOpNonce) setAutoRunOpNonce(0);
+  }, [autoRunOpNonce]);
 
   // Run the handed-over netlist once. By now the handoff has been recomposed
   // through the page's own fields, so `runRef` holds the fresh netlist.
