@@ -1,9 +1,22 @@
 import { describe, expect, test } from "vitest";
 import {
+  canApplySpiceHandoff,
   handoffFromNetlist,
   isDcSetupConfig,
   isSpiceHandoffView,
+  type SpiceHandoffReadyState,
 } from "./spiceHandoff";
+
+const readyState: SpiceHandoffReadyState = {
+  engineReady: true,
+  dieId: "die",
+  loadedDieId: "die",
+  spiceConfigLoaded: true,
+  hasAnnotations: true,
+  hasNetlist: true,
+  activeProjectDieId: "die",
+  projectNamesLoaded: true,
+};
 
 const dcSetup = {
   mode: "dcSetup" as const,
@@ -43,6 +56,24 @@ describe("spice handoff demo fields", () => {
     expect(isSpiceHandoffView("netlist")).toBe(true);
     expect(isSpiceHandoffView("other")).toBe(false);
     expect(isSpiceHandoffView(undefined)).toBe(false);
+  });
+
+  test("handoff applies only once every project prerequisite is loaded", () => {
+    expect(canApplySpiceHandoff(readyState)).toBe(true);
+    const blocked: Array<Partial<SpiceHandoffReadyState>> = [
+      { engineReady: false },
+      { loadedDieId: null },
+      { loadedDieId: "other-die" },
+      { spiceConfigLoaded: false },
+      { hasAnnotations: false },
+      { hasNetlist: false },
+      { activeProjectDieId: null },
+      { activeProjectDieId: "other-die" },
+      { projectNamesLoaded: false },
+    ];
+    for (const patch of blocked) {
+      expect(canApplySpiceHandoff({ ...readyState, ...patch }), JSON.stringify(patch)).toBe(false);
+    }
   });
 
   test("DC Setup payload validation rejects malformed configs", () => {

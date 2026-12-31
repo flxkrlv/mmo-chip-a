@@ -34,9 +34,15 @@ import { useModelFile, useDirectives, useModelSelection } from "../lib/simulatio
 import { extractModelCards } from "shared/spiceModels";
 import { buildTestbenchViewNetlist, splitSimulationSections } from "shared/spiceNetlist";
 import { useAssistantSession } from "../state/assistantSession";
-import { useSpiceHandoff, isDcSetupConfig, isSpiceHandoffView, type SpiceHandoff } from "../state/spiceHandoff";
+import { useSpiceHandoff, isDcSetupConfig, isSpiceHandoffView, canApplySpiceHandoff, type SpiceHandoff } from "../state/spiceHandoff";
 import { fetchLatestSpiceHandoff } from "../api/spiceHandoff";
-import { setActiveProject, flushProjectDeviceNames } from "../state/analogDeviceNames";
+import {
+  setActiveProject,
+  flushProjectDeviceNames,
+  useAnalogNamesVersion,
+  getActiveProjectDieId,
+  isProjectNamesLoaded,
+} from "../state/analogDeviceNames";
 import { operatingPointStore } from "../lib/simulation/operatingPoint/store";
 import { scopeForDut } from "../lib/simulation/operatingPoint/integration";
 import type { SpiceSimulationOutput } from "../lib/simulation/types";
@@ -121,11 +127,19 @@ function SpiceSimulator({
   const analogOverrides = usePreferences((s) => (s as any).analogOverrides ?? {});
 
   const [spiceConfig, setSpiceConfig] = useState<SpiceConfig>({});
+  const [spiceConfigLoaded, setSpiceConfigLoaded] = useState(false);
   useEffect(() => {
     let cancelled = false;
-    loadSpiceConfig(dieId).then((cfg) => { if (!cancelled) setSpiceConfig(cfg); });
+    setSpiceConfigLoaded(false);
+    loadSpiceConfig(dieId).then((cfg) => {
+      if (!cancelled) {
+        setSpiceConfig(cfg);
+        setSpiceConfigLoaded(true);
+      }
+    });
     return () => { cancelled = true; };
   }, [dieId]);
+  const namesVer = useAnalogNamesVersion((s) => s.v);
 
   const mergedConfig: SpiceConfig = useMemo(
     () => mergeOperatingPointSpiceConfig(spiceConfig, sheetRPrefs, capDensityPref),
@@ -337,6 +351,17 @@ function SpiceSimulator({
   useEffect(() => {
     if (!handoff || handoff.dieId !== dieId) return;
     if (appliedHandoffRef.current === String(handoff.at)) return;
+    const ready = canApplySpiceHandoff({
+      engineReady,
+      dieId,
+      loadedDieId: die?.id,
+      spiceConfigLoaded,
+      hasAnnotations: Boolean(annotations),
+      hasNetlist: Boolean(netlistResult.data),
+      activeProjectDieId: getActiveProjectDieId(),
+      projectNamesLoaded: isProjectNamesLoaded(),
+    });
+    if (!ready) return;
     appliedHandoffRef.current = String(handoff.at);
     setNetlistOverride(null);
     setAgentOpen(false);
@@ -362,7 +387,10 @@ function SpiceSimulator({
       if (handoff.autoRunOp) setAutoRunOpNonce((n) => n + 1);
     }
     setPendingHandoff(handoff);
-  }, [handoff, dieId, allSubcircuits, moduleName]);
+  }, [
+    handoff, dieId, allSubcircuits, moduleName,
+    engineReady, die?.id, spiceConfigLoaded, annotations, netlistResult.data, namesVer,
+  ]);
 
   /**
    * Land the handed-over pieces in page state.

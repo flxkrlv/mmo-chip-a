@@ -85,6 +85,35 @@ export function handoffSections(netlist: string): HandoffSections {
   return { dut: split.dut, directives, modelCards, modelSelection: selection, customModels };
 }
 
+/**
+ * Whether the SPICE page has loaded enough of the project to apply a handoff
+ * and auto-run it. Applying earlier resolves the DUT name and DC Setup scope
+ * against an empty module/name store, and the one-shot auto-run would be lost
+ * because the simulator engine is not ready yet.
+ */
+export interface SpiceHandoffReadyState {
+  engineReady: boolean;
+  dieId: string;
+  loadedDieId: string | null | undefined;
+  spiceConfigLoaded: boolean;
+  hasAnnotations: boolean;
+  hasNetlist: boolean;
+  activeProjectDieId: string | null;
+  projectNamesLoaded: boolean;
+}
+
+export function canApplySpiceHandoff(state: SpiceHandoffReadyState): boolean {
+  return (
+    state.engineReady &&
+    state.loadedDieId === state.dieId &&
+    state.spiceConfigLoaded &&
+    state.hasAnnotations &&
+    state.hasNetlist &&
+    state.activeProjectDieId === state.dieId &&
+    state.projectNamesLoaded
+  );
+}
+
 /** Build a handoff payload out of a simulated netlist. */
 export function handoffFromNetlist(input: {
   dieId: string;
