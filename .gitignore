@@ -1,5 +1,7 @@
 node_modules/
 .tools/
+.env.local
+.env.*.local
 dist/
 coverage/
 .DS_Store
