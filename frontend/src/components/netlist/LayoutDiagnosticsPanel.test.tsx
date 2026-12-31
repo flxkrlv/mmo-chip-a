@@ -175,4 +175,76 @@ describe("LayoutDiagnosticsPanel", () => {
       .toContain("Layout diagnostics unavailable");
     expect(renderToStaticMarkup(<LayoutDiagnosticsPanel diagnostics={null} />)).toBe("");
   });
+
+  test("renders independent-group diagnostics, locks, bbox, graph distinction and debug JSON", () => {
+    const v3: LayoutDiagnostics = {
+      ...diagnostics,
+      placementVersion: "v3",
+      components: {
+        groups: [
+          {
+            members: ["M1", "M2"],
+            signals: [3, 5],
+            service: false,
+            bbox: { left: 10.4, right: 120.6, top: 20.2, bottom: 80.9 },
+          },
+          {
+            members: ["M3"],
+            signals: [],
+            service: true,
+          },
+        ],
+        excluded: [1, 2],
+        violations: [],
+        elapsedMs: 1.234,
+      },
+    };
+    const markup = renderToStaticMarkup(
+      <LayoutDiagnosticsPanel diagnostics={v3} groupLockedKeys={["M1"]} />,
+    );
+    expect(markup).toContain('data-testid="layout-diagnostics-groups"');
+    expect(markup).toContain("Independent groups");
+    expect(markup).toContain("Groups: 2");
+    expect(markup).toContain("Excluded rails: net1, net2");
+    expect(markup).toContain("Grouping time: 1.2 ms");
+    expect(markup).toContain("Residual conflicts: none");
+    expect(markup).toContain('data-testid="layout-diagnostics-group-0"');
+    expect(markup).toContain("M1, M2");
+    expect(markup).toContain("Members: M1, M2");
+    expect(markup).toContain("Signals: net3, net5");
+    expect(markup).toContain("1 locked");
+    expect(markup).toContain("bbox 10, 20 – 121, 81");
+    expect(markup).toContain("rail-only");
+    expect(markup).toContain("Graph Hide VDD/GND distinction");
+    expect(markup).toContain("Graph visually filters");
+    expect(markup).toContain("&quot;components&quot;");
+    expect(markup).toContain("&quot;groupLockedKeys&quot;");
+    expect(markup).toContain("M1");
+  });
+
+  test("shows group diagnostics with violations and v3 no-groups note", () => {
+    const failed: LayoutDiagnostics = {
+      ...diagnostics,
+      placementVersion: "v3",
+      components: {
+        groups: [{ members: ["M1"], signals: [7], service: false }],
+        excluded: [],
+        violations: ["group 1 overlaps group 2"],
+        elapsedMs: 0.4,
+      },
+    };
+    const withViolations = renderToStaticMarkup(<LayoutDiagnosticsPanel diagnostics={failed} />);
+    expect(withViolations).toContain("Excluded rails: none");
+    expect(withViolations).toContain("group 1 overlaps group 2");
+    expect(withViolations).not.toContain("Residual conflicts: none");
+
+    const noGroups = renderToStaticMarkup(
+      <LayoutDiagnosticsPanel diagnostics={{ ...diagnostics, placementVersion: "v3" }} />,
+    );
+    expect(noGroups).toContain('data-testid="layout-diagnostics-groups"');
+    expect(noGroups).toContain("No grouping performed");
+
+    const legacy = renderToStaticMarkup(<LayoutDiagnosticsPanel diagnostics={diagnostics} />);
+    expect(legacy).not.toContain('data-testid="layout-diagnostics-groups"');
+  });
 });

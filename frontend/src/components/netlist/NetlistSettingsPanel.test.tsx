@@ -34,6 +34,10 @@ function makeOperatingPoint(
     setVoltageInfluence: () => {},
     showNodeVoltages: false,
     setShowNodeVoltages: () => {},
+    showOperatingRegions: false,
+    setShowOperatingRegions: () => {},
+    colorByOperatingRegion: false,
+    setColorByOperatingRegion: () => {},
     resolution: makeResolution(),
     scopeLabel: "DUT: bandgap",
     runError: null,
@@ -48,6 +52,9 @@ function renderPanel(overrides: {
   layoutShape?: "legacy" | "analog" | "compact" | "wide" | "custom";
   maxDeviceRows?: number | null;
   rowLimitMode?: "soft" | "strict";
+  separateIndependentGroups?: boolean;
+  experimentalV4?: boolean;
+  groupingPending?: boolean;
   operatingPoint?: Partial<OperatingPointPanelProps>;
 } = {}) {
   return renderToStaticMarkup(
@@ -64,6 +71,11 @@ function renderPanel(overrides: {
         setLayoutEngine={() => {}}
         layoutShape={overrides.layoutShape ?? "legacy"}
         setLayoutShape={() => {}}
+        separateIndependentGroups={overrides.separateIndependentGroups ?? false}
+        setSeparateIndependentGroups={() => {}}
+        experimentalV4={overrides.experimentalV4 ?? false}
+        setExperimentalV4={() => {}}
+        groupingPending={overrides.groupingPending ?? false}
         rails="auto"
         setRails={() => {}}
         maxDeviceRows={overrides.maxDeviceRows ?? null}
@@ -336,5 +348,58 @@ describe("NetlistSettingsPanel — operating-point and vertical placement groups
     expect(markup).toContain("Supply looks floating (heuristic)");
     expect(markup).toContain("Hint confidence");
     expect(markup).toContain("0.82–1.00");
+  });
+
+  test("operating-region toggles are independent, default off and next to DC voltages", () => {
+    const off = renderPanel({ operatingPoint: { enabled: false, showNodeVoltages: false } });
+    expect(off).toContain("Show DC voltages on schematic");
+    expect(off).toContain("Show operating region");
+    expect(off).toContain("Color by operating region");
+    const regionInput = /<input[^>]*data-testid="toggle-show-operating-region"[^>]*>/.exec(off)?.[0] ?? "";
+    const colorInput = /<input[^>]*data-testid="toggle-color-by-operating-region"[^>]*>/.exec(off)?.[0] ?? "";
+    expect(regionInput).not.toContain("checked");
+    expect(colorInput).not.toContain("checked");
+    // Toggles do not depend on OP-guided placement (enabled=false, voltages=false).
+    expect(off).not.toContain('data-testid="region-no-data-hint"');
+
+    const on = renderPanel({
+      operatingPoint: {
+        enabled: false,
+        showNodeVoltages: false,
+        showOperatingRegions: true,
+        colorByOperatingRegion: true,
+        resolution: makeResolution({ status: "disabled", regionPoints: [] }),
+      },
+    });
+    const regionOn = /<input[^>]*data-testid="toggle-show-operating-region"[^>]*>/.exec(on)?.[0] ?? "";
+    const colorOn = /<input[^>]*data-testid="toggle-color-by-operating-region"[^>]*>/.exec(on)?.[0] ?? "";
+    expect(regionOn).toContain("checked");
+    expect(colorOn).toContain("checked");
+    expect(on).toContain('data-testid="region-no-data-hint"');
+    expect(on).toContain("No fresh operating point data");
+  });
+
+  test("independent-groups toggle, explanation, v4 toggle and pending Arrange notice", () => {
+    const idle = renderPanel({
+      layoutShape: "analog",
+      separateIndependentGroups: true,
+      experimentalV4: true,
+    });
+    expect(idle).toContain('data-testid="independent-groups-section"');
+    expect(idle).toContain("Separate independent groups");
+    expect(idle).toContain("Group by connections without shared power rails");
+    expect(idle).toContain("No subcircuits, cells or net aliases are created");
+    expect(idle).toContain("Experimental Analog v4 placement");
+    expect(idle).toContain("applies on the next explicit Arrange");
+    expect(idle).not.toContain('data-testid="grouping-pending-notice"');
+    const groupInput = /<input[^>]*data-testid="toggle-separate-independent-groups"[^>]*>/.exec(idle)?.[0] ?? "";
+    expect(groupInput).toContain("checked");
+    const pending = renderPanel({
+      layoutShape: "analog",
+      separateIndependentGroups: true,
+      groupingPending: true,
+    });
+    expect(pending).toContain('data-testid="grouping-pending-notice"');
+    expect(pending).toContain("Grouping will apply on the next explicit Arrange.");
   });
 });

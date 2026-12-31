@@ -16,6 +16,8 @@ export interface LayoutDiagnosticsPanelProps {
   running?: boolean;
   /** Real simulation duration in ms from the operating-point snapshot. */
   simulationMs?: number;
+  /** Visible locked device keys for the current scope (group diagnostics). */
+  groupLockedKeys?: readonly string[];
 }
 
 const ms = (value: number | undefined) =>
@@ -32,6 +34,7 @@ export function LayoutDiagnosticsPanel({
   diagnostics,
   running = false,
   simulationMs,
+  groupLockedKeys,
 }: LayoutDiagnosticsPanelProps) {
   const { t } = useI18n();
   if (!diagnostics && !running) return null;
@@ -165,29 +168,35 @@ export function LayoutDiagnosticsPanel({
       ?? search.candidates.find((candidate) => candidate.accepted)
     : undefined;
 
-  const debugObject = diagnostics && search
+  const components = diagnostics?.components;
+  const showGroupDiagnostics = !!components || diagnostics?.placementVersion === "v3";
+  const groupLocked = new Set(groupLockedKeys ?? []);
+
+  const debugObject = diagnostics && (search || components)
     ? {
         placementVersion: diagnostics.placementVersion,
-        shape: search.shape,
-        requestedShape: search.requestedShape,
-        backend: {
-          requested: search.backendRequested,
-          selected: search.backendSelected,
-          fallbackReason: search.backendFallbackReason,
-        },
+        shape: search?.shape,
+        requestedShape: search?.requestedShape,
+        backend: search
+          ? {
+              requested: search.backendRequested,
+              selected: search.backendSelected,
+              fallbackReason: search.backendFallbackReason,
+            }
+          : undefined,
         dimensions: selectedCandidate
           ? { width: selectedCandidate.width, height: selectedCandidate.height }
           : undefined,
-        candidateCount: search.candidateCount,
-        selectedHeight: search.selectedHeight,
-        naturalHeight: search.naturalHeight,
-        baselineRows: search.baselineRows,
-        logicalRows: search.logicalRows,
-        selectedCandidate: search.selectedCandidate,
-        dominanceFiltered: search.dominanceFiltered,
-        cost: search.cost,
-        request: search.request,
-        rejections: search.candidates
+        candidateCount: search?.candidateCount,
+        selectedHeight: search?.selectedHeight,
+        naturalHeight: search?.naturalHeight,
+        baselineRows: search?.baselineRows,
+        logicalRows: search?.logicalRows,
+        selectedCandidate: search?.selectedCandidate,
+        dominanceFiltered: search?.dominanceFiltered,
+        cost: search?.cost,
+        request: search?.request,
+        rejections: search ? search.candidates
           .filter((candidate) => !candidate.accepted)
           .map((candidate) => ({
             id: candidate.id,
@@ -195,17 +204,19 @@ export function LayoutDiagnosticsPanel({
             actualRows: candidate.actualRows,
             reason: candidate.reason,
             costTotal: candidate.cost?.total,
-          })),
-        candidates: search.candidates,
-        rails: {
+          })) : undefined,
+        candidates: search?.candidates,
+        rails: search ? {
           mode: search.railMode,
           effective: search.railModeEffective,
           domains: search.supplyDomains,
           rails: search.supplyRails,
           conflicts: search.supplyConflicts,
-        },
-        opRelations: search.opRelations,
-        timings: search.timings,
+        } : undefined,
+        opRelations: search?.opRelations,
+        timings: search?.timings,
+        components,
+        groupLockedKeys: groupLocked.size > 0 ? [...groupLocked] : undefined,
         warnings: diagnostics.warnings,
         confidenceWarnings: diagnostics.confidenceWarnings,
       }
@@ -377,6 +388,69 @@ export function LayoutDiagnosticsPanel({
                 })}
               </span>
             </div>
+            {showGroupDiagnostics && (
+              <div
+                data-testid="layout-diagnostics-groups"
+                style={{ gridColumn: "1 / -1", marginTop: 4, paddingTop: 4, borderTop: "1px dashed var(--l2)" }}
+              >
+                <div style={{ ...labelStyle, fontWeight: 600 }}>{t("operatingPoint:groups.diagTitle")}</div>
+                {components ? (
+                  <>
+                    <div>{t("operatingPoint:groups.diagGroups")}: {components.groups.length}</div>
+                    <div>
+                      {t("operatingPoint:groups.diagExcluded")}:{" "}
+                      {components.excluded.length > 0
+                        ? components.excluded.map(nameOf).join(", ")
+                        : t("operatingPoint:groups.noExcluded")}
+                    </div>
+                    <div>{t("operatingPoint:groups.diagElapsed")}: {ms(components.elapsedMs)}</div>
+                    <div>{t("operatingPoint:groups.diagReasons")}: {t("operatingPoint:groups.policy")}</div>
+                    <div>
+                      {t("operatingPoint:groups.diagViolations")}:{" "}
+                      {components.violations.length > 0
+                        ? components.violations.join("; ")
+                        : t("operatingPoint:groups.noViolations")}
+                    </div>
+                    <ul style={{ margin: "2px 0 0", paddingLeft: 14 }}>
+                      {components.groups.map((group, index) => {
+                        const lockedCount = group.members.filter((key) => groupLocked.has(key)).length;
+                        return (
+                          <li key={`group-${index}`} data-testid={`layout-diagnostics-group-${index}`}>
+                            <strong>{t("operatingPoint:groups.groupLabel", { index: index + 1 })}</strong>
+                            {" · "}
+                            {t("operatingPoint:groups.members", { count: group.members.length })}
+                            {group.service ? ` · ${t("operatingPoint:groups.service")}` : ""}
+                            {lockedCount > 0 ? ` · ${t("operatingPoint:groups.lockCount", { count: lockedCount })}` : ""}
+                            <div>
+                              {t("operatingPoint:groups.diagMembers")}: {group.members.join(", ")}
+                            </div>
+                            <div>
+                              {t("operatingPoint:groups.diagSignals")}:{" "}
+                              {group.signals.length > 0 ? group.signals.map(nameOf).join(", ") : "—"}
+                            </div>
+                            {group.bbox && (
+                              <div>
+                                {t("operatingPoint:groups.bbox", {
+                                  left: Math.round(group.bbox.left),
+                                  top: Math.round(group.bbox.top),
+                                  right: Math.round(group.bbox.right),
+                                  bottom: Math.round(group.bbox.bottom),
+                                })}
+                              </div>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </>
+                ) : (
+                  <div>{t("operatingPoint:groups.noGroups")}</div>
+                )}
+                <div style={{ marginTop: 3 }}>
+                  {t("operatingPoint:groups.diagGraphNote")}: {t("operatingPoint:groups.graphDistinction")}
+                </div>
+              </div>
+            )}
             <div style={rowStyle}><span style={labelStyle}>{t("operatingPoint:layout.diagSimulationTime")}</span><span style={valueStyle}>{ms(simulationMs)}</span></div>
             <div style={rowStyle}><span style={labelStyle}>{t("operatingPoint:layout.diagPlacementTime")}</span><span style={valueStyle}>{ms(diagnostics.placementMs)}</span></div>
             <div style={rowStyle}><span style={labelStyle}>{t("operatingPoint:layout.diagRoutingTime")}</span><span style={valueStyle}>{ms(diagnostics.routingMs)}</span></div>

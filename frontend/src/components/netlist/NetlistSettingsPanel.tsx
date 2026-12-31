@@ -57,6 +57,11 @@ export interface OperatingPointPanelProps {
   setVoltageInfluence: (v: ElectricalInfluence) => void;
   showNodeVoltages: boolean;
   setShowNodeVoltages: (v: boolean) => void;
+  /** Independent operating-region overlays (default off; do not affect placement/DC voltages). */
+  showOperatingRegions: boolean;
+  setShowOperatingRegions: (v: boolean) => void;
+  colorByOperatingRegion: boolean;
+  setColorByOperatingRegion: (v: boolean) => void;
   resolution: OperatingPointLayoutResolution;
   scopeLabel: string;
   runError?: string | null;
@@ -80,6 +85,14 @@ type Props = {
   setLayoutEngine: (v: LayoutEngineOption) => void;
   layoutShape: LayoutShapePreference;
   setLayoutShape: (v: LayoutShapePreference) => void;
+  /** Independent-group separation (v4 experiment); applies on next explicit Arrange. */
+  separateIndependentGroups?: boolean;
+  setSeparateIndependentGroups?: (v: boolean) => void;
+  /** Experimental Analog v4 candidate; applies on next explicit Arrange. */
+  experimentalV4?: boolean;
+  setExperimentalV4?: (v: boolean) => void;
+  /** True while changed grouping/v4 flags await the next explicit Arrange. */
+  groupingPending?: boolean;
   rails: RailsOption;
   setRails: (v: RailsOption) => void;
   // Vertical placement row budget (independent of OP)
@@ -164,12 +177,31 @@ function severityColor(severity: "info" | "warning" | "error"): string {
   return "var(--ink3)";
 }
 
-function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+function Toggle({ label, checked, onChange, testId, hint }: {
+  label: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  testId?: string;
+  hint?: string;
+}) {
   return (
-    <label style={{ display: "flex", alignItems: "center", gap: 8, padding: "4px 0", cursor: "pointer" }}>
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} style={{ margin: 0 }} />
-      <span style={{ fontSize: 11, color: "var(--ink2)" }}>{label}</span>
-    </label>
+    <div style={{ padding: "4px 0" }}>
+      <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+        <input
+          type="checkbox"
+          checked={checked}
+          data-testid={testId}
+          onChange={(e) => onChange(e.target.checked)}
+          style={{ margin: 0 }}
+        />
+        <span style={{ fontSize: 11, color: "var(--ink2)" }}>{label}</span>
+      </label>
+      {hint && (
+        <div style={{ fontSize: 9, color: "var(--ink3)", lineHeight: 1.45, marginTop: 2 }}>
+          {hint}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -349,7 +381,10 @@ function VerticalPlacementSection({
 
 function OperatingPointSection({
   enabled, setEnabled, voltageInfluence, setVoltageInfluence,
-  showNodeVoltages, setShowNodeVoltages, resolution, scopeLabel,
+  showNodeVoltages, setShowNodeVoltages,
+  showOperatingRegions, setShowOperatingRegions,
+  colorByOperatingRegion, setColorByOperatingRegion,
+  resolution, scopeLabel,
   runError, onRunOp, onCancelRun, onConfigure,
 }: OperatingPointPanelProps) {
   const { t } = useI18n();
@@ -367,6 +402,8 @@ function OperatingPointSection({
   const mappedTotal = resolution.totalCount > 0
     ? `${resolution.mappedCount} / ${resolution.totalCount}`
     : "—";
+  const regionEnabled = showOperatingRegions || colorByOperatingRegion;
+  const hasRegionData = (resolution.regionPoints?.length ?? 0) > 0;
   const statusText = t(resolution.statusKey);
   const reasonText = resolution.reasonKey
     ? t(resolution.reasonKey)
@@ -441,6 +478,27 @@ function OperatingPointSection({
         checked={showNodeVoltages}
         onChange={setShowNodeVoltages}
       />
+      <Toggle
+        label={t("operatingPoint:region.showRegions")}
+        checked={showOperatingRegions}
+        onChange={setShowOperatingRegions}
+        testId="toggle-show-operating-region"
+      />
+      <Toggle
+        label={t("operatingPoint:region.colorByRegion")}
+        checked={colorByOperatingRegion}
+        onChange={setColorByOperatingRegion}
+        testId="toggle-color-by-operating-region"
+      />
+      {regionEnabled && !hasRegionData && (
+        <div
+          role="status"
+          data-testid="region-no-data-hint"
+          style={{ fontSize: 9, color: "var(--ink3)", lineHeight: 1.45, marginBottom: 4 }}
+        >
+          {t("operatingPoint:region.noDataNotice")}
+        </div>
+      )}
 
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1.4fr)", gap: "4px 10px", margin: "6px 0 8px" }}>
         <span style={infoLabel}>{t("operatingPoint:layout.simulationScope")}</span>
@@ -576,6 +634,9 @@ export function NetlistSettingsPanel({
   compactionLevel, setCompactionLevel,
   layoutEngine, setLayoutEngine,
   layoutShape, setLayoutShape,
+  separateIndependentGroups = false, setSeparateIndependentGroups,
+  experimentalV4 = false, setExperimentalV4,
+  groupingPending = false,
   rails, setRails,
   maxDeviceRows, setMaxDeviceRows,
   rowLimitMode, setRowLimitMode,
@@ -665,6 +726,42 @@ export function NetlistSettingsPanel({
             onChange={(v) => setLayoutShape(v as LayoutShapePreference)}
           />
           <SelectField label={t("operatingPoint:layout.powerRails")} value={rails} options={ANALOG_RAILS} onChange={setRails} />
+          <div data-testid="independent-groups-section" style={{ borderTop: "1px solid var(--l2)", paddingTop: 8 }}>
+            <Toggle
+              label={t("operatingPoint:groups.toggle")}
+              checked={separateIndependentGroups}
+              onChange={setSeparateIndependentGroups ?? (() => {})}
+              testId="toggle-separate-independent-groups"
+              hint={t("operatingPoint:groups.explanation")}
+            />
+            <div style={{ fontSize: 9, color: "var(--ink3)", lineHeight: 1.45, margin: "2px 0 4px 24px" }}>
+              {t("operatingPoint:groups.note")}
+            </div>
+            <Toggle
+              label={t("operatingPoint:groups.experimentalV4")}
+              checked={experimentalV4}
+              onChange={setExperimentalV4 ?? (() => {})}
+              testId="toggle-experimental-v4"
+              hint={t("operatingPoint:groups.experimentalV4Explanation")}
+            />
+            <div style={{ fontSize: 9, color: "var(--ink3)", lineHeight: 1.45, margin: "2px 0 0 24px" }}>
+              {t("operatingPoint:groups.requiresAnalog")}
+            </div>
+            {groupingPending && (
+              <div
+                role="status"
+                data-testid="grouping-pending-notice"
+                style={{
+                  marginTop: 5, padding: "4px 6px", borderRadius: 4,
+                  border: "1px solid var(--warn, #d19a3a)",
+                  background: "rgba(209,154,58,0.08)",
+                  color: "var(--warn, #d19a3a)", fontSize: 9, lineHeight: 1.45,
+                }}
+              >
+                {t("operatingPoint:groups.pendingArrange")}
+              </div>
+            )}
+          </div>
           {layoutShape === "custom" && (
             <VerticalPlacementSection
               maxDeviceRows={maxDeviceRows}
