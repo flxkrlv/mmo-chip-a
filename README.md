@@ -51,6 +51,8 @@ The analog workspace offers **Code**, **Schematic** and **Graph** views. Select 
 
 [NetlistDraw](https://github.com/flxkrlv/NetlistDraw) recognizes common structures such as current mirrors and differential pairs and uses them to guide placement. Turn on the semantic overlay to see which groups were recognized. The pattern set is limited, so some circuits still need manual rearrangement.
 
+**Schematic → Layout settings** offers DC-guided placement and MOS/BJT operating-region badges from a fresh ngspice operating point. See the [schematic guide](docs/user-guide.md#netlist-export-schematic-and-hierarchy).
+
 For a simpler view, collapse series or parallel resistor and capacitor networks and compatible parallel transistors into equivalent components. Inspect the members of a group when you need to relate the equivalent value back to individual devices. Hierarchy, equivalent blocks, the semantic overlay and bulk-lead display affect layout and rendering only; the exported netlist does not change.
 
 ![Analog Netlist schematic](imgs/BJT_bandgap_schmatic_example.png)
@@ -74,6 +76,8 @@ Run **ngspice** on the whole circuit or a selected block, in-browser via WASM or
 Already have a netlist? Try the [standalone NetlistDraw demo](https://flxkrlv.github.io/NetlistDraw/) or explore the [schematic benchmark](https://flxkrlv.github.io/NetlistDraw/benchmark/).
 
 ## Getting started
+
+Windows x64 installers and a portable ZIP are available from [GitHub Releases](https://github.com/flxkrlv/mmo-chip-a/releases/latest). See the [v2.4.0 release notes](docs/releases/RELEASE_v2.4.0.md) for the analog layout changes.
 
 ### Run from source
 
