@@ -237,6 +237,7 @@ export async function renderAnnotated(params: {
     key: "mcp",
     rect: r,
     minPx: spec.maxSize,
+    requireRequestedScale: true,
     overlaySourceId: spec.overlayId
   });
   const base = await sharp(crop.path)

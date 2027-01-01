@@ -62,6 +62,8 @@ export async function renderDieCrop(params: {
   key: string;
   rect: CropRect;
   minPx?: number;
+  /** Extract at the requested scale if only lower-resolution tiles are ready. */
+  requireRequestedScale?: boolean;
   overlaySourceId?: string;
 }): Promise<{ path: string; scale: number }> {
   const { record, rect, overlaySourceId } = params;
@@ -93,10 +95,10 @@ export async function renderDieCrop(params: {
   // from any coarser complete level (the client stretches it to the cell
   // box); a full-resolution crop needs the scale-1 tiles. Otherwise one
   // direct extract from the original at the requested scale.
-  const candidates = [
-    requestedScale,
-    ...record.levels.map((l) => l.scale).filter((s) => requestedScale > 1 && s > requestedScale).sort((a, b) => a - b)
-  ];
+  const candidates = [requestedScale];
+  if (!params.requireRequestedScale && requestedScale > 1) {
+    candidates.push(...record.levels.map((l) => l.scale).filter((s) => s > requestedScale).sort((a, b) => a - b));
+  }
   let scale = requestedScale;
   let fromTiles = false;
   for (const s of candidates) {

@@ -19,4 +19,4 @@
 
 The installers are unsigned. Existing user data stays in the same app data directory. For an isolated portable profile, run `mmo-chip.exe --local --portable`.
 
-See the [user guide](../user-guide.md#analog-netlist) and [Tauri build guide](../TAURI_BUILD.md).
+See the [user guide](../user-guide.md#netlist-export-schematic-and-hierarchy) and [Tauri build guide](../TAURI_BUILD.md).

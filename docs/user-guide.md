@@ -331,6 +331,8 @@ In **Schematic → Layout settings**, enable operating-region badges or coloring
 
 `≈` marks an estimate. In particular, a neutral `≈0` can indicate very small terminal currents and conductances near zero bias. Check the card's confidence and simulator warnings before relying on it. `B` means **Base** on a BJT and **Bulk** on a MOS device. A merged symbol representing several instances has no single operating region.
 
+**Layout settings** also offers supply-oriented Analog v3 placement, optional DC-guided placement and a vertical row budget. **Separate independent groups** treats confirmed shared power rails as service nets and separates groups that have no signal connection. Enable **Experimental Analog v4 placement** to compare an additional routed candidate. Grouping and v4 changes take effect on the next **Arrange**.
+
 | Key | Action |
 | --- | --- |
 | `G` | Toggle Code / Graph |
