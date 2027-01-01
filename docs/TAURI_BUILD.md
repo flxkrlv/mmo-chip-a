@@ -177,8 +177,8 @@ implementation; `opencode.json`'s `mmo-chip-desktop` entry points at `:3101`.
 `desktop-tauri/src-tauri/target/release/`:
 
 - `mmo-chip.exe`
-- `bundle/nsis/mmo-chip_2.3.0_x64-setup.exe`
-- `bundle/msi/mmo-chip_2.3.0_x64_en-US.msi`
+- `bundle/nsis/mmo-chip_<version>_x64-setup.exe`
+- `bundle/msi/mmo-chip_<version>_x64_en-US.msi`
 
 Then `npm run desktop:tauri:portable` copies them to gitignored `dist-tauri/`
 under stable names and creates the portable ZIP:
@@ -248,6 +248,9 @@ Shell/backend checks used locally on Windows:
 
 ```powershell
 $env:JWT_SECRET = $null
+$env:MMOCHIP_TOKEN = $null
+# Required for the source-backed NetlistDraw gallery tests.
+$env:NETLISTDRAW_HOME = "<path to NetlistDraw checkout>"
 npm test
 npm run build
 cargo +1.97.0-x86_64-pc-windows-gnu test --manifest-path desktop-tauri/src-tauri/Cargo.toml
